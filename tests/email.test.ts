@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {emailStrings, emailStageLabels} from "../lib/email-copy";
-import {emailImageUrl, isAllowedImageHost} from "../lib/email-images";
+import {downloadImage, emailImageUrl, isAllowedImageHost} from "../lib/email-images";
 import {embedImages} from "../lib/email-embed";
 import {escapeHtml} from "../lib/email-layout";
 import {addressLink, DEFAULT_CONTACT} from "../lib/studio-contact";
@@ -209,6 +209,29 @@ test("the pictures travel inside the email, and one that cannot be packed keeps 
   assert.ok(packed.html.includes('src="https://evil.example.com/a.jpg"'), "only the shop's own hosts are fetched");
   for (const name of ["logo-natlovers.png", "truck.png", "tape-top.png", "tape-bottom.png"]) assert.ok(packed.attachments.some((image) => image.filename === name), name);
   for (const image of packed.attachments) assert.ok(image.content.length > 0 && packed.html.includes(`src="cid:${image.contentId}"`));
+});
+
+test("a photo is followed from natlovers.com to www, but never to another host", async () => {
+  const real = globalThis.fetch;
+  const forwardTo = (location: string) => {
+    const seen: string[] = [];
+    globalThis.fetch = (async (input: URL) => {
+      seen.push(String(input));
+      return seen.length === 1 ? new Response(null, {status: 308, headers: {location}}) : new Response("photo");
+    }) as typeof fetch;
+    return seen;
+  };
+  try {
+    forwardTo("https://www.natlovers.com/images/a.jpg");
+    assert.equal(String(await downloadImage(new URL(`${BASE}/images/a.jpg`), "natlovers.com", 1000)), "photo");
+    for (const bad of ["http://169.254.169.254/latest", "https://natlovers.com.evil.com/a.jpg", "file:///etc/passwd"]) {
+      const seen = forwardTo(bad);
+      await assert.rejects(downloadImage(new URL(`${BASE}/images/a.jpg`), "natlovers.com", 1000));
+      assert.equal(seen.length, 1, `followed to ${bad}`);
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test("emails never point at a local address", async () => {

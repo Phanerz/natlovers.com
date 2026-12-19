@@ -1,11 +1,10 @@
 import {NextResponse, type NextRequest} from "next/server";
 import sharp from "sharp";
-import {isAllowedImageHost} from "@/lib/email-images";
+import {downloadImage, isAllowedImageHost} from "@/lib/email-images";
 import {siteUrl} from "@/lib/email";
 
 export const runtime = "nodejs";
 
-const MAX_BYTES = 15 * 1024 * 1024;
 const PAPER = "#fbfaf6";
 
 // A product photo as a small JPEG for email. Mail clients cannot be relied on to show WebP or AVIF.
@@ -26,11 +25,7 @@ export async function GET(request: NextRequest) {
   if (!isAllowedImageHost(target.hostname, new URL(siteUrl()).hostname)) return new NextResponse("Not found", {status: 404});
 
   try {
-    const response = await fetch(target, {signal: AbortSignal.timeout(8000), redirect: "error"});
-    const length = Number(response.headers.get("content-length") ?? 0);
-    if (!response.ok || length > MAX_BYTES) return new NextResponse("Not found", {status: 404});
-    const original = Buffer.from(await response.arrayBuffer());
-    if (original.byteLength > MAX_BYTES) return new NextResponse("Not found", {status: 404});
+    const original = await downloadImage(target, new URL(siteUrl()).hostname, 8000);
     const jpeg = await sharp(original)
       .rotate()
       .resize({width, withoutEnlargement: true})

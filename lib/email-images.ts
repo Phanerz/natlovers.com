@@ -1,14 +1,42 @@
 // Product photos in emails. Mail clients show JPEG and PNG reliably but not WebP or AVIF, and Gmail
 // blocks SVG and base64, so every photo is an absolute https link that serves JPEG or PNG. A JPEG or PNG
 // original is linked directly. Anything else goes through /api/email-image, which returns a small
-// cached JPEG. Pure functions, so the tests and the preview script can use them.
+// cached JPEG.
 
 const DIRECT = /\.(jpe?g|png)$/i;
+
+// natlovers.com forwards to www.natlovers.com, so both count as the site.
+export function isSiteHost(hostname: string, siteHostname: string): boolean {
+  const bare = (host: string) => host.toLowerCase().replace(/^www\./, "");
+  return bare(hostname) === bare(siteHostname);
+}
+
+// Fetches a photo from the shop's own hosts only. A forward is followed once, and only when it leads to
+// another of those hosts, so this can never be pointed anywhere else.
+export async function downloadImage(url: URL, siteHostname: string, timeoutMs: number): Promise<Buffer> {
+  const maxBytes = 15 * 1024 * 1024;
+  const signal = AbortSignal.timeout(timeoutMs);
+  let target = url;
+  for (let hop = 0; hop < 2; hop += 1) {
+    if (!/^https?:$/.test(target.protocol) || !isAllowedImageHost(target.hostname, siteHostname)) throw new Error("Picture host not allowed");
+    const response = await fetch(target, {signal, redirect: "manual"});
+    const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
+    if (location) {
+      target = new URL(location, target);
+      continue;
+    }
+    if (!response.ok || Number(response.headers.get("content-length") ?? 0) > maxBytes) throw new Error("Picture not available");
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.byteLength > maxBytes) throw new Error("Picture too large");
+    return bytes;
+  }
+  throw new Error("Picture forwarded too many times");
+}
 
 // Hosts the image route may fetch from. It is not an open proxy.
 export function isAllowedImageHost(hostname: string, siteHostname: string): boolean {
   const host = hostname.toLowerCase();
-  return host === siteHostname.toLowerCase() || host === "images.unsplash.com" || host.endsWith(".public.blob.vercel-storage.com");
+  return isSiteHost(host, siteHostname) || host === "images.unsplash.com" || host.endsWith(".public.blob.vercel-storage.com");
 }
 
 // Turns a stored image address (a full https URL or a path on the site) into an absolute address.
