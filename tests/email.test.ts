@@ -195,6 +195,7 @@ test("the footer carries the studio's real contact links and a copyright line", 
   for (const currency of ["USD", "IDR"] as const) {
     const {html} = buildOrderPlaced(order(currency), {...ctx, contact: DEFAULT_CONTACT});
     for (const href of ["https://maps.app.goo.gl/tVY4rnSibofo16yt7", "https://wa.me/628122697007", "https://wa.me/6281125001888", "mailto:natlovers@gmail.com", "https://www.instagram.com/natlovers1998/"]) assert.ok(html.includes(`href="${href}"`), href);
+    for (const label of ["WhatsApp", "Email", "Instagram", currency === "IDR" ? "Alamat" : "Address"]) assert.ok(html.includes(`>${label}</td>`), `${label} has no label`);
     assert.ok(html.includes(`© ${new Date().getFullYear()} Natlovers by Anita Yan.`));
   }
   assert.match(addressLink("Jl. Baru 5, Bantul"), /^https:\/\/www\.google\.com\/maps\/search\//);

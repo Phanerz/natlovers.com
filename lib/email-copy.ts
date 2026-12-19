@@ -133,6 +133,10 @@ export const emailStrings = {
     ownerNoEmail: "No email",
 
     // Footer
+    contactWhatsApp: "WhatsApp",
+    contactEmail: "Email",
+    contactInstagram: "Instagram",
+    contactAddress: "Address",
     copyright: (year: number) => `© ${year} Natlovers by Anita Yan. All rights reserved.`
   },
   id: {
@@ -241,6 +245,10 @@ export const emailStrings = {
     ownerOpenAdmin: "Buka di admin",
     ownerNoEmail: "Tanpa email",
 
+    contactWhatsApp: "WhatsApp",
+    contactEmail: "Email",
+    contactInstagram: "Instagram",
+    contactAddress: "Alamat",
     copyright: (year: number) => `© ${year} Natlovers by Anita Yan. Hak cipta dilindungi.`
   }
 } as const;

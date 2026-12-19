@@ -207,17 +207,17 @@ function progress(steps: string[], current: number): string {
 
 type ContactLink = {text: string; href: string};
 
-// One entry per line of the footer. Anything missing is simply left out.
-function contactLines(contact: EmailContact): ContactLink[][] {
-  const lines: ContactLink[][] = [];
+// One labelled entry per way to reach the studio. Anything missing is simply left out.
+function contactLines(contact: EmailContact, t: EmailStrings): {label: string; links: ContactLink[]}[] {
+  const lines: {label: string; links: ContactLink[]}[] = [];
   const numbers = (contact.whatsapp ?? []).filter((entry) => entry.number?.trim());
-  for (const entry of numbers) lines.push([{text: `WhatsApp ${entry.name ? `${entry.name}, ` : ""}${entry.number.trim()}`, href: whatsappLink(entry.number)}]);
-  const online: ContactLink[] = [];
-  if (contact.email?.trim()) online.push({text: contact.email.trim(), href: `mailto:${contact.email.trim()}`});
+  if (numbers.length) {
+    lines.push({label: t.contactWhatsApp, links: numbers.map((entry) => ({text: `${entry.number.trim()}${entry.name ? ` (${entry.name})` : ""}`, href: whatsappLink(entry.number)}))});
+  }
+  if (contact.email?.trim()) lines.push({label: t.contactEmail, links: [{text: contact.email.trim(), href: `mailto:${contact.email.trim()}`}]});
   const instagram = instagramUrl(contact.instagram);
-  if (instagram) online.push({text: `@${instagram.replace(/^https:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, "")}`, href: instagram});
-  if (online.length) lines.push(online);
-  if (contact.address?.trim()) lines.push([{text: contact.address.trim(), href: addressLink(contact.address)}]);
+  if (instagram) lines.push({label: t.contactInstagram, links: [{text: `@${instagram.replace(/^https:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, "")}`, href: instagram}]});
+  if (contact.address?.trim()) lines.push({label: t.contactAddress, links: [{text: contact.address.trim(), href: addressLink(contact.address)}]});
   return lines;
 }
 
@@ -230,19 +230,19 @@ function copyright(t: EmailStrings): string {
 }
 
 function signature(doc: EmailDocument): string {
-  const lines = doc.compactFooter ? [] : contactLines(doc.contact);
+  const lines = doc.compactFooter ? [] : contactLines(doc.contact, doc.t);
   const contactHtml = lines
-    .map((line) => {
-      const links = line
-        .filter((part) => safeUrl(part.href))
-        .map((part) => `<a href="${escapeHtml(part.href)}" style="color:${SOFT};text-decoration:none;">${escapeHtml(part.text)}</a>`)
-        .join(`<span style="color:${STITCH};">&nbsp; | &nbsp;</span>`);
-      return `<div style="margin-top:5px;${smallStyle}">${links}</div>`;
+    .map(({label, links}) => {
+      const list = links
+        .filter((link) => safeUrl(link.href))
+        .map((link) => `<a href="${escapeHtml(link.href)}" target="_blank" style="display:block;padding:3px 0;color:${GREEN};text-decoration:underline;">${escapeHtml(link.text)}</a>`)
+        .join("");
+      return `<tr><td width="88" valign="top" style="width:88px;padding:3px 12px 3px 0;${smallStyle}">${escapeHtml(label)}</td><td valign="top" style="${smallStyle}">${list}</td></tr>`;
     })
     .join("");
   return `<div style="margin-top:38px;border-top:2px dashed ${STITCH};font-size:0;line-height:0;">&nbsp;</div>
     <div style="padding-top:22px;">${logo(doc, 116)}</div>
-    ${contactHtml ? `<div style="margin-top:14px;">${contactHtml}</div>` : ""}
+    ${contactHtml ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;">${contactHtml}</table>` : ""}
     <div style="margin-top:16px;font-family:${SANS};font-size:12px;line-height:18px;color:${MUTED};">${escapeHtml(copyright(doc.t))}</div>`;
 }
 
@@ -372,7 +372,7 @@ function renderText(doc: EmailDocument): string {
     }
   }
   out.push("--", "Natlovers by Anita Yan");
-  if (!doc.compactFooter) for (const line of contactLines(doc.contact)) out.push(line.map((part) => plain(part.text)).join(" | "));
+  if (!doc.compactFooter) for (const {label, links} of contactLines(doc.contact, t)) for (const link of links) out.push(`${plain(label)}: ${plain(link.text)}${link.href.startsWith("mailto:") ? "" : ` ${link.href}`}`);
   out.push("", plain(copyright(t)));
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }
