@@ -129,7 +129,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
           <h2 className="font-display text-xl text-forest-900">Order History</h2>
           {customer.orders.length ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[480px] border-collapse text-sm">
+              <table className="stack-table w-full min-w-[480px] border-collapse text-sm">
                 <thead>
                   <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-forest-500">
                     <th className="pb-3 pr-3">Order</th>
@@ -142,15 +142,15 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
                 <tbody>
                   {customer.orders.map((order) => (
                     <tr key={order.id} className="border-t border-[#e7ddc6]">
-                      <td className="py-3 pr-3">
+                      <td data-stack="lead" className="py-3 pr-3">
                         <Link href="/mimin/orders" className="font-display text-base text-forest-900 hover:underline">
                           {order.orderRef}
                         </Link>
                       </td>
-                      <td className="py-3 pr-3 whitespace-nowrap text-forest-600">{formatDate(order.createdAt)}</td>
-                      <td className="py-3 pr-3 text-forest-700">{order.itemCount}</td>
-                      <td className="py-3 pr-3 whitespace-nowrap text-forest-700">{formatOrderTotal(order)}</td>
-                      <td className="py-3">
+                      <td data-label="Date" className="py-3 pr-3 whitespace-nowrap text-forest-600">{formatDate(order.createdAt)}</td>
+                      <td data-label="Items" className="py-3 pr-3 text-forest-700">{order.itemCount}</td>
+                      <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700">{formatOrderTotal(order)}</td>
+                      <td data-label="Status" className="py-3">
                         <StatusBadge status={order.status} />
                       </td>
                     </tr>

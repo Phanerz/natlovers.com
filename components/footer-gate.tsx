@@ -3,12 +3,10 @@
 import type {ReactNode} from "react";
 import {usePathname} from "next/navigation";
 
-// A single product page (/catalogue/some-piece) closes with its own section and has no site footer.
-// The catalogue list, the home page and every other page keep it.
-const PRODUCT_PAGE = /^\/catalogue\/[^/]+\/?$/;
-
+// The site footer closes the home page only. Every other page (catalogue, product pages,
+// account, admin, legal pages) ends with its own content; the menu reaches everything else.
 export function FooterGate({children}: {children: ReactNode}) {
   const pathname = usePathname();
-  if (pathname && PRODUCT_PAGE.test(pathname)) return null;
+  if (pathname !== "/") return null;
   return <>{children}</>;
 }

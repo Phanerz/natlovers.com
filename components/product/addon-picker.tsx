@@ -3,6 +3,7 @@
 import {useEffect, useId, useRef, useState} from "react";
 import {Camera, ChevronDown, Plus, X} from "lucide-react";
 import {useSitePreferences} from "@/components/site-preferences-provider";
+import {Collapse} from "@/components/collapse";
 import {
   CARRY_LABELS,
   addonSwatchBackground,
@@ -205,8 +206,8 @@ export function AddonPicker({
         <ChevronDown aria-hidden className={`addon-chevron ${expanded ? "addon-chevron-open" : ""}`} />
       </button>
 
-      {expanded ? (
-        <div id="addon-body">
+      <Collapse open={expanded} id="addon-body">
+        <div>
           <p className="addon-lede">
             Hand-stitched onto your bag, so a much-loved pet can travel with you. {priceText}, any animal, any colour.
           </p>
@@ -359,7 +360,7 @@ export function AddonPicker({
             </div>
           ) : null}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   );
 }

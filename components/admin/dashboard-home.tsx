@@ -311,7 +311,7 @@ function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
       </div>
       {orders.length ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] border-collapse text-sm">
+          <table className="stack-table w-full min-w-[520px] border-collapse text-sm">
             <thead>
               <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-forest-500">
                 <th className="pb-3 pr-3">Order</th>
@@ -324,19 +324,19 @@ function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
             <tbody>
               {orders.map((order) => (
                 <tr key={order.id} className="border-t border-[#e7ddc6]">
-                  <td className="py-3 pr-3">
+                  <td data-stack="lead" className="py-3 pr-3">
                     <Link href="/mimin/orders" className="font-display text-base text-forest-900 hover:underline">
                       {order.orderRef}
                     </Link>
                   </td>
-                  <td className="py-3 pr-3 text-forest-700">{order.customerName ?? order.customerEmail ?? "-"}</td>
-                  <td className="py-3 pr-3 whitespace-nowrap text-forest-700">{formatOrderTotal(order)}</td>
-                  <td className="py-3 pr-3">
+                  <td data-label="Customer" className="py-3 pr-3 text-forest-700">{order.customerName ?? order.customerEmail ?? "-"}</td>
+                  <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700">{formatOrderTotal(order)}</td>
+                  <td data-label="Status" className="py-3 pr-3">
                     <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${statusBadgeStyles[order.status] ?? "bg-[#eee4cd] text-forest-700"}`}>
                       {orderStatusLabels[order.status] ?? order.status}
                     </span>
                   </td>
-                  <td className="py-3 whitespace-nowrap text-forest-600">{formatDate(order.createdAt)}</td>
+                  <td data-label="Date" className="py-3 whitespace-nowrap text-forest-600">{formatDate(order.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

@@ -68,7 +68,10 @@ export function HeroImageDropzone({
         }`}
       >
         <UploadCloud className="h-7 w-7 text-forest-500" />
-        <p className="text-sm font-medium text-forest-800">Drag and drop an image here, or click to browse</p>
+        <p className="text-sm font-medium text-forest-800">
+          <span className="pointer-coarse-hidden">Drag and drop an image here, or click to browse</span>
+          <span className="pointer-fine-hidden">Tap to add a photo</span>
+        </p>
         <p className="text-xs text-forest-500">JPG, PNG up to {MAX_IMAGE_MB}MB</p>
         <input
           ref={inputRef}

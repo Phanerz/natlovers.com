@@ -8,12 +8,14 @@ import {signOut} from "next-auth/react";
 import {
   Gauge,
   Boxes,
+  ChevronDown,
   ChevronUp,
   GalleryHorizontal,
   LayoutDashboard,
   LogOut,
   Mail,
   MapPin,
+  Menu,
   Newspaper,
   PawPrint,
   PlusCircle,
@@ -103,6 +105,13 @@ export function AdminSidebar() {
   const searchParams = useSearchParams();
   const [ordersAwaiting, setOrdersAwaiting] = useState<number | null>(null);
   const [productsExpanded, setProductsExpanded] = useState(true);
+  // Phones and tablets: the menu folds into one bar above the page, so the page itself is
+  // what you see first. It closes again whenever you move to another page.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navKey = `${pathname}?${searchParams.toString()}`;
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [navKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,9 +147,62 @@ export function AdminSidebar() {
   const isManageBodyShapes = onDashboardRoute && (tab === "manage-body-shapes" || tab === "edit-body-shape");
   const isAddBodyShape = onDashboardRoute && tab === "add-body-shape";
 
+  const currentLabel = (() => {
+    if (isDashboardHome) return "Dashboard";
+    if (isAdd) return "Add product";
+    if (isManage) return selectedType ? `Products · ${selectedType.charAt(0).toUpperCase()}${selectedType.slice(1)}` : "All products";
+    if (tab === "edit") return "Edit product";
+    if (isManageHero) return "Hero cards";
+    if (isAddHero) return "Add hero card";
+    if (isHeroPhotos) return "Home photographs";
+    if (isDesignerCard) return "Anita Yan card";
+    if (isContact) return "Contact details";
+    if (isBanners) return "Editorial banners";
+    if (isManageBodyShapes) return "Body shapes";
+    if (isAddBodyShape) return "Add body shape";
+    if (pathname === "/mimin/atelier") return "Atelier";
+    if (pathname === "/mimin/stock") return "Stock & inventory";
+    if (pathname === "/mimin/outlets") return "Outlets";
+    if (pathname === "/mimin/add-ons") return "Add-ons";
+    if (pathname === "/mimin/orders") return "Orders";
+    if (pathname?.startsWith("/mimin/customers")) return "Customers";
+    if (pathname === "/mimin/activity") return "Activity";
+    return "Admin";
+  })();
+
   return (
-    <aside className="w-full shrink-0 rounded-xl border border-[#d4c5ab] bg-[#fffaf1] p-4 lg:w-64">
-      <div className="border-b border-[#d9cfc0] pb-3">
+    <aside className="admin-nav w-full shrink-0 rounded-2xl border border-[#d4c5ab] bg-[#fffaf1] lg:w-64 lg:rounded-xl lg:p-4">
+      <button
+        type="button"
+        onClick={() => setMenuOpen((value) => !value)}
+        aria-expanded={menuOpen}
+        aria-controls="admin-nav-body"
+        className="flex w-full items-center gap-3 px-4 py-3 text-left active:opacity-70 lg:hidden"
+      >
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#eee7d8] text-[#344332]">
+          <Menu className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#6b6b5f]">Admin</span>
+          <span className="block truncate text-[15px] font-medium text-[#2e2e28]">{currentLabel}</span>
+        </span>
+        {ordersAwaiting ? (
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#a4402b] px-1.5 text-[11px] font-semibold text-white">
+            {ordersAwaiting}
+          </span>
+        ) : null}
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[#5c5c50] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${menuOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+      <div
+        id="admin-nav-body"
+        className={`admin-nav__body grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] lg:grid-rows-[1fr] ${
+          menuOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+        }`}
+      >
+      <div className={`min-h-0 overflow-hidden px-4 transition-opacity duration-200 lg:overflow-visible lg:px-0 lg:opacity-100 ${menuOpen ? "pb-4 opacity-100" : "opacity-0"}`}>
+      <div className="border-b border-[#d9cfc0] pb-3 pt-1 lg:pt-0">
         <NavLink href="/mimin" active={isDashboardHome} icon={LayoutDashboard}>
           Dashboard
         </NavLink>
@@ -153,31 +215,37 @@ export function AdminSidebar() {
         <div className="space-y-0.5">
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={() => setProductsExpanded((value) => !value)}
-                className={`button-lift flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-medium transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] ${
+              <div
+                className={`button-lift flex w-full items-center rounded-xl text-[13.5px] font-medium transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isManage
                     ? "flat-nav-active text-sand-50"
                     : "text-[#3c3c34] hover:-translate-y-px hover:bg-[#eee7d8] hover:text-[#344332] hover:shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
                 }`}
               >
-                <ShoppingBag className="h-4 w-4 shrink-0" />
-                <Link href="/mimin?tab=manage" className="flex-1">
+                <Link href="/mimin?tab=manage" className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pl-3">
+                  <ShoppingBag className="h-4 w-4 shrink-0" />
                   Manage Products
                 </Link>
-                <ChevronUp
-                  className={`h-3.5 w-3.5 shrink-0 transition-transform duration-300 ease-out ${
-                    productsExpanded ? "" : "rotate-180"
-                  }`}
-                />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setProductsExpanded((value) => !value)}
+                  aria-label={productsExpanded ? "Hide product types" : "Show product types"}
+                  aria-expanded={productsExpanded}
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl active:scale-90"
+                >
+                  <ChevronUp
+                    className={`h-3.5 w-3.5 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                      productsExpanded ? "" : "rotate-180"
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
             <AddLink href="/mimin?tab=add" active={isAdd} label="Add product" />
           </div>
 
           <div
-            className={`grid transition-all duration-300 ease-out ${
+            className={`grid transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
               productsExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
             }`}
           >
@@ -302,6 +370,8 @@ export function AdminSidebar() {
           <LogOut className="h-4 w-4 shrink-0" />
           Sign out
         </button>
+      </div>
+      </div>
       </div>
     </aside>
   );

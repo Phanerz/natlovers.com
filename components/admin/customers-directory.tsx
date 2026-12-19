@@ -65,7 +65,7 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
 
       {filtered.length ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-sm">
+          <table className="stack-table w-full min-w-[760px] border-collapse text-sm">
             <thead>
               <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-forest-500">
                 <th className="pb-3 pr-3">Customer</th>
@@ -82,13 +82,13 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                   onClick={() => router.push(`/mimin/customers/${customer.id}`)}
                   className="cursor-pointer border-t border-[#e7ddc6] transition-colors duration-150 hover:bg-[#f6efdd]"
                 >
-                  <td className="py-3 pr-3">
+                  <td data-stack="lead" className="py-3 pr-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={customer.name} email={customer.email} image={customer.image} />
                       <span className="font-display text-base text-forest-900">{customer.name ?? "-"}</span>
                     </div>
                   </td>
-                  <td className="py-3 pr-3">
+                  <td data-label="Contact" className="py-3 pr-3">
                     <div className="flex items-center gap-3">
                       {customer.phone ? (
                         <a
@@ -115,13 +115,13 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                       {!customer.phone && !customer.email ? <span className="text-forest-400">-</span> : null}
                     </div>
                   </td>
-                  <td className="py-3 pr-3 whitespace-nowrap text-forest-700">
+                  <td data-label="First order" className="py-3 pr-3 whitespace-nowrap text-forest-700">
                     {customer.firstOrderAt ? formatDate(customer.firstOrderAt) : <span className="text-forest-400">-</span>}
                   </td>
-                  <td className="py-3 pr-3 whitespace-nowrap text-forest-700">
+                  <td data-label="Orders" className="py-3 pr-3 whitespace-nowrap text-forest-700">
                     {customer.orderCount} order{customer.orderCount === 1 ? "" : "s"}
                   </td>
-                  <td className="py-3 pr-3 text-forest-700">
+                  <td data-label="Location" className="py-3 pr-3 text-forest-700">
                     {customer.city ?? <span className="text-forest-400">-</span>}
                   </td>
                 </tr>

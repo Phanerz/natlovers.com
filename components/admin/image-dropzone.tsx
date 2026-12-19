@@ -233,7 +233,14 @@ export function ImageDropzone({
         >
           <UploadCloud className="h-7 w-7 text-forest-500" />
           <p className="text-sm font-medium text-forest-800">
-            {uploading ? "Uploading..." : "Drag and drop images here, or click to browse"}
+            {uploading ? (
+              "Uploading..."
+            ) : (
+              <>
+                <span className="pointer-coarse-hidden">Drag and drop images here, or click to browse</span>
+                <span className="pointer-fine-hidden">Tap to add photos</span>
+              </>
+            )}
           </p>
           <p className="text-xs text-forest-500">
             {ACCEPTED_IMAGE_LABEL} up to {MAX_IMAGE_MB}MB each, {remaining} more allowed

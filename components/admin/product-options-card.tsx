@@ -2,6 +2,7 @@
 
 import {useState} from "react";
 import {ChevronDown} from "lucide-react";
+import {Collapse} from "@/components/collapse";
 import {CustomisationBuilder} from "./customisation-builder";
 import {ColourOptionsEditor} from "./colour-options-editor";
 import {GlassToggle} from "./glass-toggle";
@@ -28,7 +29,7 @@ function OptionRow({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+        className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left active:opacity-70"
       >
         <span className="text-sm font-semibold text-forest-900">{label}</span>
         <span
@@ -39,9 +40,11 @@ function OptionRow({
           {badge}
         </span>
         <span className="min-w-0 flex-1 truncate text-xs text-forest-500">{summary}</span>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-forest-500 transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-4 w-4 shrink-0 text-forest-500 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? "rotate-180" : ""}`} />
       </button>
-      {open ? <div className="border-t border-[#e4d9c1] p-4">{children}</div> : null}
+      <Collapse open={open} className="border-t border-[#e4d9c1] p-4">
+        {children}
+      </Collapse>
     </div>
   );
 }

@@ -140,7 +140,7 @@ export function AtelierPanel({
         <h2 className="font-display text-xl text-forest-900">Changes to limits</h2>
         {rows.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-forest-800">
+            <table className="stack-table w-full text-left text-sm text-forest-800">
               <thead>
                 <tr className="text-xs uppercase tracking-[0.16em] text-forest-500">
                   <th className="py-2 pr-4">When</th>
@@ -153,11 +153,11 @@ export function AtelierPanel({
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id} className="border-t border-[#e6dcc4]">
-                    <td className="py-2 pr-4 whitespace-nowrap">{new Date(row.changedAt).toLocaleString("en-GB", {timeZone: "Asia/Jakarta"})}</td>
-                    <td className="py-2 pr-4">{row.changedByEmail}</td>
-                    <td className="py-2 pr-4">{row.setting}</td>
-                    <td className="py-2 pr-4">{row.oldValue ?? "none"}</td>
-                    <td className="py-2">{row.newValue ?? "none"}</td>
+                    <td data-stack="lead" className="py-2 pr-4 whitespace-nowrap">{new Date(row.changedAt).toLocaleString("en-GB", {timeZone: "Asia/Jakarta"})}</td>
+                    <td data-label="Who" className="py-2 pr-4">{row.changedByEmail}</td>
+                    <td data-label="Setting" className="py-2 pr-4">{row.setting}</td>
+                    <td data-label="Old" className="py-2 pr-4">{row.oldValue ?? "none"}</td>
+                    <td data-label="New" className="py-2">{row.newValue ?? "none"}</td>
                   </tr>
                 ))}
               </tbody>

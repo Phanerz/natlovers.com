@@ -280,7 +280,7 @@ export function ManageProductsPanel({
       ) : pageItems.length ? (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] border-collapse text-sm">
+            <table className="stack-table w-full min-w-[1080px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-forest-500">
                   <th className="w-8 pb-3 pr-3">
@@ -307,7 +307,7 @@ export function ManageProductsPanel({
               <tbody>
                 {pageItems.map((product) => (
                   <tr key={product.slug} className="border-t border-[#e7ddc6]">
-                    <td className="py-3 pr-3">
+                    <td data-stack="check" className="py-3 pr-3">
                       <input
                         type="checkbox"
                         aria-label={`Select ${product.name}`}
@@ -316,7 +316,7 @@ export function ManageProductsPanel({
                         className="h-4 w-4 cursor-pointer rounded border border-[#c9bfa8] accent-forest-900"
                       />
                     </td>
-                    <td className="py-3 pr-3">
+                    <td data-stack="lead" className="py-3 pr-3">
                       <div className="flex items-center gap-3">
                         <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#d9ccb3] bg-[#f2ecdc]">
                           {product.imageUrl ? (
@@ -326,8 +326,8 @@ export function ManageProductsPanel({
                         <span className="font-display text-base text-forest-900">{product.name}</span>
                       </div>
                     </td>
-                    <td className="py-3 pr-3 text-forest-700">{productTypeLabels[product.productType].en}</td>
-                    <td className="py-3 pr-3">
+                    <td data-label="Type" className="py-3 pr-3 text-forest-700">{productTypeLabels[product.productType].en}</td>
+                    <td data-label="Size" className="py-3 pr-3">
                       {product.size ? (
                         <span className="text-forest-700">{sizeLabels[product.size].en}</span>
                       ) : product.productType === "Bags" || product.productType === "Dolls" ? (
@@ -338,7 +338,7 @@ export function ManageProductsPanel({
                         <span className="text-forest-400">—</span>
                       )}
                     </td>
-                    <td className="py-3 pr-3">
+                    <td data-label="Body" className="py-3 pr-3">
                       {product.bodyShape ? (
                         <span className="text-forest-700">{product.bodyShape.name}</span>
                       ) : product.productType === "Bags" || product.productType === "Dolls" ? (
@@ -349,13 +349,13 @@ export function ManageProductsPanel({
                         <span className="text-forest-400">—</span>
                       )}
                     </td>
-                    <td className="py-3 pr-3 text-forest-700">
+                    <td data-label="Price" className="py-3 pr-3 text-forest-700">
                       <div>Rp{product.priceIdr.toLocaleString("en-GB")}</div>
                       <div className="text-xs text-forest-500">
                         {product.priceUsdCents != null ? formatCurrency(product.priceUsdCents / 100, "USD") : "No USD price"}
                       </div>
                     </td>
-                    <td className="py-3 pr-3">
+                    <td data-label="Status" className="py-3 pr-3">
                       <PillDropdown
                         value={product.isActive ? "active" : "inactive"}
                         options={activeStateOptions}
@@ -364,10 +364,10 @@ export function ManageProductsPanel({
                         onChange={(value) => (value === "active" ? onActivate(product) : onDeactivate(product))}
                       />
                     </td>
-                    <td className="py-3 pr-3 text-forest-700">{product.stock ?? <span className="text-forest-400">-</span>}</td>
-                    <td className="py-3 pr-3 text-forest-700">{product.productCode ?? <span className="text-forest-400">-</span>}</td>
-                    <td className="py-3 pr-3 whitespace-nowrap text-forest-600">{timeAgo(product.updatedAt)}</td>
-                    <td className="py-3 text-right">
+                    <td data-label="Stock" className="py-3 pr-3 text-forest-700">{product.stock ?? <span className="text-forest-400">-</span>}</td>
+                    <td data-label="Code" className="py-3 pr-3 text-forest-700">{product.productCode ?? <span className="text-forest-400">-</span>}</td>
+                    <td data-label="Updated" className="py-3 pr-3 whitespace-nowrap text-forest-600">{timeAgo(product.updatedAt)}</td>
+                    <td data-stack="actions" className="py-3 text-right">
                       <div className="flex justify-end gap-2">
                         <Link
                           href={`/catalogue/${product.slug}`}
@@ -381,9 +381,10 @@ export function ManageProductsPanel({
                           type="button"
                           onClick={() => onEdit(product)}
                           aria-label={`Edit ${product.name}`}
-                          className="glass-icon-btn flex h-9 w-9 items-center justify-center rounded-full text-forest-700"
+                          className="glass-icon-btn flex h-9 w-9 items-center justify-center gap-2 rounded-full text-forest-700 max-md:h-10 max-md:w-auto max-md:px-5 max-md:text-sm max-md:font-semibold"
                         >
                           <Pencil className="h-4 w-4" />
+                          <span className="md:hidden">Edit</span>
                         </button>
                         <button
                           type="button"

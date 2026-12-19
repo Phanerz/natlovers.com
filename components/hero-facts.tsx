@@ -106,6 +106,9 @@ export function decodeFactImage(src: string): Promise<void> {
 // A small card that turns once and settles, picture above, a few words below. Shown over a
 // dimmed page; Escape, the close button and a tap outside all dismiss it.
 export function HeroFactCard({fact, onClose}: {fact: HeroFact; onClose: () => void}) {
+  // Its place in its own row of three, printed beside the label like a page number.
+  const set = VALUE_FACTS.includes(fact) ? VALUE_FACTS : SDG_FACTS;
+  const place = set.findIndex((item) => item.id === fact.id) + 1;
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -133,21 +136,25 @@ export function HeroFactCard({fact, onClose}: {fact: HeroFact; onClose: () => vo
         className="m-fact"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className={`m-fact__image${fact.contain ? " is-tile" : ""}`}>
+        <div className="m-fact__image">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={fact.image} alt={fact.imageAlt} decoding="async" className={fact.contain ? "is-contain" : undefined} />
+          <img src={fact.image} alt={fact.imageAlt} decoding="async" />
           <button ref={closeRef} type="button" className="m-fact__close" onClick={onClose} aria-label="Close"> <X aria-hidden /> </button>
         </div>
         <div className="m-fact__text">
-          <p className="m-fact__kicker">
-            <span>{fact.kicker}</span>
-          </p>
+          <div className="m-fact__meta">
+            <p className="m-fact__kicker">{fact.kicker}</p>
+            {place > 0 ? (
+              <p className="m-fact__count" aria-hidden>
+                {place} / {set.length}
+              </p>
+            ) : null}
+          </div>
           <h3 id="m-fact-title" className="m-fact__title">
             {fact.title}
           </h3>
           <p className="m-fact__body">{fact.body}</p>
         </div>
-        <div className="m-fact__weave" aria-hidden />
       </div>
     </div>,
     document.body

@@ -315,7 +315,7 @@ export function ManageOrdersPanel() {
         <p className="py-10 text-center text-sm text-forest-600">Loading orders...</p>
       ) : pageItems.length ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] border-collapse text-sm">
+          <table className="stack-table w-full min-w-[820px] border-collapse text-sm">
             <thead>
               <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-forest-500">
                 <th className="pb-3 pr-3">Order</th>
@@ -330,8 +330,8 @@ export function ManageOrdersPanel() {
             <tbody>
               {pageItems.map((order) => (
                 <tr key={order.id} className="border-t border-[#e7ddc6] align-top">
-                  <td className="py-3 pr-3 font-display text-base text-forest-900">{order.orderRef}</td>
-                  <td className="py-3 pr-3 text-forest-700">
+                  <td data-stack="lead" className="py-3 pr-3 font-display text-base text-forest-900">{order.orderRef}</td>
+                  <td data-label="Customer" className="py-3 pr-3 text-forest-700">
                     <div>{order.customerName ?? "-"}</div>
                     <div className="text-xs text-forest-500">{order.customerEmail ?? "-"}</div>
                     {order.shippingPhone ? (
@@ -346,7 +346,7 @@ export function ManageOrdersPanel() {
                       </a>
                     ) : null}
                   </td>
-                  <td className="py-3 pr-3 text-forest-700">
+                  <td data-label="Items" className="py-3 pr-3 text-forest-700">
                     <ul className="space-y-0.5">
                       {order.items.map((item) => (
                         <li key={item.slug}>
@@ -362,11 +362,13 @@ export function ManageOrdersPanel() {
                       ))}
                     </ul>
                   </td>
-                  <td className="py-3 pr-3 whitespace-nowrap text-forest-700">
-                    {formatOrderTotal(order)}
-                    {order.currency === "USD" ? <span className="ml-1.5 rounded-full bg-[#e8efe0] px-2 py-0.5 text-[10px] font-semibold text-forest-700">USD</span> : null}
+                  <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700">
+                    <span>
+                      {formatOrderTotal(order)}
+                      {order.currency === "USD" ? <span className="ml-1.5 rounded-full bg-[#e8efe0] px-2 py-0.5 text-[10px] font-semibold text-forest-700">USD</span> : null}
+                    </span>
                   </td>
-                  <td className="py-3 pr-3">
+                  <td data-label="Status" className="py-3 pr-3">
                     <StatusBadge status={order.status} />
                     {order.status !== "pending_transfer" && order.confirmedByEmail ? (
                       <p className="mt-1.5 text-[11px] leading-tight text-forest-500">
@@ -398,8 +400,8 @@ export function ManageOrdersPanel() {
                       />
                     ) : null}
                   </td>
-                  <td className="py-3 pr-3 whitespace-nowrap text-forest-600">{formatDate(order.createdAt)}</td>
-                  <td className="py-3 text-right">
+                  <td data-label="Date" className="py-3 pr-3 whitespace-nowrap text-forest-600">{formatDate(order.createdAt)}</td>
+                  <td data-stack="actions" className="py-3 text-right">
                     <div className="flex flex-col items-end gap-1.5">
                       {order.status === "pending_transfer" ? (
                         <button

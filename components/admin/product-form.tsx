@@ -568,7 +568,7 @@ export function ProductForm({
             <button
               type="submit"
               disabled={submitting}
-              className="glass-btn-primary rounded-full px-6 py-2.5 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="glass-btn-primary rounded-full px-6 py-2.5 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50 max-lg:hidden"
             >
               {submitting ? "Saving..." : "Save changes"}
             </button>
@@ -858,7 +858,7 @@ export function ProductForm({
             </SectionCard>
           ) : null}
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 max-lg:hidden">
             <button
               type="submit"
               disabled={submitting}
@@ -879,6 +879,27 @@ export function ProductForm({
         </div>
 
         <ProductStatusSidebar form={form} onChange={onChange} product={product} productUrl={productUrl} />
+      </div>
+
+      {/* Phones and tablets: Save stays at the bottom of the screen all the way down the form,
+          so it never has to be hunted for. */}
+      <div className="admin-save-bar lg:hidden">
+        {onCancel ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-5 py-3.5 text-base font-medium text-forest-700 active:scale-[0.98]"
+          >
+            Cancel
+          </button>
+        ) : null}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="glass-btn-primary flex-1 rounded-full px-6 py-3.5 text-base font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {submitting ? "Saving..." : mode === "create" ? "Save product" : "Save changes"}
+        </button>
       </div>
     </form>
   );

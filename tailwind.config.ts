@@ -2,6 +2,8 @@ import type {Config} from "tailwindcss";
 
 const config: Config = {
   darkMode: "class",
+  // hover: styles only on devices that can hover, so a tap on a phone never leaves one stuck on.
+  future: {hoverOnlyWhenSupported: true},
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
