@@ -77,9 +77,7 @@ function itemsBlock(order: TemplateOrder, lang: EmailLang): EmailBlock | null {
   if (!order.items.length) return null;
   const t = emailStrings[lang];
   const cards = order.items.map((item) => toCard(item, lang));
-  // The standard-piece line only makes sense when something is listed beside a photo.
-  const hasChoices = cards.some((card) => card.options.length > 0);
-  return {type: "items", heading: t.itemsHeading, items: cards, photoNote: hasChoices ? t.photoNote : undefined};
+  return {type: "items", heading: t.itemsHeading, items: cards};
 }
 
 // The delivery promise, from the same rules the shop uses: made-to-order pieces give a date range,

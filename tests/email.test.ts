@@ -275,11 +275,10 @@ test("delivery: made to order shows a date range, ready stock shows a dispatch n
   assert.ok(ready.includes("Packed within two working days."));
 });
 
-test("the order card lists the chosen options and the note, with the standard-piece line", () => {
+test("the order card lists the chosen options and the note", () => {
   const email = buildOrderPlaced(order("USD"), ctx);
   for (const text of ["Base colour", "Natural Lovers", "Handle colour", "Cognac", "Size", "Medium", "A small letter A inside."]) assert.ok(email.html.includes(text), text);
   assert.ok(email.html.includes("background-color:#B89A72"));
-  assert.ok(email.text.includes("The photo shows the standard piece, your colours are listed below it."));
 });
 
 test("product photos are JPEG or PNG links, and other formats go through the image route", () => {

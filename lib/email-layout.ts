@@ -36,7 +36,7 @@ export type EmailBlock =
   | {type: "greeting"; text: string}
   | {type: "p"; text: string}
   | {type: "rows"; heading?: string; rows: {label: string; value: string; spaced?: boolean}[]}
-  | {type: "items"; heading: string; items: EmailItemCard[]; photoNote?: string}
+  | {type: "items"; heading: string; items: EmailItemCard[]}
   | {type: "promise"; heading: string; lines: string[]}
   // The numbered progress line. `current` is the position of the step the piece is at now.
   | {type: "progress"; steps: string[]; current: number}
@@ -281,8 +281,7 @@ function renderBlock(block: EmailBlock, doc: EmailDocument): string {
       return rowsTable(block.heading, block.rows);
     case "items": {
       const cards = block.items.map((item) => itemCard(item, doc.t, doc.baseUrl)).join("");
-      const caption = block.photoNote ? `<p style="margin:14px 0 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${MUTED};">${escapeHtml(block.photoNote)}</p>` : "";
-      return `<div style="margin-top:28px;${headingStyle}">${escapeHtml(block.heading)}</div>${cards}${caption}`;
+      return `<div style="margin-top:28px;${headingStyle}">${escapeHtml(block.heading)}</div>${cards}`;
     }
     case "promise":
       return promise(block.heading, block.lines, doc);
@@ -384,7 +383,6 @@ function renderText(doc: EmailDocument): string {
           if (item.note?.trim()) out.push(`  ${plain(t.yourNote)}: ${plain(item.note.trim())}`);
           out.push(`  ${plain(t.price)}: ${plain(item.price)}`, "");
         }
-        if (block.photoNote) out.push(plain(block.photoNote), "");
         break;
       case "promise":
         out.push(plain(block.heading), ...block.lines.map(plain), "");
