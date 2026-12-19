@@ -1,6 +1,8 @@
 import type {NextConfig} from "next";
 
 const nextConfig: NextConfig = {
+  // The email pictures are read from disk when an email is sent (lib/email-embed.ts).
+  outputFileTracingIncludes: {"/**": ["./public/email/logo-natlovers.png", "./public/email/truck.png", "./public/email/tape-*.png"]},
   experimental: {
     typedRoutes: true,
     // The public catalogue/hero-card/testimonial data all comes from a

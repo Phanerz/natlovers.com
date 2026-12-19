@@ -1,4 +1,5 @@
 import {Resend} from "resend";
+import {embedImages} from "@/lib/email-embed";
 import {logFailure} from "@/lib/safe-log";
 import {DEFAULT_CONTACT} from "@/lib/studio-contact";
 
@@ -58,11 +59,13 @@ export async function sendEmail(input: OutgoingEmail): Promise<SendResult> {
       return {ok: false, skipped: true};
     }
     const replyTo = emailReplyTo();
+    const {html, attachments} = await embedImages(input.html, siteUrl());
     const {error} = await resend.emails.send({
       from: emailFrom(),
       to: input.to,
       subject: input.subject,
-      html: input.html,
+      html,
+      attachments,
       text: input.text,
       replyTo,
       ...(input.headers ? {headers: input.headers} : {})

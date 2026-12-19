@@ -146,7 +146,7 @@ function optionRows(options: EmailOption[]): string {
       const dot = hex
         ? `<table role="presentation" align="right" cellpadding="0" cellspacing="0" border="0"><tr><td width="14" height="14" bgcolor="${hex}" style="width:14px;height:14px;background-color:${hex};border:1px solid #a89f8b;border-radius:8px;font-size:0;line-height:0;">&nbsp;</td></tr></table>`
         : "&nbsp;";
-      return `<tr><td width="${LABEL_WIDTH}" valign="top" style="width:${LABEL_WIDTH};${cell}padding-right:14px;${smallStyle}">${escapeHtml(option.label)}</td><td valign="top" style="${cell}font-family:${SANS};font-size:15px;line-height:22px;color:${INK};word-break:break-word;">${escapeHtml(option.value)}</td><td width="28" align="right" valign="middle" style="width:28px;${cell}font-size:0;line-height:0;">${dot}</td></tr>`;
+      return `<tr><td width="${LABEL_WIDTH}" valign="middle" style="width:${LABEL_WIDTH};${cell}padding-right:14px;${smallStyle}">${escapeHtml(option.label)}</td><td valign="middle" style="${cell}font-family:${SANS};font-size:15px;line-height:22px;color:${INK};word-break:break-word;">${escapeHtml(option.value)}</td><td width="28" align="right" valign="middle" style="width:28px;${cell}font-size:0;line-height:0;">${dot}</td></tr>`;
     })
     .join("");
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:18px;border-bottom:${dotted};">${rows}</table>`;
@@ -154,11 +154,12 @@ function optionRows(options: EmailOption[]): string {
 
 // The customer's note, taped to the page like the "Make it yours" note on the site. The tape is two
 // pictures, one above the note's edge and one below it, because mail apps cannot overlap things.
+// Apps that ignore the tilt, Gmail among them, show the note straight.
 function stickyNote(label: string, note: string, baseUrl: string): string {
   const tape = (half: "top" | "bottom") =>
     `<img src="${escapeHtml(absolute(baseUrl, `/email/tape-${half}.png`))}" alt="" width="112" height="14" style="display:block;width:112px;height:14px;border:0;margin:0 auto;">`;
   const edge = "1px solid #e6d7b0";
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:20px;border-collapse:separate;">
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:24px 0 24px 0;border-collapse:separate;transform:rotate(-0.5deg);">
     <tr><td align="center" style="font-size:0;line-height:0;">${tape("top")}</td></tr>
     <tr><td bgcolor="${NOTE}" style="background-color:${NOTE};border-left:${edge};border-right:${edge};border-bottom:${edge};border-radius:2px 2px 5px 5px;box-shadow:0 1px 2px rgba(60,45,15,0.12),0 12px 18px -12px rgba(60,45,15,0.45);">
       <div style="font-size:0;line-height:0;text-align:center;">${tape("bottom")}</div>
@@ -200,7 +201,7 @@ function rowsTable(heading: string | undefined, rows: {label: string; value: str
   const body = rows
     .map(
       (row) =>
-        `<tr><td width="${LABEL_WIDTH}" valign="top" style="width:${LABEL_WIDTH};${cell}padding-right:14px;${smallStyle}">${escapeHtml(row.label)}</td><td valign="top" style="${cell}font-family:${SANS};font-size:15px;line-height:22px;color:${INK};${row.spaced ? "font-weight:600;letter-spacing:0.04em;" : ""}word-break:break-word;">${multiline(row.value)}</td></tr>`
+        `<tr><td width="${LABEL_WIDTH}" valign="middle" style="width:${LABEL_WIDTH};${cell}padding-right:14px;${smallStyle}">${escapeHtml(row.label)}</td><td valign="middle" style="${cell}font-family:${SANS};font-size:15px;line-height:22px;color:${INK};${row.spaced ? "font-weight:600;letter-spacing:0.04em;" : ""}word-break:break-word;">${multiline(row.value)}</td></tr>`
     )
     .join("");
   return `${heading ? `<div style="margin:28px 0 10px 0;${headingStyle}">${escapeHtml(heading)}</div>` : ""}<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:${heading ? "0" : "24px"};border-bottom:${dotted};">${body}</table>`;

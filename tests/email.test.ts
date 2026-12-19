@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {emailStrings, emailStageLabels} from "../lib/email-copy";
 import {emailImageUrl, isAllowedImageHost} from "../lib/email-images";
+import {embedImages} from "../lib/email-embed";
 import {escapeHtml} from "../lib/email-layout";
 import {addressLink, DEFAULT_CONTACT} from "../lib/studio-contact";
 import {
@@ -199,6 +200,15 @@ test("the footer carries the studio's real contact links and a copyright line", 
     assert.ok(html.includes(`© ${new Date().getFullYear()} Natlovers by Anita Yan.`));
   }
   assert.match(addressLink("Jl. Baru 5, Bantul"), /^https:\/\/www\.google\.com\/maps\/search\//);
+});
+
+test("the pictures travel inside the email, and one that cannot be packed keeps its web address", async () => {
+  const {html} = buildOrderPlaced(order("USD", {}, {imageUrl: "https://evil.example.com/a.jpg"}), ctx);
+  const packed = await embedImages(html, BASE);
+  assert.ok(!packed.html.includes(`src="${BASE}/email/`), "artwork still loads from the web");
+  assert.ok(packed.html.includes('src="https://evil.example.com/a.jpg"'), "only the shop's own hosts are fetched");
+  for (const name of ["logo-natlovers.png", "truck.png", "tape-top.png", "tape-bottom.png"]) assert.ok(packed.attachments.some((image) => image.filename === name), name);
+  for (const image of packed.attachments) assert.ok(image.content.length > 0 && packed.html.includes(`src="cid:${image.contentId}"`));
 });
 
 test("emails never point at a local address", async () => {
