@@ -128,7 +128,7 @@ test("every image and link is absolute, and every image has alt text", () => {
 
 test("the logo and the real product photo are shown, and a missing photo leaves no empty image", () => {
   const withPhoto = buildOrderPlaced(order("USD"), ctx).html;
-  assert.ok(withPhoto.includes(`${BASE}/email/logo-by-anita-yan.png`));
+  assert.ok(withPhoto.includes(`${BASE}/email/logo-natlovers.png`));
   assert.ok(withPhoto.includes(`${BASE}/images/natlovers-bags-1.jpg`));
   const without = buildOrderPlaced(order("USD", {}, {imageUrl: null}), ctx).html;
   assert.ok(!without.includes("natlovers-bags-1.jpg"));
@@ -222,6 +222,7 @@ test("emails never point at a local address", async () => {
 
 test("the stitched progress line marks the step the piece is at", () => {
   assert.ok(buildStage(order("USD"), ctx, "in_atelier").text.includes("Received > [In the atelier] > Finishing > On its way"));
+  assert.equal(buildStage(order("USD"), ctx, "finishing").html.split("&#10003;").length - 1, 2, "finished steps are ticked");
   assert.ok(buildShipped(order("IDR"), ctx).text.includes("[Dalam pengiriman]"));
 });
 
@@ -244,8 +245,8 @@ test("delivery: made to order shows a date range, ready stock shows a dispatch n
 test("the order card lists the chosen options and the note, with the standard-piece line", () => {
   const email = buildOrderPlaced(order("USD"), ctx);
   for (const text of ["Base colour", "Natural Lovers", "Handle colour", "Cognac", "Size", "Medium", "A small letter A inside."]) assert.ok(email.html.includes(text), text);
-  assert.ok(email.html.includes('bgcolor="#B89A72"'));
-  assert.ok(email.text.includes("The photo shows the standard piece, your colours are listed beside it."));
+  assert.ok(email.html.includes("background-color:#B89A72"));
+  assert.ok(email.text.includes("The photo shows the standard piece, your colours are listed below it."));
 });
 
 test("product photos are JPEG or PNG links, and other formats go through the image route", () => {

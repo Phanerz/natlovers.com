@@ -6,7 +6,7 @@ import {siteUrl} from "@/lib/email";
 export const runtime = "nodejs";
 
 const MAX_BYTES = 15 * 1024 * 1024;
-const PAPER = "#f6efe0";
+const PAPER = "#fbfaf6";
 
 // A product photo as a small JPEG for email. Mail clients cannot be relied on to show WebP or AVIF.
 // Only the shop's own hosts are fetched, and the answer is cached for a year because a stored image

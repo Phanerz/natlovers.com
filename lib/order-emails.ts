@@ -151,7 +151,7 @@ export async function loadTemplateInputs(order: EmailOrder): Promise<{order: Tem
     return {
       name: item.name,
       quantity: item.quantity,
-      imageUrl: emailImageUrl(item.imageUrl ?? product?.images?.[0] ?? null, base, 240),
+      imageUrl: emailImageUrl(item.imageUrl ?? product?.images?.[0] ?? null, base, 320),
       baseColour,
       baseColourHex: item.baseColourHex ?? libraryHex(baseColour),
       handleColour,

@@ -4,8 +4,9 @@
 // preview script and the tests. Table layout and inline styles throughout, because mail clients ignore
 // most of modern CSS. One document model goes in; HTML and a plain-text twin come out.
 //
-// The one ornament is a running stitch. It closes every email, and on order emails it doubles as the
-// progress line, filling in as the piece moves through the atelier. Emails use only system fonts.
+// It is a sheet of recycled paper with a running stitch: the stitch closes every email and edges
+// the button. Without pictures the sheet is simply plain paper-white.
+// Emails use only system fonts.
 
 import {addressLink, instagramUrl, whatsappLink} from "@/lib/studio-contact";
 import type {EmailLang, emailStrings} from "@/lib/email-copy";
@@ -37,7 +38,7 @@ export type EmailBlock =
   | {type: "rows"; heading?: string; rows: {label: string; value: string; spaced?: boolean}[]}
   | {type: "items"; heading: string; items: EmailItemCard[]; photoNote?: string}
   | {type: "promise"; heading: string; lines: string[]}
-  // The stitched progress line. `current` is the position of the step the piece is at now.
+  // The numbered progress line. `current` is the position of the step the piece is at now.
   | {type: "progress"; steps: string[]; current: number}
   | {type: "button"; label: string; url: string}
   | {type: "small"; text: string; link?: {label: string; url: string}};
@@ -64,14 +65,14 @@ export type RenderedEmail = {subject: string; html: string; text: string};
 // Tokens
 // ---------------------------------------------------------------------------
 
-// The logo image is drawn on CARD (scripts/build-email-assets.ts). Change both together.
-const CARD = "#fbf8f1";
-const PAGE = "#efe8d9";
+// Also the colour behind the paper picture (scripts/build-email-assets.ts). Change both together.
+const CARD = "#fbfaf6";
+const PAGE = "#e9e6de";
+const NOTE = "#f8eed3";
 const INK = "#1c2a21";
 const SOFT = "#454b42";
-const MUTED = "#696b5f";
-const LINE = "#e3dac8";
-const STITCH = "#d3c3a3";
+const MUTED = "#62655a";
+const STITCH = "#b9b09b";
 const GREEN = "#012b15";
 
 const SERIF = "Georgia,'Times New Roman',serif";
@@ -79,8 +80,10 @@ const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue
 
 const bodyStyle = `font-family:${SANS};font-size:16px;line-height:26px;color:${SOFT};`;
 const smallStyle = `font-family:${SANS};font-size:14px;line-height:22px;color:${MUTED};`;
-const headingStyle = `font-family:${SANS};font-size:14px;line-height:20px;font-weight:600;color:${INK};`;
-const hairline = `1px solid ${LINE}`;
+const headingStyle = `font-family:${SANS};font-size:16px;line-height:24px;font-weight:600;color:${INK};`;
+const dotted = `1px dotted ${STITCH}`;
+// Every table shares one label column, so the whole email lines up.
+const LABEL_WIDTH = "34%";
 
 // ---------------------------------------------------------------------------
 // Escaping and small helpers
@@ -134,31 +137,48 @@ function img(src: string, alt: string, width: number, extra = ""): string {
   return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}" style="display:block;width:${width}px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;${extra}">`;
 }
 
+// What the customer chose, one dotted row each, with the swatches lined up at the right edge.
 function optionRows(options: EmailOption[]): string {
-  return options
+  const cell = `padding:10px 0;border-top:${dotted};`;
+  const rows = options
     .map((option) => {
       const hex = safeHex(option.hex);
       const dot = hex
-        ? `<td width="20" valign="middle" style="width:20px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="11" height="11" bgcolor="${hex}" style="width:11px;height:11px;background-color:${hex};border:1px solid #b9ab8d;border-radius:7px;font-size:0;line-height:0;mso-line-height-rule:exactly;">&nbsp;</td></tr></table></td>`
-        : "";
-      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:3px;"><tr>${dot}<td valign="middle" style="${smallStyle}">${escapeHtml(option.label)}: <span style="color:${INK};">${escapeHtml(option.value)}</span></td></tr></table>`;
+        ? `<table role="presentation" align="right" cellpadding="0" cellspacing="0" border="0"><tr><td width="14" height="14" bgcolor="${hex}" style="width:14px;height:14px;background-color:${hex};border:1px solid #a89f8b;border-radius:8px;font-size:0;line-height:0;">&nbsp;</td></tr></table>`
+        : "&nbsp;";
+      return `<tr><td width="${LABEL_WIDTH}" valign="top" style="width:${LABEL_WIDTH};${cell}padding-right:14px;${smallStyle}">${escapeHtml(option.label)}</td><td valign="top" style="${cell}font-family:${SANS};font-size:15px;line-height:22px;color:${INK};word-break:break-word;">${escapeHtml(option.value)}</td><td width="28" align="right" valign="middle" style="width:28px;${cell}font-size:0;line-height:0;">${dot}</td></tr>`;
     })
     .join("");
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:18px;border-bottom:${dotted};">${rows}</table>`;
 }
 
-function itemCard(item: EmailItemCard, t: EmailStrings): string {
+// The customer's note, taped to the page like the "Make it yours" note on the site. The tape is two
+// pictures, one above the note's edge and one below it, because mail apps cannot overlap things.
+function stickyNote(label: string, note: string, baseUrl: string): string {
+  const tape = (half: "top" | "bottom") =>
+    `<img src="${escapeHtml(absolute(baseUrl, `/email/tape-${half}.png`))}" alt="" width="112" height="14" style="display:block;width:112px;height:14px;border:0;margin:0 auto;">`;
+  const edge = "1px solid #e6d7b0";
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:20px;border-collapse:separate;">
+    <tr><td align="center" style="font-size:0;line-height:0;">${tape("top")}</td></tr>
+    <tr><td bgcolor="${NOTE}" style="background-color:${NOTE};border-left:${edge};border-right:${edge};border-bottom:${edge};border-radius:2px 2px 5px 5px;box-shadow:0 1px 2px rgba(60,45,15,0.12),0 12px 18px -12px rgba(60,45,15,0.45);">
+      <div style="font-size:0;line-height:0;text-align:center;">${tape("bottom")}</div>
+      <div style="padding:8px 22px 22px 22px;"><div style="font-family:${SANS};font-size:14px;line-height:20px;color:#6b5c38;">${escapeHtml(label)}</div><div style="margin-top:4px;font-family:${SERIF};font-size:18px;line-height:28px;color:#2b241a;word-break:break-word;overflow-wrap:anywhere;">${multiline(note)}</div></div>
+    </td></tr>
+  </table>`;
+}
+
+function itemCard(item: EmailItemCard, t: EmailStrings, baseUrl: string): string {
   const photo = item.imageUrl && safeUrl(item.imageUrl)
-    ? `<td width="96" valign="top" style="width:96px;padding-right:18px;">${img(item.imageUrl, item.name, 96, "border-radius:8px;")}</td>`
+    ? `<td class="nl-photo" width="156" valign="middle" style="width:156px;padding-right:20px;"><img class="nl-photo-img" src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" width="156" style="display:block;width:156px;max-width:100%;height:auto;border:0;border-radius:4px;"></td>`
     : "";
-  const note = item.note?.trim()
-    ? `<div style="margin-top:14px;padding-left:14px;border-left:2px solid ${STITCH};${smallStyle}word-break:break-word;overflow-wrap:anywhere;"><span style="color:${INK};font-weight:600;">${escapeHtml(t.yourNote)}</span><br>${multiline(item.note.trim())}</div>`
-    : "";
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:20px;"><tr><td>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>${photo}<td valign="top">
-      <div style="font-family:${SANS};font-size:16px;line-height:23px;font-weight:600;color:${INK};">${escapeHtml(item.name)}</div>
-      <div style="${smallStyle}">${escapeHtml(`${item.quantityLabel} · ${item.price}`)}</div>
-      ${item.options.length ? `<div style="margin-top:6px;">${optionRows(item.options)}</div>` : ""}
+  const note = item.note?.trim() ? stickyNote(t.yourNote, item.note.trim(), baseUrl) : "";
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:16px;"><tr><td>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>${photo}<td valign="middle">
+      <div style="font-family:${SERIF};font-size:21px;line-height:27px;color:${GREEN};">${escapeHtml(item.name)}</div>
+      <div style="margin-top:5px;font-family:${SANS};font-size:18px;line-height:25px;font-weight:600;color:${INK};">${escapeHtml(item.price)}</div>
+      <div style="font-family:${SANS};font-size:15px;line-height:23px;color:${INK};">${escapeHtml(item.quantityLabel)}</div>
     </td></tr></table>
+    ${item.options.length ? optionRows(item.options) : ""}
     ${note}
   </td></tr></table>`;
 }
@@ -169,40 +189,44 @@ function button(label: string, url: string): string {
   const text = escapeHtml(label);
   const link = escapeHtml(href);
   // The VML block gives Outlook a real rounded button; every other client uses the padded link.
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:30px 0 0 0;"><tr><td bgcolor="${GREEN}" style="background-color:${GREEN};border-radius:8px;">
-    <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="${link}" style="height:48px;v-text-anchor:middle;width:220px;" arcsize="17%" stroke="f" fillcolor="${GREEN}"><w:anchorlock xmlns:w="urn:schemas-microsoft-com:office:word"/><center style="color:${CARD};font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">${text}</center></v:roundrect><![endif]-->
-    <!--[if !mso]><!--><a href="${link}" style="display:inline-block;padding:14px 28px;font-family:${SANS};font-size:15px;line-height:20px;font-weight:600;color:${CARD};text-decoration:none;border-radius:8px;">${text}</a><!--<![endif]-->
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="nl-button" style="margin:32px 0 0 0;"><tr><td align="center" bgcolor="${GREEN}" style="background-color:${GREEN};border-radius:6px;padding:4px;">
+    <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" href="${link}" style="height:48px;v-text-anchor:middle;width:220px;" arcsize="12%" stroke="f" fillcolor="${GREEN}"><w:anchorlock xmlns:w="urn:schemas-microsoft-com:office:word"/><center style="color:${CARD};font-family:Arial,sans-serif;font-size:15px;font-weight:bold;">${text}</center></v:roundrect><![endif]-->
+    <!--[if !mso]><!--><a href="${link}" style="display:block;padding:13px 32px;border:1px dashed #7f9a88;border-radius:4px;font-family:${SANS};font-size:16px;line-height:22px;font-weight:600;color:${CARD};text-align:center;text-decoration:none;">${text}</a><!--<![endif]-->
   </td></tr></table>`;
 }
 
 function rowsTable(heading: string | undefined, rows: {label: string; value: string; spaced?: boolean}[]): string {
-  const cell = `padding:10px 0;border-top:${hairline};`;
+  const cell = `padding:10px 0;border-top:${dotted};`;
   const body = rows
     .map(
       (row) =>
-        `<tr><td width="38%" valign="top" style="width:38%;${cell}padding-right:14px;${smallStyle}">${escapeHtml(row.label)}</td><td valign="top" style="${cell}font-family:${SANS};font-size:15px;line-height:22px;color:${INK};${row.spaced ? "font-weight:600;letter-spacing:0.04em;" : ""}word-break:break-word;">${multiline(row.value)}</td></tr>`
+        `<tr><td width="${LABEL_WIDTH}" valign="top" style="width:${LABEL_WIDTH};${cell}padding-right:14px;${smallStyle}">${escapeHtml(row.label)}</td><td valign="top" style="${cell}font-family:${SANS};font-size:15px;line-height:22px;color:${INK};${row.spaced ? "font-weight:600;letter-spacing:0.04em;" : ""}word-break:break-word;">${multiline(row.value)}</td></tr>`
     )
     .join("");
-  return `${heading ? `<div style="margin:28px 0 10px 0;${headingStyle}">${escapeHtml(heading)}</div>` : ""}<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:${heading ? "0" : "24px"};border-bottom:${hairline};">${body}</table>`;
+  return `${heading ? `<div style="margin:28px 0 10px 0;${headingStyle}">${escapeHtml(heading)}</div>` : ""}<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:${heading ? "0" : "24px"};border-bottom:${dotted};">${body}</table>`;
 }
 
-function promise(heading: string, lines: string[]): string {
-  return `<div style="margin-top:28px;${headingStyle}">${escapeHtml(heading)}</div>${lines
-    .map((line) => `<div style="margin-top:4px;${bodyStyle}font-size:15px;line-height:24px;">${multiline(line)}</div>`)
+function promise(heading: string, lines: string[], doc: EmailDocument): string {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:30px;"><tr><td valign="middle" style="padding-right:9px;">${img(absolute(doc.baseUrl, "/email/truck.png"), "", 28)}</td><td valign="middle" style="${headingStyle}">${escapeHtml(heading)}</td></tr></table>${lines
+    .map((line) => `<div style="margin-top:6px;${bodyStyle}">${multiline(line)}</div>`)
     .join("")}`;
 }
 
-// A running stitch, sewn as far as the step the piece is at.
+// Numbered steps joined by a thread: ticked when done, filled for where the piece is now.
 function progress(steps: string[], current: number): string {
   const width = `${Math.floor(100 / steps.length)}%`;
+  const thread = (shown: boolean, sewn: boolean) =>
+    `<td valign="middle" style="font-size:0;line-height:0;">${shown ? `<div style="border-top:2px solid ${sewn ? GREEN : STITCH};font-size:0;line-height:0;">&nbsp;</div>` : "&nbsp;"}</td>`;
   const cells = steps
     .map((step, index) => {
-      const sewn = index <= current;
-      const text = index === current ? `color:${INK};font-weight:600;` : `color:${MUTED};`;
-      return `<td width="${width}" valign="top" style="width:${width};border-top:3px dashed ${sewn ? GREEN : STITCH};padding:9px 6px 0 0;font-family:${SANS};font-size:12px;line-height:17px;${text}">${escapeHtml(step)}</td>`;
+      const reached = index <= current;
+      const colours = reached ? `background-color:${GREEN};border:2px solid ${GREEN};color:${CARD};` : `border:2px solid ${STITCH};color:${MUTED};`;
+      const mark = `<td width="32" style="width:32px;"><div style="width:28px;height:28px;border-radius:16px;${colours}font-family:${SANS};font-size:14px;line-height:28px;font-weight:600;text-align:center;">${index < current ? "&#10003;" : index + 1}</div></td>`;
+      const text = index === current ? `color:${GREEN};font-weight:700;` : `color:${reached ? INK : MUTED};`;
+      return `<td width="${width}" align="center" valign="top" style="width:${width};"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="table-layout:fixed;"><tr>${thread(index > 0, reached)}${mark}${thread(index < steps.length - 1, index < current)}</tr></table><div style="padding:8px 2px 0 2px;font-family:${SANS};font-size:13px;line-height:18px;text-align:center;${text}">${escapeHtml(step)}</div></td>`;
     })
     .join("");
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:26px 0 4px 0;"><tr>${cells}</tr></table>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:28px 0 6px 0;table-layout:fixed;"><tr>${cells}</tr></table>`;
 }
 
 type ContactLink = {text: string; href: string};
@@ -222,7 +246,7 @@ function contactLines(contact: EmailContact, t: EmailStrings): {label: string; l
 }
 
 function logo(doc: EmailDocument, width: number): string {
-  return img(absolute(doc.baseUrl, "/email/logo-by-anita-yan.png"), "Natlovers by Anita Yan", width);
+  return img(absolute(doc.baseUrl, "/email/logo-natlovers.png"), "Natlovers by Anita Yan", width);
 }
 
 function copyright(t: EmailStrings): string {
@@ -237,12 +261,12 @@ function signature(doc: EmailDocument): string {
         .filter((link) => safeUrl(link.href))
         .map((link) => `<a href="${escapeHtml(link.href)}" target="_blank" style="display:block;padding:3px 0;color:${GREEN};text-decoration:underline;">${escapeHtml(link.text)}</a>`)
         .join("");
-      return `<tr><td width="88" valign="top" style="width:88px;padding:3px 12px 3px 0;${smallStyle}">${escapeHtml(label)}</td><td valign="top" style="${smallStyle}">${list}</td></tr>`;
+      return `<tr><td width="${LABEL_WIDTH}" valign="top" style="width:${LABEL_WIDTH};padding:3px 14px 3px 0;${smallStyle}">${escapeHtml(label)}</td><td valign="top" style="${smallStyle}">${list}</td></tr>`;
     })
     .join("");
   return `<div style="margin-top:38px;border-top:2px dashed ${STITCH};font-size:0;line-height:0;">&nbsp;</div>
     <div style="padding-top:22px;">${logo(doc, 116)}</div>
-    ${contactHtml ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;">${contactHtml}</table>` : ""}
+    ${contactHtml ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:14px;">${contactHtml}</table>` : ""}
     <div style="margin-top:16px;font-family:${SANS};font-size:12px;line-height:18px;color:${MUTED};">${escapeHtml(copyright(doc.t))}</div>`;
 }
 
@@ -255,12 +279,12 @@ function renderBlock(block: EmailBlock, doc: EmailDocument): string {
     case "rows":
       return rowsTable(block.heading, block.rows);
     case "items": {
-      const cards = block.items.map((item) => itemCard(item, doc.t)).join("");
+      const cards = block.items.map((item) => itemCard(item, doc.t, doc.baseUrl)).join("");
       const caption = block.photoNote ? `<p style="margin:14px 0 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${MUTED};">${escapeHtml(block.photoNote)}</p>` : "";
       return `<div style="margin-top:28px;${headingStyle}">${escapeHtml(block.heading)}</div>${cards}${caption}`;
     }
     case "promise":
-      return promise(block.heading, block.lines);
+      return promise(block.heading, block.lines, doc);
     case "progress":
       return progress(block.steps, block.current);
     case "button":
@@ -280,6 +304,7 @@ function renderBlock(block: EmailBlock, doc: EmailDocument): string {
 export function renderEmail(doc: EmailDocument): RenderedEmail {
   const subject = cleanSubject(doc.subject);
   const body = doc.blocks.map((block) => renderBlock(block, doc)).join("\n");
+  const paper = escapeHtml(absolute(doc.baseUrl, "/email/paper-recycled.jpg"));
   // The preheader is the grey line beside the subject. The padding stops the body text leaking into it.
   const preheader = `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${escapeHtml(doc.preheader)}${"&#847;&zwnj;&nbsp;".repeat(40)}</div>`;
 
@@ -303,6 +328,9 @@ export function renderEmail(doc: EmailDocument): RenderedEmail {
     .nl-outer { padding: 10px 8px !important; }
     .nl-pad { padding: 28px 22px 30px 22px !important; }
     .nl-title { font-size: 26px !important; line-height: 33px !important; }
+    .nl-photo { width: 124px !important; padding-right: 16px !important; }
+    .nl-photo-img { width: 124px !important; }
+    .nl-button { width: 100% !important; }
   }
 </style>
 </head>
@@ -311,7 +339,7 @@ ${preheader}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAGE}" style="background-color:${PAGE};">
 <tr><td class="nl-outer" align="center" style="padding:32px 12px;">
   <!--[if mso]><table role="presentation" width="560" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-  <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" bgcolor="${CARD}" style="width:100%;max-width:560px;background-color:${CARD};border-radius:14px;">
+  <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" bgcolor="${CARD}" background="${paper}" style="width:100%;max-width:560px;background-color:${CARD};background-image:url('${paper}');background-size:480px 480px;border:1px solid #d9d5c9;border-radius:4px;">
     <tr><td class="nl-pad" align="left" style="padding:40px 44px 38px 44px;">
       ${logo(doc, 176)}
       ${doc.label ? `<div style="margin-top:34px;${smallStyle}">${escapeHtml(doc.label)}</div>` : ""}

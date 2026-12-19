@@ -29,7 +29,7 @@ export const emailStrings = {
     yourNote: "Your note",
     baseColour: "Base colour",
     handleColour: "Handle colour",
-    photoNote: "The photo shows the standard piece, your colours are listed beside it.",
+    photoNote: "The photo shows the standard piece, your colours are listed below it.",
     itemsHeading: "What you ordered",
 
     // Delivery promise
@@ -151,7 +151,7 @@ export const emailStrings = {
     yourNote: "Catatan Anda",
     baseColour: "Warna dasar",
     handleColour: "Warna tali",
-    photoNote: "Foto menunjukkan karya standar, warna pilihan Anda tercantum di sampingnya.",
+    photoNote: "Foto menunjukkan karya standar, warna pilihan Anda tercantum di bawahnya.",
     itemsHeading: "Pesanan Anda",
 
     deliveryHeading: "Pengiriman",
