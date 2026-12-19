@@ -18,6 +18,7 @@ import {
   type TemplateOrder
 } from "../lib/email-templates";
 import type {RenderedEmail} from "../lib/email-layout";
+import {DEFAULT_CONTACT} from "../lib/studio-contact";
 
 try {
   process.loadEnvFile(".env.local");
@@ -36,17 +37,11 @@ async function main() {
     .filter(Boolean);
   if (!admins.includes(to.toLowerCase())) throw new Error("That address is not in ADMIN_EMAILS, so nothing was sent.");
 
-  const {sendEmail, siteUrl, emailSenderAddress} = await import("../lib/email");
+  const {sendEmail, siteUrl} = await import("../lib/email");
   const base = siteUrl();
   const ctx: TemplateContext = {
     baseUrl: base,
-    contact: {
-      address: "Jl. Tata Bumi Selatan No.107, Banyuraden, Gamping, Sleman, Yogyakarta",
-      email: "hello@natlovers.com",
-      whatsapp: [{name: "Anita Yan", number: "+62 812-2697-007"}],
-      instagram: "natlovers1998"
-    },
-    senderAddress: emailSenderAddress(),
+    contact: DEFAULT_CONTACT,
     readyRange: "16 December - 30 December"
   };
 
@@ -66,7 +61,6 @@ async function main() {
       {
         name: "Water Hyacinth Tote",
         quantity: 1,
-        description: "A structured tote woven from water hyacinth, lined and finished by hand.",
         imageUrl: `${base}/images/natlovers-bags-1.jpg`,
         baseColour: "Natural Lovers",
         baseColourHex: "#B89A72",

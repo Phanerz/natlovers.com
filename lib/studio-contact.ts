@@ -11,7 +11,7 @@ export type WhatsAppContact = {
 export type ContactSettings = {
   email: string;
   whatsapp: [WhatsAppContact, WhatsAppContact];
-  // Optional. Empty until the admin fills them in; emails skip a line that is empty.
+  // Optional in what is saved; the defaults below stand in while they are empty.
   address?: string;
   instagram?: string;
 };
@@ -26,12 +26,22 @@ export function instagramUrl(value: string | undefined): string {
 }
 
 export const DEFAULT_CONTACT: ContactSettings = {
+  address: "Jl. Tata Bumi Selatan No.107, Banyuraden, Gamping, Sleman, Yogyakarta",
+  instagram: "natlovers1998",
   email: "natlovers@gmail.com",
   whatsapp: [
     {name: "Anita Yan", number: "+62 812-2697-007"},
     {name: "Phanuel", number: "+62 811-2500-1888"}
   ]
 };
+
+// The studio's own pin on Google Maps. If the address is ever changed in the admin panel the pin would
+// be wrong, so a different address becomes a map search instead.
+const STUDIO_MAP_URL = "https://maps.app.goo.gl/tVY4rnSibofo16yt7";
+export function addressLink(address: string): string {
+  const text = address.trim();
+  return text === DEFAULT_CONTACT.address ? STUDIO_MAP_URL : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text).replace(/'/g, "%27")}`;
+}
 
 // The number includes its country code, so the digits alone make a working wa.me link.
 export function whatsappLink(number: string): string {

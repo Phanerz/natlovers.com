@@ -7,7 +7,7 @@ import {DrizzleAdapter} from "@auth/drizzle-adapter";
 import {Resend} from "resend";
 import {db} from "@/lib/db";
 import {accounts, sessions, users, verificationTokens} from "@/lib/db/schema";
-import {emailFrom, emailReplyTo, emailSenderAddress, siteUrl} from "@/lib/email";
+import {emailFrom, emailReplyTo, siteUrl} from "@/lib/email";
 import {buildSignIn} from "@/lib/email-templates";
 import {getContactSettings} from "@/lib/site-content";
 
@@ -78,7 +78,7 @@ export const authOptions: NextAuthOptions = {
         if (!resend) {
           throw new Error("RESEND_API_KEY is not configured, so the magic-link email cannot be sent.");
         }
-        const rendered = buildSignIn(url, {baseUrl: siteUrl(), contact: await getContactSettings(), senderAddress: emailSenderAddress()});
+        const rendered = buildSignIn(url, {baseUrl: siteUrl(), contact: await getContactSettings()});
         const replyTo = emailReplyTo();
         const {error} = await resend.emails.send({
           from: emailFrom(),

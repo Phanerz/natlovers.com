@@ -5,7 +5,7 @@ import type {Lang} from "@/lib/atelier-copy";
 import {combinedLeadTime, isReadyToShip, type FulfilmentStage} from "@/lib/atelier-limits";
 import type {CartConfig} from "@/lib/cart";
 import {COLOUR_LIBRARY} from "@/lib/colour-library";
-import {emailSenderAddress, sendEmail, siteUrl} from "@/lib/email";
+import {sendEmail, siteUrl} from "@/lib/email";
 import {emailImageUrl} from "@/lib/email-images";
 import type {EmailOption, RenderedEmail} from "@/lib/email-layout";
 import {
@@ -151,7 +151,6 @@ export async function loadTemplateInputs(order: EmailOrder): Promise<{order: Tem
     return {
       name: item.name,
       quantity: item.quantity,
-      description: item.shortDescription?.trim() || product?.shortDescription?.trim() || null,
       imageUrl: emailImageUrl(item.imageUrl ?? product?.images?.[0] ?? null, base, 240),
       baseColour,
       baseColourHex: item.baseColourHex ?? libraryHex(baseColour),
@@ -186,7 +185,7 @@ export async function loadTemplateInputs(order: EmailOrder): Promise<{order: Tem
       customerEmail: order.customerEmail,
       items
     },
-    ctx: {baseUrl: base, contact, senderAddress: emailSenderAddress(), readyRange: rangeFromRows(rows, new Date(), lang)}
+    ctx: {baseUrl: base, contact, readyRange: rangeFromRows(rows, new Date(), lang)}
   };
 }
 

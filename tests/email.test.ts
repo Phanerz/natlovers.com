@@ -5,7 +5,8 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {emailStrings, emailStageLabels} from "../lib/email-copy";
 import {emailImageUrl, isAllowedImageHost} from "../lib/email-images";
-import {escapeHtml, senderAddressOf} from "../lib/email-layout";
+import {escapeHtml} from "../lib/email-layout";
+import {addressLink, DEFAULT_CONTACT} from "../lib/studio-contact";
 import {
   buildCancelled,
   buildExpired,
@@ -26,7 +27,6 @@ const BASE = "https://natlovers.com";
 const ctx: TemplateContext = {
   baseUrl: BASE,
   contact: {address: "Jl. Contoh 1, Yogyakarta", email: "hello@natlovers.com", whatsapp: [{name: "Anita", number: "+62 812-2697-007"}], instagram: "natlovers1998"},
-  senderAddress: "orders@natlovers.com",
   readyRange: "16 December - 30 December"
 };
 
@@ -47,7 +47,6 @@ function order(currency: "IDR" | "USD", overrides: Partial<TemplateOrder> = {}, 
       {
         name: "Water Hyacinth Tote",
         quantity: 1,
-        description: "Woven by hand.",
         imageUrl: `${BASE}/images/natlovers-bags-1.jpg`,
         baseColour: "Natural Lovers",
         baseColourHex: "#B89A72",
@@ -91,7 +90,7 @@ const accountEmails = [
 
 test("every customer-supplied value is escaped in the HTML", () => {
   const hostile = `<script>alert(1)</script> "quoted" & <img src=x onerror=1>`;
-  const o = order("USD", {customerName: hostile, accountName: hostile, trackingCourier: hostile}, {note: hostile, name: hostile, description: hostile, options: [{label: hostile, value: hostile, hex: '#fff"onload="x'}]});
+  const o = order("USD", {customerName: hostile, accountName: hostile, trackingCourier: hostile}, {note: hostile, name: hostile, options: [{label: hostile, value: hostile, hex: '#fff"onload="x'}]});
   for (const email of everyEmail(o)) {
     assert.ok(!email.html.includes("<script>"), "raw script tag found");
     assert.ok(!email.html.includes("<img src=x"), "raw injected image found");
@@ -112,7 +111,7 @@ test("the plain-text part keeps the note and name as written, with no HTML in it
 test("every image and link is absolute, and every image has alt text", () => {
   for (const email of [...allEmails, ...accountEmails]) {
     const imgs = email.html.match(/<img\b[^>]*>/g) ?? [];
-    assert.ok(imgs.length >= 3, "expected the tape, logo and signature images");
+    assert.ok(imgs.length >= 2, "expected the logo at the top and in the footer");
     for (const tag of imgs) {
       assert.match(tag, /\balt="/, `missing alt: ${tag}`);
       const src = /\bsrc="([^"]*)"/.exec(tag)?.[1] ?? "";
@@ -129,7 +128,7 @@ test("every image and link is absolute, and every image has alt text", () => {
 
 test("the logo and the real product photo are shown, and a missing photo leaves no empty image", () => {
   const withPhoto = buildOrderPlaced(order("USD"), ctx).html;
-  assert.ok(withPhoto.includes(`${BASE}/email/logo.png`));
+  assert.ok(withPhoto.includes(`${BASE}/email/logo-by-anita-yan.png`));
   assert.ok(withPhoto.includes(`${BASE}/images/natlovers-bags-1.jpg`));
   const without = buildOrderPlaced(order("USD", {}, {imageUrl: null}), ctx).html;
   assert.ok(!without.includes("natlovers-bags-1.jpg"));
@@ -171,7 +170,8 @@ test("the copy has no em dashes, no exclamation marks and no emoji", () => {
     assert.ok(!text.includes(EM_DASH), `em dash in: ${text}`);
     assert.ok(!text.includes("–"), `en dash in: ${text}`);
     assert.ok(!text.includes("!"), `exclamation mark in: ${text}`);
-    assert.ok(!/\p{Extended_Pictographic}/u.test(text), `emoji in: ${text}`);
+    // Unicode files the copyright sign under pictographs; the footer needs it.
+    assert.ok(!/\p{Extended_Pictographic}/u.test(text.replace(/©/g, "")), `emoji in: ${text}`);
   }
 });
 
@@ -185,12 +185,43 @@ test("the email code and the rendered emails contain no em dashes", () => {
 });
 
 test("empty contact details leave no line and no placeholder", () => {
-  const bare = {...ctx, contact: {email: "", whatsapp: []}, senderAddress: "onboarding@resend.dev"};
+  const bare = {...ctx, contact: {email: "", whatsapp: []}};
   const email = buildOrderPlaced(order("USD"), bare);
-  for (const word of ["Address", "WhatsApp", "Email", "Instagram"]) assert.ok(!email.html.includes(`>${word}<`), `${word} line was kept`);
+  for (const link of ["wa.me", "mailto:", "instagram.com", "maps"]) assert.ok(!email.html.includes(link), `${link} line was kept`);
   assert.ok(!/undefined|null|\{\{/.test(email.html + email.text));
-  assert.ok(!email.text.includes("onboarding@resend.dev"), "the add-to-contacts line must only name a natlovers.com sender");
-  assert.ok(buildOrderPlaced(order("USD"), ctx).text.includes("orders@natlovers.com"));
+});
+
+test("the footer carries the studio's real contact links and a copyright line", () => {
+  for (const currency of ["USD", "IDR"] as const) {
+    const {html} = buildOrderPlaced(order(currency), {...ctx, contact: DEFAULT_CONTACT});
+    for (const href of ["https://maps.app.goo.gl/tVY4rnSibofo16yt7", "https://wa.me/628122697007", "https://wa.me/6281125001888", "mailto:natlovers@gmail.com", "https://www.instagram.com/natlovers1998/"]) assert.ok(html.includes(`href="${href}"`), href);
+    assert.ok(html.includes(`© ${new Date().getFullYear()} Natlovers by Anita Yan.`));
+  }
+  assert.match(addressLink("Jl. Baru 5, Bantul"), /^https:\/\/www\.google\.com\/maps\/search\//);
+});
+
+test("emails never point at a local address", async () => {
+  const keep = {a: process.env.NEXT_PUBLIC_SITE_URL, b: process.env.NEXTAUTH_URL};
+  const {siteUrl} = await import("../lib/email");
+  try {
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.NEXTAUTH_URL;
+    assert.equal(siteUrl(), BASE);
+    for (const local of ["http://localhost:3000", "http://127.0.0.1:3000/"]) {
+      process.env.NEXTAUTH_URL = local;
+      assert.equal(siteUrl(), BASE);
+    }
+    process.env.NEXT_PUBLIC_SITE_URL = "https://staging.natlovers.com/";
+    assert.equal(siteUrl(), "https://staging.natlovers.com");
+  } finally {
+    if (keep.a === undefined) delete process.env.NEXT_PUBLIC_SITE_URL; else process.env.NEXT_PUBLIC_SITE_URL = keep.a;
+    if (keep.b === undefined) delete process.env.NEXTAUTH_URL; else process.env.NEXTAUTH_URL = keep.b;
+  }
+});
+
+test("the stitched progress line marks the step the piece is at", () => {
+  assert.ok(buildStage(order("USD"), ctx, "in_atelier").text.includes("Received > [In the atelier] > Finishing > On its way"));
+  assert.ok(buildShipped(order("IDR"), ctx).text.includes("[Dalam pengiriman]"));
 });
 
 test("rupiah orders are Indonesian and everything else is English; the owner always reads English", () => {
@@ -254,11 +285,9 @@ test("sender and reply-to come from EMAIL_FROM and EMAIL_REPLY_TO, with today's 
     process.env.EMAIL_REPLY_TO = "hello@natlovers.com";
     assert.equal(email.emailFrom(), "Natlovers <orders@natlovers.com>");
     assert.equal(email.emailReplyTo(), "hello@natlovers.com");
-    assert.equal(email.emailSenderAddress(), "orders@natlovers.com");
   } finally {
     (Object.keys(keep) as (keyof typeof keep)[]).forEach(restore);
   }
-  assert.equal(senderAddressOf("orders@natlovers.com"), "orders@natlovers.com");
 });
 
 test("no open or click tracking: no tracking pixel and no link rewriting", () => {

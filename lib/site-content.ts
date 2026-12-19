@@ -77,8 +77,8 @@ function sanitiseContact(raw: Partial<ContactSettings> | null | undefined): Cont
   return {
     email: email && isPlausibleEmail(email) ? email : DEFAULT_CONTACT.email,
     whatsapp: [pick(0), pick(1)],
-    ...(address ? {address} : {}),
-    ...(instagram ? {instagram} : {})
+    address: address || DEFAULT_CONTACT.address,
+    instagram: instagram || DEFAULT_CONTACT.instagram
   };
 }
 

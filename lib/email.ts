@@ -1,6 +1,5 @@
 import {Resend} from "resend";
 import {logFailure} from "@/lib/safe-log";
-import {senderAddressOf} from "@/lib/email-layout";
 
 // Where mail comes from. EMAIL_FROM wins, then RESEND_FROM_EMAIL (the variable the sign-in email has
 // always used), then the original sender, so nothing changes until EMAIL_FROM is set.
@@ -13,11 +12,6 @@ export function emailFrom(): string {
 // Where replies go. Unset means no Reply-To header, exactly as before.
 export function emailReplyTo(): string | undefined {
   return process.env.EMAIL_REPLY_TO?.trim() || undefined;
-}
-
-// The bare address behind emailFrom(), for the "add us to your contacts" line.
-export function emailSenderAddress(): string | null {
-  return senderAddressOf(emailFrom());
 }
 
 // Lazy and guarded: Resend throws if constructed without a key, which would crash every route that
@@ -33,8 +27,11 @@ export function getResendClient(): Resend | null {
   return resendClient;
 }
 
+// Where the links and pictures in an email live. An email is opened on someone else's device, so a
+// local address can never work there: it falls back to the live site.
 export function siteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL ?? process.env.NEXTAUTH_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const url = (process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXTAUTH_URL || "").trim().replace(/\/$/, "");
+  return !url || /^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(url) ? "https://natlovers.com" : url;
 }
 
 export type SendResult = {ok: boolean; skipped?: boolean};

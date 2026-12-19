@@ -8,7 +8,6 @@ import {renderEmail, type EmailBlock, type EmailContact, type EmailDocument, typ
 export type TemplateItem = {
   name: string;
   quantity: number;
-  description: string | null;
   // Already an absolute URL that serves a JPEG or PNG, or null for no photo.
   imageUrl: string | null;
   baseColour: string | null;
@@ -42,7 +41,6 @@ export type TemplateOrder = {
 export type TemplateContext = {
   baseUrl: string;
   contact: EmailContact;
-  senderAddress: string | null;
   // The made-to-order date range, already formatted. Null when no item has a lead time.
   readyRange: string | null;
 };
@@ -68,7 +66,6 @@ function toCard(item: TemplateItem, lang: EmailLang): EmailItemCard {
   return {
     name: item.name,
     quantityLabel: t.quantity(item.quantity),
-    description: item.description,
     imageUrl: item.imageUrl,
     options,
     note: item.note,
@@ -119,14 +116,19 @@ function document(order: TemplateOrder, ctx: TemplateContext, input: {subject: s
     t,
     subject: input.subject,
     preheader: input.preheader,
-    label: t.labelOrderNote(order.orderRef),
+    label: t.labelOrder(order.orderRef),
     title: input.title,
     blocks: compact(input.blocks),
     contact: ctx.contact,
-    baseUrl: ctx.baseUrl,
-    senderAddress: ctx.senderAddress
+    baseUrl: ctx.baseUrl
   };
   return renderEmail(doc);
+}
+
+const STAGES: EmailStage[] = ["received", "in_atelier", "finishing", "shipped"];
+
+function progressBlock(lang: EmailLang, stage: EmailStage): EmailBlock {
+  return {type: "progress", steps: STAGES.map((step) => emailStageLabels[lang][step]), current: STAGES.indexOf(stage)};
 }
 
 function viewButton(order: TemplateOrder, ctx: TemplateContext, lang: EmailLang): EmailBlock {
@@ -173,8 +175,8 @@ export function buildOrderPlaced(order: TemplateOrder, ctx: TemplateContext): Re
     blocks: [
       greeting(order, lang),
       {type: "p", text: t.placedIntroUsd(order.amount)},
-      itemsBlock(order, lang),
       {type: "p", text: t.placedNextUsd},
+      itemsBlock(order, lang),
       promiseBlock(order, ctx, lang),
       viewButton(order, ctx, lang)
     ]
@@ -191,6 +193,7 @@ export function buildPaymentReceived(order: TemplateOrder, ctx: TemplateContext)
     blocks: [
       greeting(order, lang),
       {type: "p", text: t.paidBody(order.amount)},
+      progressBlock(lang, "received"),
       itemsBlock(order, lang),
       promiseBlock(order, ctx, lang),
       viewButton(order, ctx, lang)
@@ -210,6 +213,7 @@ export function buildStage(order: TemplateOrder, ctx: TemplateContext, stage: Em
     blocks: [
       greeting(order, lang),
       {type: "p", text: t.stageBody[stage]},
+      progressBlock(lang, stage),
       viewButton(order, ctx, lang)
     ]
   });
@@ -225,6 +229,7 @@ export function buildShipped(order: TemplateOrder, ctx: TemplateContext): Render
     blocks: [
       greeting(order, lang),
       {type: "p", text: t.shippedBody},
+      progressBlock(lang, "shipped"),
       {
         type: "rows",
         rows: [
@@ -301,7 +306,6 @@ export function buildOwnerNotice(kind: "placed" | "paid", order: TemplateOrder, 
     ]),
     contact: ctx.contact,
     baseUrl: ctx.baseUrl,
-    senderAddress: ctx.senderAddress,
     compactFooter: true
   };
   return renderEmail(doc);
@@ -318,12 +322,10 @@ export function buildSignIn(url: string, ctx: Omit<TemplateContext, "readyRange"
     t,
     subject: t.signInSubject,
     preheader: t.signInPreheader,
-    label: t.labelSignIn,
     title: t.signInHeading,
     blocks: [{type: "p", text: t.signInBody}, {type: "button", label: t.signInButton, url}, {type: "small", text: t.signInIgnore}],
     contact: ctx.contact,
-    baseUrl: ctx.baseUrl,
-    senderAddress: ctx.senderAddress
+    baseUrl: ctx.baseUrl
   });
 }
 
@@ -334,12 +336,10 @@ export function buildWaitingJoined(lang: EmailLang, unsubscribeUrl: string, ctx:
     t,
     subject: t.waitingSubject,
     preheader: t.waitingPreheader,
-    label: t.labelWaitingList,
     title: t.waitingHeading,
     blocks: [{type: "p", text: t.waitingBody}, {type: "small", text: "", link: {label: t.unsubscribe, url: unsubscribeUrl}}],
     contact: ctx.contact,
-    baseUrl: ctx.baseUrl,
-    senderAddress: ctx.senderAddress
+    baseUrl: ctx.baseUrl
   });
 }
 
@@ -350,7 +350,6 @@ export function buildReopened(lang: EmailLang, month: string, unsubscribeUrl: st
     t,
     subject: t.reopenedSubject,
     preheader: t.reopenedPreheader,
-    label: t.labelWaitingList,
     title: t.reopenedHeading,
     blocks: [
       {type: "p", text: t.reopenedBody(month)},
@@ -358,7 +357,6 @@ export function buildReopened(lang: EmailLang, month: string, unsubscribeUrl: st
       {type: "small", text: "", link: {label: t.unsubscribe, url: unsubscribeUrl}}
     ],
     contact: ctx.contact,
-    baseUrl: ctx.baseUrl,
-    senderAddress: ctx.senderAddress
+    baseUrl: ctx.baseUrl
   });
 }

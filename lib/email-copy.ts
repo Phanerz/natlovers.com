@@ -18,9 +18,7 @@ export type EmailStage = keyof (typeof emailStageLabels)["en"];
 export const emailStrings = {
   en: {
     // Shared pieces of the frame
-    labelOrderNote: (ref: string) => `Order note · ${ref}`,
-    labelSignIn: "Natlovers · Sign in",
-    labelWaitingList: "Natlovers · Waiting list",
+    labelOrder: (ref: string) => `Order ${ref}`,
     greeting: (name: string) => `Dear ${name},`,
     viewOrder: "View your order",
     orderRef: "Order reference",
@@ -134,20 +132,11 @@ export const emailStrings = {
     ownerOpenAdmin: "Open in the admin",
     ownerNoEmail: "No email",
 
-    // Footer signature block
-    tagline: "Art, craft, and heart from Yogyakarta.",
-    since: "Handmade natural fibre goods from Yogyakarta since 1998",
-    contactAddress: "Address",
-    contactWhatsApp: "WhatsApp",
-    contactEmail: "Email",
-    contactInstagram: "Instagram",
-    automated: "This is an automated message about your order. If you need us, please write using the details above.",
-    addContact: (address: string) => `Add ${address} to your contacts so our updates reach your inbox.`
+    // Footer
+    copyright: (year: number) => `© ${year} Natlovers by Anita Yan. All rights reserved.`
   },
   id: {
-    labelOrderNote: (ref: string) => `Catatan pesanan · ${ref}`,
-    labelSignIn: "Natlovers · Masuk",
-    labelWaitingList: "Natlovers · Daftar tunggu",
+    labelOrder: (ref: string) => `Pesanan ${ref}`,
     greeting: (name: string) => `Yth. ${name},`,
     viewOrder: "Lihat pesanan Anda",
     orderRef: "Referensi pesanan",
@@ -252,13 +241,6 @@ export const emailStrings = {
     ownerOpenAdmin: "Buka di admin",
     ownerNoEmail: "Tanpa email",
 
-    tagline: "Seni, kriya, dan hati dari Yogyakarta.",
-    since: "Barang serat alami buatan tangan dari Yogyakarta sejak 1998",
-    contactAddress: "Alamat",
-    contactWhatsApp: "WhatsApp",
-    contactEmail: "Email",
-    contactInstagram: "Instagram",
-    automated: "Ini adalah pesan otomatis tentang pesanan Anda. Jika membutuhkan kami, silakan menulis lewat kontak di atas.",
-    addContact: (address: string) => `Tambahkan ${address} ke kontak Anda agar kabar dari kami masuk ke kotak masuk Anda.`
+    copyright: (year: number) => `© ${year} Natlovers by Anita Yan. Hak cipta dilindungi.`
   }
 } as const;

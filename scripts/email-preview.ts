@@ -25,6 +25,7 @@ import {
   type TemplateOrder
 } from "../lib/email-templates";
 import type {RenderedEmail} from "../lib/email-layout";
+import {DEFAULT_CONTACT} from "../lib/studio-contact";
 
 const root = process.cwd();
 const outDir = path.join(root, "email-previews");
@@ -44,16 +45,8 @@ const server = createServer((request, response) => {
   }
 });
 
-const fullContact = {
-  address: "Jl. Tata Bumi Selatan No.107, Banyuraden, Gamping, Sleman, Yogyakarta",
-  email: "hello@natlovers.com",
-  whatsapp: [
-    {name: "Anita Yan", number: "+62 812-2697-007"},
-    {name: "Phanuel", number: "+62 811-2500-1888"}
-  ],
-  instagram: "natlovers1998"
-};
-const emptyContact = {email: "hello@natlovers.com", whatsapp: [{name: "Anita Yan", number: "+62 812-2697-007"}]};
+const fullContact = DEFAULT_CONTACT;
+const emptyContact = {email: DEFAULT_CONTACT.email, whatsapp: [DEFAULT_CONTACT.whatsapp[0]]};
 
 const photo = `${baseUrl}/images/natlovers-bags-1.jpg`;
 
@@ -61,7 +54,6 @@ function tote(overrides: Partial<TemplateItem> = {}): TemplateItem {
   return {
     name: "Water Hyacinth Tote",
     quantity: 1,
-    description: "A structured tote woven from water hyacinth, lined and finished by hand.",
     imageUrl: photo,
     baseColour: "Natural Lovers",
     baseColourHex: "#B89A72",
@@ -83,7 +75,6 @@ function pouch(): TemplateItem {
   return {
     name: "Gajih Pouch",
     quantity: 2,
-    description: null,
     imageUrl: photo,
     baseColour: null,
     baseColourHex: null,
@@ -173,7 +164,7 @@ async function main() {
       const lang = currency === "IDR" ? "id" : "en";
       const dir = path.join(outDir, scenario.id, lang);
       mkdirSync(dir, {recursive: true});
-      const ctx: TemplateContext = {baseUrl, contact: scenario.contact, senderAddress: "orders@natlovers.com", readyRange: lang === "id" ? "16 Desember - 30 Desember" : "16 December - 30 December"};
+      const ctx: TemplateContext = {baseUrl, contact: scenario.contact, readyRange: lang === "id" ? "16 Desember - 30 Desember" : "16 December - 30 December"};
       const emails = templatesFor(orderFor(scenario, currency), ctx);
       for (const [name, rendered] of Object.entries(emails)) {
         const file = path.join(dir, `${name}.html`);
@@ -191,7 +182,7 @@ async function main() {
   }
 
   // Sign-in and waiting list (no order, so one scenario).
-  const ctx: Omit<TemplateContext, "readyRange"> = {baseUrl, contact: fullContact, senderAddress: "orders@natlovers.com"};
+  const ctx: Omit<TemplateContext, "readyRange"> = {baseUrl, contact: fullContact};
   const extra: Record<string, RenderedEmail> = {
     "en/sign-in": buildSignIn("https://natlovers.com/api/auth/callback/email?token=example", ctx),
     "en/waiting-joined": buildWaitingJoined("en", "https://natlovers.com/waiting-list/unsubscribe?token=example", ctx),
