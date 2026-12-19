@@ -279,7 +279,7 @@ test("sender and reply-to come from EMAIL_FROM and EMAIL_REPLY_TO, with today's 
     delete process.env.EMAIL_REPLY_TO;
     const email = await import("../lib/email");
     assert.equal(email.emailFrom(), "Natlovers <onboarding@resend.dev>");
-    assert.equal(email.emailReplyTo(), undefined);
+    assert.equal(email.emailReplyTo(), "natlovers@gmail.com");
     process.env.RESEND_FROM_EMAIL = "Natlovers <old@natlovers.com>";
     assert.equal(email.emailFrom(), "Natlovers <old@natlovers.com>");
     process.env.EMAIL_FROM = "Natlovers <orders@natlovers.com>";

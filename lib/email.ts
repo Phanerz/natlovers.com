@@ -1,5 +1,6 @@
 import {Resend} from "resend";
 import {logFailure} from "@/lib/safe-log";
+import {DEFAULT_CONTACT} from "@/lib/studio-contact";
 
 // Where mail comes from. EMAIL_FROM wins, then RESEND_FROM_EMAIL (the variable the sign-in email has
 // always used), then the original sender, so nothing changes until EMAIL_FROM is set.
@@ -9,9 +10,10 @@ export function emailFrom(): string {
   return process.env.EMAIL_FROM?.trim() || process.env.RESEND_FROM_EMAIL?.trim() || DEFAULT_FROM;
 }
 
-// Where replies go. Unset means no Reply-To header, exactly as before.
-export function emailReplyTo(): string | undefined {
-  return process.env.EMAIL_REPLY_TO?.trim() || undefined;
+// Where replies go. Mail is sent from a no-reply address, so without this a customer who presses Reply
+// would never reach the studio. EMAIL_REPLY_TO overrides it.
+export function emailReplyTo(): string {
+  return process.env.EMAIL_REPLY_TO?.trim() || DEFAULT_CONTACT.email;
 }
 
 // Lazy and guarded: Resend throws if constructed without a key, which would crash every route that
@@ -62,7 +64,7 @@ export async function sendEmail(input: OutgoingEmail): Promise<SendResult> {
       subject: input.subject,
       html: input.html,
       text: input.text,
-      ...(replyTo ? {replyTo} : {}),
+      replyTo,
       ...(input.headers ? {headers: input.headers} : {})
     });
     if (error) {
