@@ -46,33 +46,34 @@ export function ProductJourney({hasMaterials, fulfilmentType, leadTimeWeeksMin, 
     <section className="pdp-journey" aria-label="How your piece comes to you">
       <JourneyDisclosure title="How your piece comes to you">
 
-      <ol className="pdp-steps">
-        {steps.map((step, index) => (
-          <li key={step.title} className="pdp-step">
-            <span className="pdp-step-num" aria-hidden>
-              {index + 1}
-            </span>
-            <div>
-              <h3 className="pdp-step-title">{step.title}</h3>
-              <p className="pdp-step-text">{step.text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <div className="pdp-journey-box">
+        <ol className="pdp-steps">
+          {steps.map((step, index) => (
+            <li key={step.title} className="pdp-step">
+              <span className="pdp-step-dot" aria-hidden>
+                {index + 1}
+              </span>
+              <div>
+                <h3 className="pdp-step-title">{step.title}</h3>
+                <p className="pdp-step-text">{step.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
 
-      <div className="pdp-notes">
-        <article>
-          <h3 className="pdp-block-title">Caring for it</h3>
-          <p className="pdp-block-text">
-            Keep it dry, airy and out of strong sun. Wipe with a soft, barely damp cloth.{hasMaterials ? " Natural tones vary from piece to piece." : ""}
-          </p>
-        </article>
-        <article>
-          <h3 className="pdp-block-title">Good to know</h3>
-          <p className="pdp-block-text">Handmade, so no returns or refunds. If it arrives damaged or wrong, tell us within one day. Shipping is paid by the buyer and quoted after you order.</p>
-        </article>
+        <div className="pdp-notes">
+          <article>
+            <h3 className="pdp-block-title">Caring for it</h3>
+            <p className="pdp-block-text">
+              Keep it dry, airy and out of strong sun. Wipe with a soft, barely damp cloth.{hasMaterials ? " Natural tones vary from piece to piece." : ""}
+            </p>
+          </article>
+          <article>
+            <h3 className="pdp-block-title">Good to know</h3>
+            <p className="pdp-block-text">Handmade, so no returns or refunds. If it arrives damaged or wrong, tell us within one day. Shipping is paid by the buyer and quoted after you order.</p>
+          </article>
+        </div>
       </div>
-
       </JourneyDisclosure>
 
       <div className="pdp-journey-foot">
