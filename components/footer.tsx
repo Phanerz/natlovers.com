@@ -23,7 +23,7 @@ const LEAVE_PX = 70;
 const SWIPE_PX = 48;
 const WHEEL_PX = 30;
 // Wheel events closer together than this are one scroll, including the glide after a trackpad flick.
-const WHEEL_GAP_MS = 180;
+const WHEEL_GAP_MS = 300;
 // After the footer is put away by hand, a wheel or swipe cannot bring it straight back.
 const REOPEN_COOLDOWN_MS = 700;
 
@@ -111,12 +111,13 @@ export function Footer() {
       if (wasReady) setOpen(true);
       else ready.current = true;
     }
-    let wheelAt = 0;
+    let wheelAt = -Infinity;
     let wheelTotal = 0;
     let wheelReady = false;
     let wheelDone = false;
     const onWheel = (event: WheelEvent) => {
-      const now = Date.now();
+      // When the scroll really happened, not when a busy page got round to it.
+      const now = event.timeStamp;
       if (now - wheelAt > WHEEL_GAP_MS) {
         wheelTotal = 0;
         wheelReady = ready.current;
