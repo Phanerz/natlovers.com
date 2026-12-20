@@ -4,14 +4,13 @@ import {isReadyToShip, leadTimeRange} from "@/lib/atelier-limits";
 import {LEGAL_LINKS} from "@/lib/legal";
 import {whatsappLink, type ContactSettings} from "@/lib/studio-contact";
 
-// The closing section of a product page: how an order goes from the customer's choices to their door
-// (payment included), how to look after the piece, and the shop's policy in plain words. It replaces the
-// folded Material & Care and Shipping & Returns rows and the three-line strip, so nothing important sits
-// behind a click. English only, like the policy it states: this is text with legal weight.
+// The closing section of a product page: how an order goes from the customer's choices to their door, how
+// to look after the piece, and the shop's policy. One short line each; the full policy is linked below.
+// English only, like the policy it states: this is text with legal weight.
 //
-// The facts are the shop's existing policy, unchanged: made to order, 1 to 3 weeks, no returns and no
-// refunds, damaged or wrong items reported within one day, shipping paid by the buyer and quoted after
-// the order, a customised order changeable until production begins, confirmation after purchase.
+// Keep these facts when editing: payment comes first, 1 to 3 weeks unless the piece says otherwise, no
+// returns and no refunds, damaged or wrong items reported within one day, shipping paid by the buyer and
+// quoted after the order, a customised order changeable until production begins.
 
 type Props = {
   hasMaterials: boolean;
@@ -32,90 +31,51 @@ export function ProductJourney({hasMaterials, fulfilmentType, leadTimeWeeksMin, 
   const weeks = weeksText(leadTimeWeeksMin, leadTimeWeeksMax);
 
   const steps = [
-    {
-      title: "Choose",
-      text: "Pick your piece and, if it offers them, your colours, and leave us a note on the order note. What you choose is kept on your order exactly as you write it."
-    },
-    {
-      title: "Place your order, then pay",
-      tag: "Payment comes first",
-      text: "Add to Bag and place your order. We hold your piece for you, and the next screen shows the exact amount to transfer. We begin only once your payment has arrived. If it has not arrived in time, the order is simply released and nothing is taken from you."
-    },
-    {
-      title: "We confirm with you",
-      text: ready
-        ? "Once your payment is in, we write to confirm your order and its details."
-        : "Once your payment is in, we write to confirm the details and the timeline. A customised order can still be changed until production begins."
-    },
-    ready
-      ? {title: "Packed with care", text: "This piece is ready stock, so there is no wait for it to be made. We pack it and send it as soon as your payment is confirmed."}
-      : {
-          title: "Made by hand",
-          text: `Every piece is handcrafted to order. Most ship within ${weeks}, depending on customisation and demand, and complex custom work can take longer. You can follow its progress on your order page.`
-        },
-    {title: "On its way to you", text: "Your piece is packed and sent with a courier, and we email you the tracking details."}
+    {title: "Choose", text: "Your piece, your colours, your note."},
+    {title: "Order and pay", text: "We begin once your payment arrives."},
+    {title: "We confirm", text: ready ? "We write to you with the details." : "Custom orders can change until production begins."},
+    ready ? {title: "Packed with care", text: "Ready stock, so there is no wait."} : {title: "Made by hand", text: `Most ship within ${weeks}. Complex work takes longer.`},
+    {title: "On its way", text: "By courier, with tracking by email."}
   ];
 
   const whatsapp = contact.whatsapp.filter((entry) => entry.number.trim());
 
   return (
     <section className="pdp-journey" aria-labelledby="journey-title">
-      <p className="pdp-note-eyebrow">
-        <span>Natlovers</span>
-        <span aria-hidden>·</span>
-        <span>From our hands to yours</span>
-      </p>
       <h2 id="journey-title" className="pdp-journey-title">
         How your piece comes to you
       </h2>
-      <p className="pdp-journey-lede">Each Natlovers piece is made by hand, for one person. Here is the way from your choices to your door.</p>
 
-      <div className="pdp-journey-grid">
-        <ol className="pdp-steps">
-          {steps.map((step, index) => (
-            <li key={step.title} className="pdp-step">
-              <span className="pdp-step-num" aria-hidden>
-                {index + 1}
-              </span>
-              <div>
-                <h3 className="pdp-step-title">
-                  {step.title}
-                  {"tag" in step && step.tag ? <span className="pdp-step-tag">{step.tag}</span> : null}
-                </h3>
-                <p className="pdp-step-text">{step.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+      <ol className="pdp-steps">
+        {steps.map((step, index) => (
+          <li key={step.title} className="pdp-step">
+            <span className="pdp-step-num" aria-hidden>
+              {index + 1}
+            </span>
+            <div>
+              <h3 className="pdp-step-title">{step.title}</h3>
+              <p className="pdp-step-text">{step.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
 
-        <div className="pdp-notes">
-          <article className="pdp-note-block">
-            <h3 className="pdp-block-title">Caring for it</h3>
-            {hasMaterials ? <p className="pdp-block-text">Undyed natural fibre, handwoven. The material is the colour, so every piece carries its own tone and small variations. That is the hand in it.</p> : null}
-            <ul className="pdp-block-list">
-              <li>Keep it dry. Natural fibre does not like to be soaked; if it gets wet, blot it and let it dry in the shade.</li>
-              <li>Clean it gently with a soft, barely damp cloth, and let it air dry.</li>
-              <li>Keep it out of long, direct sun, which can fade and dry the fibre.</li>
-              <li>Store it somewhere airy, lightly filled so it keeps its shape.</li>
-            </ul>
-          </article>
-
-          <article className="pdp-note-block">
-            <h3 className="pdp-block-title">Good to know</h3>
-            <ul className="pdp-block-list">
-              <li>Because every piece is handmade, we do not accept returns and we do not give money back. Customised pieces cannot be returned once production begins.</li>
-              <li>If a piece arrives damaged or is not the one you ordered, tell us within one day of receiving it.</li>
-              <li>The buyer pays the shipping, and we tell you the amount after you order.</li>
-            </ul>
-          </article>
-        </div>
+      <div className="pdp-notes">
+        <article>
+          <h3 className="pdp-block-title">Caring for it</h3>
+          <p className="pdp-block-text">
+            Keep it dry, airy and out of strong sun. Wipe with a soft, barely damp cloth.{hasMaterials ? " Natural tones vary from piece to piece." : ""}
+          </p>
+        </article>
+        <article>
+          <h3 className="pdp-block-title">Good to know</h3>
+          <p className="pdp-block-text">Handmade, so no returns or refunds. If it arrives damaged or wrong, tell us within one day. Shipping is paid by the buyer and quoted after you order.</p>
+        </article>
       </div>
 
       <div className="pdp-journey-foot">
-        <p className="pdp-journey-help">
-          Questions before you order? We are glad to help.
-        </p>
         <p className="pdp-journey-contacts">
+          <span className="pdp-journey-help">Questions?</span>
           {whatsapp.map((entry) => (
             <a key={entry.number} href={whatsappLink(entry.number)} className="pdp-journey-link" target="_blank" rel="noopener noreferrer">
               {entry.name} on WhatsApp
@@ -128,13 +88,10 @@ export function ProductJourney({hasMaterials, fulfilmentType, leadTimeWeeksMin, 
           ) : null}
         </p>
         <p className="pdp-journey-legal">
-          {LEGAL_LINKS.map((link, index) => (
-            <span key={link.href}>
-              {index ? <span aria-hidden> · </span> : null}
-              <Link href={link.href as Route} className="pdp-journey-link">
-                {link.label}
-              </Link>
-            </span>
+          {LEGAL_LINKS.map((link) => (
+            <Link key={link.href} href={link.href as Route} className="pdp-journey-link">
+              {link.label}
+            </Link>
           ))}
         </p>
       </div>

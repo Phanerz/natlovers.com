@@ -19,10 +19,11 @@ import {getDictionary} from "@/lib/translations";
 // How close to the very bottom counts as "at the bottom", and how far back up closes it again.
 const AT_BOTTOM_PX = 4;
 const LEAVE_PX = 70;
-// A page this close to the height of the screen has nothing to scroll, so no footer rises on its own.
-const MIN_SCROLLABLE_PX = 120;
-// A deliberate push (wheel or swipe) this far, with nothing left to scroll, also brings the footer up.
+// How far a push (swipe, or wheel and trackpad) has to go before it counts as deliberate.
 const SWIPE_PX = 48;
+const WHEEL_PX = 30;
+// Wheel events closer together than this are one scroll, including the glide after a trackpad flick.
+const WHEEL_GAP_MS = 180;
 // After the footer is put away by hand, a wheel or swipe cannot bring it straight back.
 const REOPEN_COOLDOWN_MS = 700;
 
@@ -52,8 +53,8 @@ function innerCanScrollDown(from: EventTarget | null): boolean {
   return false;
 }
 
-// The footer is not part of the page. When the visitor scrolls all the way to the bottom, it rises
-// from below as a sheet and the page behind softens; scrolling back up, pressing Escape, tapping
+// The footer is not part of the page. Reaching the bottom only makes it ready: one more, separate
+// scroll brings it up from below as a sheet and the page behind softens; scrolling back up, pressing Escape, tapping
 // the softened page or the close button puts it away. Ivory in light mode, olive in dark mode,
 // the same surface as every other pop-up.
 export function Footer() {
@@ -63,9 +64,8 @@ export function Footer() {
   const contact = useContact();
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
-  // Set after the visitor puts the footer away by hand, so it does not spring straight back up while
-  // they are still at the bottom. Cleared once they scroll away from the bottom.
-  const dismissed = useRef(false);
+  // True once the visitor has reached the bottom. Only a scroll that starts after that opens the footer.
+  const ready = useRef(false);
   const sheetRef = useRef<HTMLElement>(null);
   const closedAt = useRef(0);
 
@@ -74,35 +74,30 @@ export function Footer() {
   // A new page starts closed.
   useEffect(() => {
     setOpen(false);
-    dismissed.current = false;
+    ready.current = false;
   }, [pathname]);
 
   useEffect(() => {
     let frame = 0;
-    let lastY = pageScroller().scrollTop;
 
     function check() {
       frame = 0;
-      const scroller = pageScroller();
-      const y = scroller.scrollTop;
-      const distance = distanceToEnd(scroller);
-      const scrollable = scroller.scrollHeight - scroller.clientHeight > MIN_SCROLLABLE_PX;
-      const goingDown = y > lastY;
-      lastY = y;
+      const distance = distanceToEnd(pageScroller());
       if (distance > LEAVE_PX) {
-        dismissed.current = false;
+        ready.current = false;
         setOpen(false);
-      } else if (distance <= AT_BOTTOM_PX && scrollable && goingDown && !dismissed.current) {
-        setOpen(true);
+      } else if (distance <= AT_BOTTOM_PX) {
+        ready.current = true;
       }
     }
     const onScroll = () => {
       if (!frame) frame = window.requestAnimationFrame(check);
     };
 
-    // Pages with nothing to scroll (a short page, the 404, a fixed-height page) never fire a scroll
-    // event, so a deliberate push down brings the footer up, and a push back up puts it away.
-    function push(down: boolean, target: EventTarget | null) {
+    // A deliberate push down at the bottom brings the footer up, and a push back up puts it away.
+    // `wasReady` is whether the footer was ready when this push began. On a page with nothing to scroll
+    // the first push only makes it ready, so every page takes the same extra scroll.
+    function push(down: boolean, target: EventTarget | null, wasReady: boolean) {
       const inside = target instanceof Element && target.closest(".ft-sheet");
       if (inside) return;
       if (!down) {
@@ -113,22 +108,51 @@ export function Footer() {
       if (Date.now() - closedAt.current < REOPEN_COOLDOWN_MS) return;
       if (innerCanScrollDown(target)) return;
       if (distanceToEnd(pageScroller()) > AT_BOTTOM_PX) return;
-      setOpen(true);
+      if (wasReady) setOpen(true);
+      else ready.current = true;
     }
+    let wheelAt = 0;
+    let wheelTotal = 0;
+    let wheelReady = false;
+    let wheelDone = false;
     const onWheel = (event: WheelEvent) => {
+      const now = Date.now();
+      if (now - wheelAt > WHEEL_GAP_MS) {
+        wheelTotal = 0;
+        wheelReady = ready.current;
+        wheelDone = false;
+      }
+      wheelAt = now;
       // A wheel something else already used (the outlets deck steps cards with it) is not a push.
       if (event.defaultPrevented) return;
-      if (Math.abs(event.deltaY) < Math.abs(event.deltaX) || Math.abs(event.deltaY) < 4) return;
-      push(event.deltaY > 0, event.target);
+      if (Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
+      // Firefox can count in lines instead of pixels.
+      const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+      if (delta < 0 !== wheelTotal < 0) {
+        wheelTotal = 0;
+        wheelDone = false;
+      }
+      wheelTotal += delta;
+      if (wheelDone || Math.abs(wheelTotal) < WHEEL_PX) return;
+      wheelDone = wheelReady || delta < 0;
+      push(delta > 0, event.target, wheelReady);
+    };
+    // The same extra step for the keyboard: at the bottom, one more press.
+    const onScrollKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.shiftKey || ![" ", "ArrowDown", "PageDown", "End"].includes(event.key)) return;
+      if (event.target instanceof Element && event.target.closest("input, textarea, select, button, video, [contenteditable], [role]")) return;
+      push(true, event.target, ready.current);
     };
     let touchX = 0;
     let touchY = 0;
     let touchDone = false;
+    let touchReady = false;
     const onTouchStart = (event: TouchEvent) => {
       const touch = event.touches[0];
       touchX = touch.clientX;
       touchY = touch.clientY;
       touchDone = false;
+      touchReady = ready.current;
     };
     const onTouchMove = (event: TouchEvent) => {
       if (touchDone) return;
@@ -137,16 +161,18 @@ export function Footer() {
       const dx = touchX - touch.clientX;
       if (Math.abs(dy) < SWIPE_PX || Math.abs(dy) < Math.abs(dx)) return;
       touchDone = true;
-      push(dy > 0, event.target);
+      push(dy > 0, event.target, touchReady);
     };
 
     document.addEventListener("scroll", onScroll, {passive: true, capture: true});
     window.addEventListener("wheel", onWheel, {passive: true});
+    window.addEventListener("keydown", onScrollKey);
     window.addEventListener("touchstart", onTouchStart, {passive: true});
     window.addEventListener("touchmove", onTouchMove, {passive: true});
     return () => {
       document.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onScrollKey);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
       if (frame) window.cancelAnimationFrame(frame);
@@ -154,7 +180,6 @@ export function Footer() {
   }, [pathname]);
 
   const close = useCallback(() => {
-    dismissed.current = true;
     closedAt.current = Date.now();
     setOpen(false);
   }, []);
