@@ -4,9 +4,10 @@
 //   truck.png            the delivery icon
 //   tape-top.png, tape-bottom.png   the strip of tape on the customer's note, cut in half because mail
 //                        apps cannot overlap things: one half sits above the note's edge, one below it
-//   paper-recycled.jpg   a seamless sheet of near-white recycled paper; the card colour stands in without it
-// The logo and icon are transparent with a soft paper-coloured glow: invisible on the paper, and it keeps
-// them readable in mail apps that darken the card.
+//   paper-fibres.png     a seamless, see-through layer of paper grain and fibres. It must stay see-through: Gmail's
+//                        dark mode turns the text pale but never touches pictures, so solid paper hides the text
+// The logo and icon sit on a solid paper-coloured edge, like a cut-out sticker: invisible on the paper, and it
+// keeps them readable in mail apps that darken the card.
 // The other files in public/email/ stay only for emails sent before this design.
 import path from "node:path";
 import sharp from "sharp";
@@ -15,13 +16,37 @@ const dir = path.join(process.cwd(), "public", "email");
 // CARD in lib/email-layout.ts.
 const CARD = {r: 251, g: 250, b: 246};
 
-async function withGlow(art: Buffer, pad: number, file: string) {
-  const padded = await sharp(art).extend({top: pad, bottom: pad, left: pad, right: pad, background: {r: 0, g: 0, b: 0, alpha: 0}}).png().toBuffer();
-  const {width = 0, height = 0} = await sharp(padded).metadata();
-  const spread = await sharp(padded).extractChannel("alpha").blur(pad / 2).linear(30, -60).toColourspace("b-w").png().toBuffer();
-  const mask = await sharp(spread).blur(0.8).toColourspace("b-w").raw().toBuffer();
-  const glow = await sharp({create: {width, height, channels: 3, background: CARD}}).joinChannel(mask, {raw: {width, height, channels: 1}}).png().toBuffer();
-  await sharp(glow).composite([{input: padded}]).png({compressionLevel: 9}).toFile(path.join(dir, file));
+// Sets the art on a solid paper-coloured shape that follows its outline by `edge` pixels, gaps filled in.
+async function asSticker(art: Buffer, edge: number, file: string) {
+  const pad = edge + 1;
+  const padded = await sharp(art).ensureAlpha().extend({top: pad, bottom: pad, left: pad, right: pad, background: {r: 0, g: 0, b: 0, alpha: 0}}).png().toBuffer();
+  const {data: alpha, info} = await sharp(padded).extractChannel(3).raw().toBuffer({resolveWithObject: true});
+  const {width, height} = info;
+  const solid = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+    if (alpha[y * width + x] < 100) continue;
+    for (let dy = -edge; dy <= edge; dy += 1) for (let dx = -edge; dx <= edge; dx += 1) {
+      const [nx, ny] = [x + dx, y + dy];
+      if (dx * dx + dy * dy <= edge * edge && nx >= 0 && ny >= 0 && nx < width && ny < height) solid[ny * width + nx] = 1;
+    }
+  }
+  // Whatever cannot be reached from the corner is a gap inside the art, so it is paper too.
+  const outside = new Uint8Array(width * height);
+  const queue = [0];
+  outside[0] = 1;
+  while (queue.length) {
+    const at = queue.pop() as number;
+    const x = at % width;
+    for (const to of [x > 0 ? at - 1 : -1, x < width - 1 ? at + 1 : -1, at - width, at + width]) {
+      if (to < 0 || to >= width * height || outside[to] || solid[to]) continue;
+      outside[to] = 1;
+      queue.push(to);
+    }
+  }
+  const pixels = Buffer.alloc(width * height * 4);
+  for (let at = 0; at < width * height; at += 1) pixels.set([CARD.r, CARD.g, CARD.b, outside[at] ? 0 : 255], at * 4);
+  const sticker = await sharp(pixels, {raw: {width, height, channels: 4}}).blur(0.7).png().toBuffer();
+  await sharp(sticker).composite([{input: padded}]).png({compressionLevel: 9}).toFile(path.join(dir, file));
 }
 
 async function paper() {
@@ -40,10 +65,13 @@ async function paper() {
     return sharp(soft).extract({left: size, top: size, width: size, height: size}).greyscale().raw().toBuffer();
   };
   const [grain, mottle] = [await noise(90, 0.7), await noise(255, 7)];
-  const pixels = Buffer.alloc(size * size * 3);
+  // Faint ink on nothing, so the card colour shows through: it darkens a light card and lightens a dark one.
+  const ink = [138, 128, 105];
+  const pixels = Buffer.alloc(size * size * 4);
   for (let i = 0; i < size * size; i += 1) {
     const shade = (grain[i] - 128) * 0.16 + (mottle[i] - 128) * 0.32;
-    [CARD.r, CARD.g, CARD.b].forEach((value, c) => (pixels[i * 3 + c] = Math.max(0, Math.min(255, Math.round(value + shade)))));
+    ink.forEach((value, c) => (pixels[i * 4 + c] = value));
+    pixels[i * 4 + 3] = Math.round(Math.max(0, Math.min(16, -shade)) * 2);
   }
   let fibres = "";
   for (let i = 0; i < 30; i += 1) {
@@ -55,14 +83,14 @@ async function paper() {
     }
   }
   const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">${fibres}</svg>`);
-  await sharp(pixels, {raw: {width: size, height: size, channels: 3}}).composite([{input: svg}]).jpeg({quality: 82, chromaSubsampling: "4:4:4"}).toFile(path.join(dir, "paper-recycled.jpg"));
+  await sharp(pixels, {raw: {width: size, height: size, channels: 4}}).composite([{input: svg}]).png({compressionLevel: 9}).toFile(path.join(dir, "paper-fibres.png"));
 }
 
 async function main() {
   const trimmed = await sharp(path.join(dir, "NATLOVERS® Logo by Anita Yan.png")).trim({threshold: 10}).toBuffer();
-  await withGlow(await sharp(trimmed).resize({width: 528}).png().toBuffer(), 6, "logo-natlovers.png");
+  await asSticker(await sharp(trimmed).resize({width: 528}).png().toBuffer(), 10, "logo-natlovers.png");
   const truck = `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="#012b15" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17.5V6.5a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1.8M14 9.5h4l3.6 4.2c.3.3.4.6.4 1v1.8a1 1 0 0 1-1 1h-1.2M9.2 17.5h5.6"/><circle cx="7" cy="17.5" r="2.2"/><circle cx="17" cy="17.5" r="2.2"/></svg>`;
-  await withGlow(await sharp(Buffer.from(truck)).trim().png().toBuffer(), 5, "truck.png");
+  await asSticker(await sharp(Buffer.from(truck)).trim().png().toBuffer(), 9, "truck.png");
   // The tape from the "Make it yours" note on the site (.pdp-customise::before), a shade deeper. Shown at 112 x 28.
   const tape = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="336" height="84" viewBox="0 0 336 84">
     <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfcd9f"/><stop offset="1" stop-color="#cfba86"/></linearGradient></defs>
@@ -71,7 +99,7 @@ async function main() {
   await sharp(tape).extract({left: 0, top: 0, width: 336, height: 42}).png().toFile(path.join(dir, "tape-top.png"));
   await sharp(tape).extract({left: 0, top: 42, width: 336, height: 42}).png().toFile(path.join(dir, "tape-bottom.png"));
   await paper();
-  console.log("Wrote logo-natlovers.png, truck.png, the tape and paper-recycled.jpg to public/email/");
+  console.log("Wrote logo-natlovers.png, truck.png, the tape and paper-fibres.png to public/email/");
 }
 
 main().catch((error) => {

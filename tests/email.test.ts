@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import {readFile} from "node:fs/promises";
 // The branded emails: escaping, absolute URLs, alt text, plain-text part, copy rules, subjects.
 // Pure tests, no database.
 import assert from "node:assert/strict";
@@ -231,6 +233,17 @@ test("a photo is followed from natlovers.com to www, but never to another host",
     }
   } finally {
     globalThis.fetch = real;
+  }
+});
+
+test("the paper behind the text is see-through, so dark mode stays readable", async () => {
+  const layout = await readFile("lib/email-layout.ts", "utf8");
+  const papers = [...layout.matchAll(/\/email\/(paper[\w.-]+)/g)].map((match) => match[1]);
+  assert.ok(papers.length > 0);
+  for (const file of papers) {
+    const {data} = await sharp(`public/email/${file}`).ensureAlpha().extractChannel(3).raw().toBuffer({resolveWithObject: true});
+    const average = data.reduce((sum, value) => sum + value, 0) / data.length;
+    assert.ok(average < 26, `${file} covers the card (average opacity ${Math.round((average / 255) * 100)}%)`);
   }
 });
 

@@ -65,7 +65,7 @@ export type RenderedEmail = {subject: string; html: string; text: string};
 // Tokens
 // ---------------------------------------------------------------------------
 
-// Also the colour behind the paper picture (scripts/build-email-assets.ts). Change both together.
+// Shows through the see-through paper picture, and is the edge round the logo (scripts/build-email-assets.ts).
 const CARD = "#fbfaf6";
 const PAGE = "#e9e6de";
 const NOTE = "#f8eed3";
@@ -137,14 +137,15 @@ function img(src: string, alt: string, width: number, extra = ""): string {
   return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}" style="display:block;width:${width}px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;${extra}">`;
 }
 
-// What the customer chose, one dotted row each, with the swatches lined up at the right edge.
+// What the customer chose, one dotted row each, with the swatches lined up at the right edge. The swatch is
+// also drawn as a gradient, which Gmail's dark mode leaves alone, so the colour shown is the one chosen.
 function optionRows(options: EmailOption[]): string {
   const cell = `padding:10px 0;border-top:${dotted};`;
   const rows = options
     .map((option) => {
       const hex = safeHex(option.hex);
       const dot = hex
-        ? `<table role="presentation" align="right" cellpadding="0" cellspacing="0" border="0"><tr><td width="14" height="14" bgcolor="${hex}" style="width:14px;height:14px;background-color:${hex};border:1px solid #a89f8b;border-radius:8px;font-size:0;line-height:0;">&nbsp;</td></tr></table>`
+        ? `<table role="presentation" align="right" cellpadding="0" cellspacing="0" border="0"><tr><td width="14" height="14" bgcolor="${hex}" style="width:14px;height:14px;background-color:${hex};background-image:linear-gradient(${hex},${hex});border:1px solid #a89f8b;border-radius:8px;font-size:0;line-height:0;">&nbsp;</td></tr></table>`
         : "&nbsp;";
       return `<tr><td width="${LABEL_WIDTH}" valign="middle" style="width:${LABEL_WIDTH};${cell}padding-right:14px;${smallStyle}">${escapeHtml(option.label)}</td><td valign="middle" style="${cell}font-family:${SANS};font-size:15px;line-height:22px;color:${INK};word-break:break-word;">${escapeHtml(option.value)}</td><td width="28" align="right" valign="middle" style="width:28px;${cell}font-size:0;line-height:0;">${dot}</td></tr>`;
     })
@@ -304,7 +305,7 @@ function renderBlock(block: EmailBlock, doc: EmailDocument): string {
 export function renderEmail(doc: EmailDocument): RenderedEmail {
   const subject = cleanSubject(doc.subject);
   const body = doc.blocks.map((block) => renderBlock(block, doc)).join("\n");
-  const paper = escapeHtml(absolute(doc.baseUrl, "/email/paper-recycled.jpg"));
+  const paper = escapeHtml(absolute(doc.baseUrl, "/email/paper-fibres.png"));
   // The preheader is the grey line beside the subject. The padding stops the body text leaking into it.
   const preheader = `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${escapeHtml(doc.preheader)}${"&#847;&zwnj;&nbsp;".repeat(40)}</div>`;
 
