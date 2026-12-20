@@ -1,11 +1,13 @@
 import Link from "next/link";
 import type {Route} from "next";
+import {JourneyDisclosure} from "@/components/product/journey-disclosure";
 import {isReadyToShip, leadTimeRange} from "@/lib/atelier-limits";
 import {LEGAL_LINKS} from "@/lib/legal";
 import {whatsappLink, type ContactSettings} from "@/lib/studio-contact";
 
 // The closing section of a product page: how an order goes from the customer's choices to their door, how
-// to look after the piece, and the shop's policy. One short line each; the full policy is linked below.
+// to look after the piece, and the shop's policy, folded under its title. One short line each; the contacts
+// and the full policy stay in view below it.
 // English only, like the policy it states: this is text with legal weight.
 //
 // Keep these facts when editing: payment comes first, 1 to 3 weeks unless the piece says otherwise, no
@@ -41,10 +43,8 @@ export function ProductJourney({hasMaterials, fulfilmentType, leadTimeWeeksMin, 
   const whatsapp = contact.whatsapp.filter((entry) => entry.number.trim());
 
   return (
-    <section className="pdp-journey" aria-labelledby="journey-title">
-      <h2 id="journey-title" className="pdp-journey-title">
-        How your piece comes to you
-      </h2>
+    <section className="pdp-journey" aria-label="How your piece comes to you">
+      <JourneyDisclosure title="How your piece comes to you">
 
       <ol className="pdp-steps">
         {steps.map((step, index) => (
@@ -72,6 +72,8 @@ export function ProductJourney({hasMaterials, fulfilmentType, leadTimeWeeksMin, 
           <p className="pdp-block-text">Handmade, so no returns or refunds. If it arrives damaged or wrong, tell us within one day. Shipping is paid by the buyer and quoted after you order.</p>
         </article>
       </div>
+
+      </JourneyDisclosure>
 
       <div className="pdp-journey-foot">
         <p className="pdp-journey-contacts">

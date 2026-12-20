@@ -4131,8 +4131,74 @@ html:has(.outlets-stage--page) {
    two short paragraphs, one line of links. */
 .pdp-journey {
   margin-top: 4rem;
-  padding: 2.75rem 0 0.5rem;
+  padding: 2rem 0 0.5rem;
   border-top: 1px solid var(--pdp-line);
+}
+.pdp-journey-heading {
+  margin: 0;
+}
+/* The whole title row is the button: easy to hit on a phone, with a chevron that turns as it opens. */
+.pdp-journey-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pdp-journey-toggle:focus-visible {
+  outline: 2px solid var(--pdp-line);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.pdp-journey-chevron {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--pdp-muted);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s;
+}
+.pdp-journey-toggle:hover .pdp-journey-chevron {
+  color: var(--pdp-ink);
+}
+.pdp-journey-toggle[aria-expanded="true"] .pdp-journey-chevron {
+  transform: rotate(180deg);
+}
+/* Grows from no height to the content's own height, and the content fades and settles in as it does. */
+.pdp-journey-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pdp-journey-panel.is-open {
+  grid-template-rows: 1fr;
+}
+.pdp-journey-panel-inner {
+  min-height: 0;
+  overflow: hidden;
+  /* Keeps each frame of the animation from repainting more of the page than it has to. */
+  contain: paint;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.3s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pdp-journey-panel.is-open .pdp-journey-panel-inner {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.4s ease 0.08s, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdp-journey-panel,
+  .pdp-journey-panel-inner,
+  .pdp-journey-chevron {
+    transition: none;
+  }
 }
 .pdp-journey-title {
   font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
@@ -4146,7 +4212,7 @@ html:has(.outlets-stage--page) {
   display: grid;
   gap: 1.15rem;
   list-style: none;
-  margin: 1.75rem 0 0;
+  margin: 1.5rem 0 0.25rem;
   padding: 0;
 }
 .pdp-step {
@@ -4224,7 +4290,7 @@ html:has(.outlets-stage--page) {
 @media (max-width: 639px) {
   .pdp-journey {
     margin-top: 3rem;
-    padding-top: 2.25rem;
+    padding-top: 1.5rem;
   }
   /* One contact per line, each easy to tap, and the policies in one even row. */
   .pdp-journey-foot {
