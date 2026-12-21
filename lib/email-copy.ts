@@ -102,6 +102,12 @@ export const emailStrings = {
     signInBody: "Use the button below to sign in to your account. This link expires in 24 hours and can only be used once.",
     signInButton: "Sign in",
     signInIgnore: "If you did not request this email, you can safely ignore it. No account changes will be made.",
+    staySubject: "You will be signed out tomorrow",
+    stayPreheader: "One visit keeps you signed in to Natlovers.",
+    stayHeading: "Still there?",
+    stayBody: "We keep you signed in for as long as you visit. It has been a while, so you will be signed out tomorrow. Stop by before then and you will stay signed in.",
+    stayButton: "Stay signed in",
+    stayIgnore: "If you would rather be signed out, there is nothing to do. You can sign in again any time.",
 
     // Waiting list
     waitingSubject: "You are on the Natlovers waiting list",
@@ -215,6 +221,12 @@ export const emailStrings = {
     signInBody: "Gunakan tombol di bawah untuk masuk ke akun Anda. Tautan ini berlaku 24 jam dan hanya dapat dipakai sekali.",
     signInButton: "Masuk",
     signInIgnore: "Jika Anda tidak meminta email ini, abaikan saja. Tidak ada perubahan pada akun Anda.",
+    staySubject: "Anda akan keluar besok",
+    stayPreheader: "Satu kunjungan membuat Anda tetap masuk di Natlovers.",
+    stayHeading: "Masih di sana?",
+    stayBody: "Kami membuat Anda tetap masuk selama Anda berkunjung. Sudah cukup lama, jadi Anda akan keluar besok. Mampirlah sebelum itu agar tetap masuk.",
+    stayButton: "Tetap masuk",
+    stayIgnore: "Jika Anda lebih suka keluar, tidak perlu melakukan apa pun. Anda dapat masuk kembali kapan saja.",
 
     waitingSubject: "Anda masuk daftar tunggu Natlovers",
     waitingPreheader: "Kami akan menulis saat atelier kembali memiliki ruang.",

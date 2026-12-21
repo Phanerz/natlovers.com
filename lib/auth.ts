@@ -11,6 +11,7 @@ import {embedImages} from "@/lib/email-embed";
 import {emailFrom, emailReplyTo, siteUrl} from "@/lib/email";
 import {buildSignIn} from "@/lib/email-templates";
 import {getContactSettings} from "@/lib/site-content";
+import {INACTIVE_DAYS} from "@/lib/inactivity-rules";
 
 function getAdminEmails(): string[] {
   return (process.env.ADMIN_EMAILS ?? "")
@@ -97,16 +98,16 @@ export const authOptions: NextAuthOptions = {
       }
     })
   ],
-  // Sliding expiration: every visit while the session is more than
-  // updateAge away from expiring pushes the expiry forward by maxAge again,
-  // so an active admin or customer never gets signed out mid-use, but 3
-  // days of no visits at all lets the session lapse. Shared by both the
-  // Google (admin) and email (customer) providers since they run through
+  // Signed in for as long as people keep visiting: a visit pushes the end of
+  // the sign-in to 30 days later (at most once an hour, to spare the
+  // database), so it only ends after 30 days with no visit at all. On the
+  // 29th quiet day a reminder email goes out (lib/inactivity.ts). Shared by
+  // the Google (admin) and email (customer) providers since they run through
   // the same session store.
   session: {
     strategy: "database",
-    maxAge: 3 * 24 * 60 * 60,
-    updateAge: 24 * 60 * 60
+    maxAge: INACTIVE_DAYS * 24 * 60 * 60,
+    updateAge: 60 * 60
   },
   secret: process.env.NEXTAUTH_SECRET,
   pages: {

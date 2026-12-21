@@ -327,6 +327,21 @@ export function buildSignIn(url: string, ctx: Omit<TemplateContext, "readyRange"
   });
 }
 
+// Sent on the 29th day without a visit. The button opens the account page, and that visit alone keeps them signed in.
+export function buildStaySignedIn(lang: EmailLang, ctx: Omit<TemplateContext, "readyRange">): RenderedEmail {
+  const t = emailStrings[lang];
+  return renderEmail({
+    lang,
+    t,
+    subject: t.staySubject,
+    preheader: t.stayPreheader,
+    title: t.stayHeading,
+    blocks: [{type: "p", text: t.stayBody}, {type: "button", label: t.stayButton, url: `${ctx.baseUrl.replace(/\/$/, "")}/account`}, {type: "small", text: t.stayIgnore}],
+    contact: ctx.contact,
+    baseUrl: ctx.baseUrl
+  });
+}
+
 export function buildWaitingJoined(lang: EmailLang, unsubscribeUrl: string, ctx: Omit<TemplateContext, "readyRange">): RenderedEmail {
   const t = emailStrings[lang];
   return renderEmail({
