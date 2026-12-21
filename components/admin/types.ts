@@ -1,4 +1,4 @@
-import {EMPTY_PRODUCT_OPTIONS, type ProductOptions} from "@/lib/product-options";
+import {EMPTY_PRODUCT_OPTIONS, hasCustomisation, type ProductOptions} from "@/lib/product-options";
 import {
   AccessoryCategory,
   ShopHandle,
@@ -420,11 +420,8 @@ export function buildFormData(form: ProductFormState, bodyShapes: AdminBodyShape
   formData.set("handleColourOptions", JSON.stringify(form.handleColourOptions));
   formData.set("hasPersonalisation", String(form.hasPersonalisation));
   form.personalisationOptions.forEach((option) => formData.append("personalisationOptions", option));
-  // Saved when there is anything to save: fields, or felted animals switched on.
-  formData.set(
-    "customisation",
-    form.customisation.fields.length || form.customisation.animals.mode !== "none" ? JSON.stringify(form.customisation) : ""
-  );
+  // Saved when there is anything to save: switched on, fields, or felted animals.
+  formData.set("customisation", hasCustomisation(form.customisation) ? JSON.stringify(form.customisation) : "");
 
   return formData;
 }

@@ -6,7 +6,7 @@ import {db, bodyShapes, products} from "@/lib/db";
 import {sanitizeDescriptionHtml} from "@/lib/sanitize-html";
 import {invalidateTtlCache} from "@/lib/ttl-cache";
 import {resolveBagSize} from "@/lib/size-standard";
-import {ProductOptions, productOptionsSchema} from "@/lib/product-options";
+import {hasCustomisation, ProductOptions, productOptionsSchema} from "@/lib/product-options";
 import {
   AccessoryCategory,
   ShopHandle,
@@ -318,7 +318,7 @@ function parseCustomisationField(formData: FormData): ProductOptions | null {
   if (!result.success) {
     throw new Error(result.error.issues[0]?.message ?? "Invalid customisation option.");
   }
-  return result.data.fields.length ? result.data : null;
+  return hasCustomisation(result.data) ? result.data : null;
 }
 
 function parseColourOptionsField(formData: FormData, field: string): ColourOption[] {

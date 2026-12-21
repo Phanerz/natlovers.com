@@ -76,6 +76,12 @@ export type ProductOptions = z.infer<typeof productOptionsSchema>;
 
 export const EMPTY_PRODUCT_OPTIONS: ProductOptions = {enabled: false, fields: [], animals: {mode: "none", speciesIds: []}};
 
+// Whether a definition is worth storing: it is switched on, or has fields or felted animals set up. Felted
+// animals alone count, so a bag that only offers animals keeps its settings when saved.
+export function hasCustomisation(options: ProductOptions): boolean {
+  return options.enabled || options.fields.length > 0 || options.animals.mode !== "none";
+}
+
 // The animals this product may offer: null for none, "all", or the ticked ids.
 // Anything is "none" while custom options are off.
 export function allowedAnimals(options: ProductOptions | null | undefined): "all" | string[] | null {
