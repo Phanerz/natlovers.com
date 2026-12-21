@@ -11,7 +11,7 @@ import {defaultAnswers, isOptionsEnabled, resolveOptions, type OptionAnswers} fr
 import {buildAddonLines, type AddonCatalogue, type AddonPick} from "@/lib/addon-shared";
 import {AddonPicker} from "@/components/product/addon-picker";
 import {CustomOptionsNote} from "@/components/product/custom-options-note";
-import {ProductCustomizer} from "@/components/product/product-customizer";
+import {BasicColourChoices, PersonalNote, ProductCustomizer} from "@/components/product/product-customizer";
 import {ProductGallery} from "@/components/product/product-gallery";
 import {ProductInfoSection} from "@/components/product/product-info-section";
 import {ProductPurchasePanel} from "@/components/product/product-purchase-panel";
@@ -73,8 +73,8 @@ export function ProductDetailView({
   const [handleColour, setHandleColour] = useState<string | null>(product.handleColourOptions[0]?.label ?? null);
   const [personalisationNote, setPersonalisationNote] = useState("");
 
-  // The admin-built options (extra dolls, part colours, photos, felted animals) replace
-  // the simple colour/note card on a product that has them switched on.
+  // The admin-built options (extra dolls, part colours, photos, felted animals) share one note with the
+  // simple base colour, handle colour and personal note, so turning one on never hides the other.
   const customOptions = isOptionsEnabled(product.customisation) ? product.customisation : null;
   // Felted animals live inside the custom options: none when those are off.
   const addonsOn = Boolean(customOptions && addonCatalogue?.species.length);
@@ -86,18 +86,14 @@ export function ProductDetailView({
   const extraNow = lineExtrasTotal(product, [...resolved.lines, ...addonLines], currency);
 
   const hasCustomisation = Boolean(customOptions) || product.hasBaseColour || product.hasHandleColour || product.hasPersonalisation;
-  const selection: ProductSelection | undefined = customOptions
-    ? {
-        kind: "productSelection",
-        custom: {answers, lines: resolved.lines, extraIdr: resolved.extraIdr},
-        ...(activePicks.length ? {addons: activePicks, addonLines} : {})
-      }
-    : hasCustomisation
+  const selection: ProductSelection | undefined = hasCustomisation
     ? {
         kind: "productSelection",
         ...(product.hasBaseColour && baseColour ? {baseColour} : {}),
         ...(product.hasHandleColour && handleColour ? {handleColour} : {}),
-        ...(product.hasPersonalisation && personalisationNote.trim() ? {personalisationNote: personalisationNote.trim()} : {})
+        ...(product.hasPersonalisation && personalisationNote.trim() ? {personalisationNote: personalisationNote.trim()} : {}),
+        ...(customOptions ? {custom: {answers, lines: resolved.lines, extraIdr: resolved.extraIdr}} : {}),
+        ...(customOptions && activePicks.length ? {addons: activePicks, addonLines} : {})
       }
     : undefined;
 
@@ -137,6 +133,19 @@ export function ProductDetailView({
               animalPicker={
                 addonsOn && addonCatalogue ? <AddonPicker catalogue={addonCatalogue} picks={addonPicks} onChange={setAddonPicks} /> : null
               }
+              colourChoices={
+                <BasicColourChoices
+                  hasBaseColour={product.hasBaseColour}
+                  baseColourOptions={product.baseColourOptions}
+                  baseColour={baseColour}
+                  onBaseColourChange={setBaseColour}
+                  hasHandleColour={product.hasHandleColour}
+                  handleColourOptions={product.handleColourOptions}
+                  handleColour={handleColour}
+                  onHandleColourChange={setHandleColour}
+                />
+              }
+              personalNote={product.hasPersonalisation ? <PersonalNote value={personalisationNote} onChange={setPersonalisationNote} /> : null}
               onAddToBag={handleAddToBag}
               addToBagLabel={outOfStock ? "Sold Out" : addedNotice ? "Added to Bag" : "Add to Bag"}
               addToBagDisabled={outOfStock || monthFull}

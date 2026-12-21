@@ -1,7 +1,7 @@
 import type {AddonOrderLine} from "@/lib/addon-shared";
 import {addonSwatchBackground} from "@/lib/addon-shared";
 import {formatCurrency} from "@/lib/format";
-import type {ResolvedLine} from "@/lib/product-options";
+import {basicChoiceLines, type ResolvedLine} from "@/lib/product-options";
 
 // What a customer asked for on one order line, read off the snapshot frozen at
 // checkout: "Left bunny colour: Pink", "Dog 1: Corgi · Golden", reference
@@ -9,7 +9,7 @@ import type {ResolvedLine} from "@/lib/product-options";
 // shown in plain type with the photos linked at full size.
 export function orderItemLines(config: unknown): ResolvedLine[] {
   const lines = (config as {custom?: {lines?: ResolvedLine[]}} | null)?.custom?.lines;
-  return Array.isArray(lines) ? lines : [];
+  return [...basicChoiceLines(config), ...(Array.isArray(lines) ? lines : [])];
 }
 
 export function OrderItemDetails({

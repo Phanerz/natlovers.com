@@ -272,6 +272,8 @@ export function CustomOptionsNote({
   product,
   extraLines = [],
   animalPicker = null,
+  colourChoices = null,
+  personalNote = null,
   onAddToBag,
   addToBagLabel = "Add to Bag",
   addToBagDisabled = false
@@ -285,6 +287,9 @@ export function CustomOptionsNote({
   extraLines?: ExtraLine[] & {label?: string}[];
   // The felted animals picker, shown after the fields when this product offers animals.
   animalPicker?: ReactNode;
+  // Base and handle colour swatches, shown first, and the personal note, shown after the animals.
+  colourChoices?: ReactNode;
+  personalNote?: ReactNode;
   // The same Add to Bag as the one beside the photos, repeated at the foot of the note.
   onAddToBag?: () => void;
   addToBagLabel?: string;
@@ -315,6 +320,7 @@ export function CustomOptionsNote({
       <div className="pdp-note-rule" aria-hidden />
 
       <div className="mt-6 space-y-8">
+        {colourChoices}
         {options.fields.map((field) => {
           const answer = answers[field.id] ?? {};
           if (field.kind === "colour" || field.kind === "choice" || field.kind === "text") {
@@ -336,6 +342,7 @@ export function CustomOptionsNote({
       </div>
 
       {animalPicker}
+      {personalNote}
 
       <div className="pdp-note-rule mt-8" aria-hidden />
       <dl className="pdp-receipt" aria-label="Price of your selection">

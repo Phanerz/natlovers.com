@@ -53,6 +53,60 @@ function SwatchGroup({
 // The most characters a customer may write in their note.
 const NOTE_MAX = 200;
 
+type BasicChoicesProps = {
+  hasBaseColour: boolean;
+  baseColourOptions: ColourOption[];
+  baseColour: string | null;
+  onBaseColourChange: (label: string) => void;
+  hasHandleColour: boolean;
+  handleColourOptions: ColourOption[];
+  handleColour: string | null;
+  onHandleColourChange: (label: string) => void;
+  hasPersonalisation: boolean;
+  personalisationNote: string;
+  onPersonalisationNoteChange: (note: string) => void;
+};
+
+// Base colour and handle colour swatches. Shown on their own, or at the top of Make it yours when the
+// product also has custom options.
+export function BasicColourChoices(props: Pick<BasicChoicesProps, "hasBaseColour" | "baseColourOptions" | "baseColour" | "onBaseColourChange" | "hasHandleColour" | "handleColourOptions" | "handleColour" | "onHandleColourChange">) {
+  if (!props.hasBaseColour && !props.hasHandleColour) return null;
+  return (
+    <>
+      {props.hasBaseColour ? (
+        <SwatchGroup title="Base colour" options={props.baseColourOptions} value={props.baseColour} onChange={props.onBaseColourChange} />
+      ) : null}
+      {props.hasHandleColour ? (
+        <SwatchGroup title="Handle colour" options={props.handleColourOptions} value={props.handleColour} onChange={props.onHandleColourChange} />
+      ) : null}
+    </>
+  );
+}
+
+// The customer's own note, for a product with Personalisation on.
+export function PersonalNote({value, onChange}: {value: string; onChange: (note: string) => void}) {
+  return (
+    <div className="mt-7">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor="personal-note" className="pdp-option-title">
+          Your note
+        </label>
+        <span className="pdp-option-value">{value.length} / {NOTE_MAX}</span>
+      </div>
+      <textarea
+        id="personal-note"
+        value={value}
+        onChange={(event) => onChange(event.target.value.slice(0, NOTE_MAX))}
+        maxLength={NOTE_MAX}
+        rows={3}
+        placeholder="Anything you would like us to know…"
+        className="pdp-input mt-3"
+      />
+      <p className="pdp-fineprint">Once you place your order, this note cannot be edited.</p>
+    </div>
+  );
+}
+
 export function ProductCustomizer({
   hasBaseColour,
   baseColourOptions,
@@ -109,40 +163,23 @@ export function ProductCustomizer({
       <div className="pdp-note-rule" aria-hidden />
 
       <div className="mt-6 space-y-7">
-        {hasBaseColour ? (
-          <SwatchGroup title="Base colour" options={baseColourOptions} value={baseColour} onChange={onBaseColourChange} />
-        ) : null}
-
-        {hasHandleColour ? (
-          <SwatchGroup title="Handle colour" options={handleColourOptions} value={handleColour} onChange={onHandleColourChange} />
-        ) : null}
-
+        <BasicColourChoices
+          hasBaseColour={hasBaseColour}
+          baseColourOptions={baseColourOptions}
+          baseColour={baseColour}
+          onBaseColourChange={onBaseColourChange}
+          hasHandleColour={hasHandleColour}
+          handleColourOptions={handleColourOptions}
+          handleColour={handleColour}
+          onHandleColourChange={onHandleColourChange}
+        />
       </div>
 
       {hasPersonalisation && addonCatalogue && onAddonPicksChange ? (
         <AddonPicker catalogue={addonCatalogue} picks={addonPicks} onChange={onAddonPicksChange} />
       ) : null}
 
-      {hasPersonalisation ? (
-        <div className="mt-7">
-          <div className="flex items-baseline justify-between gap-3">
-            <label htmlFor="personal-note" className="pdp-option-title">
-              Your note
-            </label>
-            <span className="pdp-option-value">{personalisationNote.length} / {NOTE_MAX}</span>
-          </div>
-          <textarea
-            id="personal-note"
-            value={personalisationNote}
-            onChange={(event) => onPersonalisationNoteChange(event.target.value.slice(0, NOTE_MAX))}
-            maxLength={NOTE_MAX}
-            rows={3}
-            placeholder="Anything you would like us to know…"
-            className="pdp-input mt-3"
-          />
-          <p className="pdp-fineprint">Once you place your order, this note cannot be edited.</p>
-        </div>
-      ) : null}
+      {hasPersonalisation ? <PersonalNote value={personalisationNote} onChange={onPersonalisationNoteChange} /> : null}
 
       {onAddToBag ? (
         <button

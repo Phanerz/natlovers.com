@@ -4505,7 +4505,7 @@ html:has(.outlets-stage--page) {
   border-color: var(--pdp-line);
 }
 .pdp-swatch[aria-pressed="true"] {
-  border-color: var(--pdp-ink);
+  border: 2.5px solid var(--pdp-ink);
 }
 .pdp-swatch:focus-visible {
   outline: 2px solid var(--pdp-ink);
@@ -7498,19 +7498,16 @@ html:has(.outlets-stage--page) {
   flex: none;
   overflow: hidden;
   border-radius: 9999px;
-  opacity: 0.5;
-  filter: saturate(0.55);
   box-shadow: inset 0 0 0 1px rgba(35, 28, 18, 0.25);
-  transition: opacity 0.25s ease, filter 0.25s ease, box-shadow 0.25s ease;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
+/* Every colour stays at full strength; the chosen one gets a clear dark ring with a paper gap. */
 .addon-swatch:hover .addon-swatch-dot {
-  opacity: 0.8;
-  filter: saturate(0.85);
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px rgba(35, 28, 18, 0.25), 0 0 0 3px #f6efe0, 0 0 0 4px rgba(35, 28, 18, 0.25);
 }
 .addon-swatch[aria-pressed="true"] .addon-swatch-dot {
-  opacity: 1;
-  filter: none;
-  box-shadow: inset 0 0 0 1px rgba(35, 28, 18, 0.25), 0 0 0 3px #f6efe0, 0 0 0 4px rgba(35, 28, 18, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(35, 28, 18, 0.25), 0 0 0 3px #f6efe0, 0 0 0 5.5px #2c3a24;
 }
 .addon-swatch-name {
   font-size: 0.9375rem;
@@ -7518,7 +7515,6 @@ html:has(.outlets-stage--page) {
   line-height: 1.25;
   text-align: center;
   overflow-wrap: anywhere;
-  opacity: 0.8;
 }
 .addon-swatch[aria-pressed="true"] .addon-swatch-name {
   font-weight: 700;

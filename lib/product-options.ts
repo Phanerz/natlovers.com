@@ -119,6 +119,18 @@ export type ResolvedLine = {
 
 export type ResolvedOptions = {lines: ResolvedLine[]; extraIdr: number};
 
+// The simple choices on a line (base colour, handle colour, personal note) as readable rows, so the bag
+// and the order screens list them next to the custom options. They never add to the price.
+export function basicChoiceLines(config: unknown, hexFor?: {base?: string | null; handle?: string | null}): ResolvedLine[] {
+  const c = (config ?? {}) as {baseColour?: unknown; handleColour?: unknown; personalisationNote?: unknown};
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const lines: ResolvedLine[] = [];
+  if (text(c.baseColour)) lines.push({label: "Base colour", value: text(c.baseColour), extraIdr: 0, ...(hexFor?.base ? {hex: hexFor.base} : {})});
+  if (text(c.handleColour)) lines.push({label: "Handle colour", value: text(c.handleColour), extraIdr: 0, ...(hexFor?.handle ? {hex: hexFor.handle} : {})});
+  if (text(c.personalisationNote)) lines.push({label: "Note", value: text(c.personalisationNote), extraIdr: 0});
+  return lines;
+}
+
 export const resolvedLineSchema = z.object({
   label: z.string().max(200),
   value: z.string().max(1200),

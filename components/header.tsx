@@ -10,7 +10,7 @@ import {ChevronDown, Menu, Search, ShoppingBag, User, X} from "lucide-react";
 import {signOut, useSession} from "next-auth/react";
 import {formatCurrency} from "@/lib/format";
 import {lineExtraAmount, lineUnitPrice, unitPrice} from "@/lib/pricing";
-import {selectionExtras} from "@/lib/product-options";
+import {basicChoiceLines, selectionExtras} from "@/lib/product-options";
 import {BagSidebar} from "@/components/bag/bag-sidebar";
 import {getDictionary} from "@/lib/translations";
 import {FlagIcon} from "@/components/flag-icon";
@@ -400,7 +400,7 @@ export function Header() {
       return {
         ...product,
         price: lineUnitPrice(product, extras.lines, currency),
-        details: extras.lines.map((line) => ({...line, extra: lineExtraAmount(product, line, currency)})),
+        details: [...basicChoiceLines(item.config), ...extras.lines].map((line) => ({...line, extra: lineExtraAmount(product, line, currency)})),
         quantity: item.quantity,
         config: item.config
       };
@@ -419,7 +419,7 @@ export function Header() {
         return {
           ...product,
           price: lineUnitPrice(product, extras.lines, currency),
-          details: extras.lines.map((line) => ({...line, extra: lineExtraAmount(product, line, currency)})),
+          details: [...basicChoiceLines(item.config), ...extras.lines].map((line) => ({...line, extra: lineExtraAmount(product, line, currency)})),
           quantity: item.quantity,
           config: item.config
         };
