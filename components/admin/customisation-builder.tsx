@@ -130,7 +130,7 @@ function ChoiceEditor({
           <input
             value={option.label}
             onChange={(event) => onChange(options.map((o, i) => (i === index ? {...o, label: event.target.value} : o)))}
-            placeholder="Option name"
+            title="Option name"
             aria-label="Option name"
             className={`${inputClass} flex-1`}
           />
@@ -171,7 +171,7 @@ function SubFieldEditor({field, onChange, onRemove}: {field: SubField; onChange:
         <input
           value={field.label}
           onChange={(event) => onChange({...field, label: event.target.value})}
-          placeholder="What it asks, e.g. Clothing colour"
+          title="Question"
           aria-label="Question"
           className={`${inputClass} flex-1`}
         />
@@ -190,12 +190,14 @@ function SubFieldEditor({field, onChange, onRemove}: {field: SubField; onChange:
         ) : field.kind === "choice" ? (
           <ChoiceEditor options={field.options} onChange={(options) => onChange({...field, options})} />
         ) : (
-          <input
-            value={field.placeholder ?? ""}
-            onChange={(event) => onChange({...field, placeholder: event.target.value})}
-            placeholder="Hint shown in the box"
-            className={`${inputClass} w-full`}
-          />
+          <label className="block space-y-1">
+            <span className={labelClass}>Hint shown in the box</span>
+            <input
+              value={field.placeholder ?? ""}
+              onChange={(event) => onChange({...field, placeholder: event.target.value})}
+              className={`${inputClass} w-full`}
+            />
+          </label>
         )}
       </div>
     </div>
@@ -226,7 +228,7 @@ function FieldEditor({
         <input
           value={field.label}
           onChange={(event) => onChange({...field, label: event.target.value} as OptionField)}
-          placeholder="Name shown to the customer"
+          title="Name shown to the customer"
           aria-label="Field name"
           className={`${inputClass} flex-1 font-semibold`}
         />
@@ -267,12 +269,14 @@ function FieldEditor({
 
         {field.kind === "text" ? (
           <div className="flex flex-wrap items-center gap-3">
-            <input
-              value={field.placeholder ?? ""}
-              onChange={(event) => onChange({...field, placeholder: event.target.value})}
-              placeholder="Hint shown in the box"
-              className={`${inputClass} min-w-[14rem] flex-1`}
-            />
+            <label className="flex min-w-[14rem] flex-1 items-center gap-2">
+              <span className={labelClass}>Hint shown in the box</span>
+              <input
+                value={field.placeholder ?? ""}
+                onChange={(event) => onChange({...field, placeholder: event.target.value})}
+                className={`${inputClass} flex-1`}
+              />
+            </label>
             <Num label="Max letters" value={field.maxLength} min={20} max={1000} onChange={(maxLength) => onChange({...field, maxLength})} />
           </div>
         ) : null}
@@ -289,7 +293,6 @@ function FieldEditor({
                 <input
                   value={field.itemLabel}
                   onChange={(event) => onChange({...field, itemLabel: event.target.value})}
-                  placeholder="doll"
                   className={`${inputClass} w-28`}
                 />
               </label>

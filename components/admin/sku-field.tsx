@@ -117,7 +117,6 @@ export function SkuField({
                 }))
               }
               maxLength={SKU_DESIGN_MAX_LENGTH}
-              placeholder="NATL"
               aria-label="SKU design abbreviation (up to 4 characters)"
               title="Design: abbreviation of the product name, up to 4 characters"
               className={`${inputCell} w-[4.75rem]`}
@@ -137,7 +136,6 @@ export function SkuField({
                 }
                 inputMode="numeric"
                 maxLength={1}
-                placeholder="1"
                 aria-label="SKU variant digit"
                 title="Variant: a single digit to tell versions of the same design apart"
                 className={`${inputCell} w-10 px-0`}
@@ -160,7 +158,6 @@ export function SkuField({
               }
               onFocus={(event) => event.target.select()}
               maxLength={4}
-              placeholder="XXXX"
               aria-label="SKU serial number"
               title="Serial No.: XXXX until a real number is assigned"
               className={`${inputCell} w-[4.75rem]`}

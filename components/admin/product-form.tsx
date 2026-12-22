@@ -26,10 +26,10 @@ import {ProductStatusSidebar} from "./product-status-sidebar";
 import {RichTextEditor} from "./rich-text-editor";
 import {SelectField} from "./select-field";
 import {PillMultiSelect, PillOption, PillSingleSelect, pillClassName} from "./pill-select";
-import {materialCodes, shapeCodes, sizeCodes, skuProblem, suggestDesignAbbreviation} from "@/lib/product-sku";
+import {displaySku, materialCodes, shapeCodes, sizeCodes, skuProblem, suggestDesignAbbreviation} from "@/lib/product-sku";
 import {describeDimensions} from "@/lib/size-standard";
 import {SkuField} from "./sku-field";
-import {AdminProduct, ProductFormState, ProductStatus, bagSizeForForm, skuPartsFromForm} from "./types";
+import {AdminProduct, ProductFormState, ProductStatus, bagSizeForForm, followAttributes, skuPartsFromForm} from "./types";
 
 function SectionCard({
   title,
@@ -126,7 +126,6 @@ function DimensionsOverrideField({form, onChange}: {form: ProductFormState; onCh
       value={form.dimensions}
       onChange={(event) => onChange({...form, dimensions: event.target.value})}
       aria-label="Dimensions override (optional)"
-      placeholder="e.g. Approx. 30 x 20 x 15 cm  -  for an irregular piece the assigned body's own dimensions can't express"
       className={fieldClass}
     />
   );
@@ -206,10 +205,10 @@ function BagSizeField({
               />
             ))}
           </div>
+          <p className="text-xs text-forest-500">Reason for the manual size (required)</p>
           <input
             value={form.sizeOverrideReason}
             onChange={(event) => onChange({...form, sizeOverrideReason: event.target.value.slice(0, 300)})}
-            placeholder="Why is this size set manually? (required)"
             aria-label="Reason for the manual size"
             className={fieldClass}
           />
@@ -597,15 +596,14 @@ export function ProductForm({
                     );
                   }}
                   required
-                  placeholder="Enter product name"
                   className={fieldClass}
                 />
               </label>
 
               <label className="space-y-2 text-sm text-forest-700">
-                <span className="muted">Slug</span>
+                <span className="muted">{product ? "Slug" : "Slug (made on save)"}</span>
                 <input
-                  value={product?.slug ?? "Generated automatically on save"}
+                  value={product?.slug ?? ""}
                   readOnly
                   disabled
                   className={`${fieldClass} cursor-not-allowed text-forest-400`}
@@ -618,7 +616,7 @@ export function ProductForm({
                 <span className="muted">Category</span>
                 <SelectField
                   value={form.productType}
-                  onChange={(value) => onChange({...form, productType: value as ProductFormState["productType"]})}
+                  onChange={(value) => onChange((prev) => followAttributes(prev, {...prev, productType: value as ProductFormState["productType"]}, bodyShapes))}
                 >
                   {shopProductTypes.map((option) => (
                     <option key={option} value={option}>
@@ -636,7 +634,6 @@ export function ProductForm({
                     const value = event.target.value;
                     onChange((prev) => ({...prev, collections: value ? [value, ...prev.collections.slice(1)] : prev.collections.slice(1)}));
                   }}
-                  placeholder="e.g. Spring Collection 2025"
                   className={fieldClass}
                 />
               </label>
@@ -660,7 +657,6 @@ export function ProductForm({
                     value={form.priceIdr}
                     onChange={(event) => onChange({...form, priceIdr: event.target.value})}
                     required
-                    placeholder="2250000"
                     className="w-full min-w-0 bg-transparent py-3 pl-1 pr-4 text-base text-forest-900 outline-none"
                   />
                 </div>
@@ -676,7 +672,6 @@ export function ProductForm({
                     value={form.priceUsd}
                     onChange={(event) => onChange({...form, priceUsd: event.target.value})}
                     required
-                    placeholder="149"
                     className="w-full min-w-0 bg-transparent py-3 pl-1 pr-4 text-base text-forest-900 outline-none"
                   />
                 </div>
@@ -692,7 +687,6 @@ export function ProductForm({
                 value={form.shortDescription}
                 onChange={(event) => onChange({...form, shortDescription: event.target.value.slice(0, 160)})}
                 rows={2}
-                placeholder="A one-line summary shown near the price"
                 className={fieldClass}
               />
               <CharCount value={form.shortDescription} max={160} />
@@ -716,7 +710,6 @@ export function ProductForm({
                       maxLength={160}
                       value={form.dispatchNote}
                       onChange={(event) => onChange({...form, dispatchNote: event.target.value})}
-                      placeholder="For example: posted within two working days"
                       className={fieldClass}
                     />
                     <CharCount value={form.dispatchNote} max={160} />
@@ -738,7 +731,6 @@ export function ProductForm({
                     inputMode="numeric"
                     value={form.maxPerOrder}
                     onChange={(event) => onChange({...form, maxPerOrder: event.target.value})}
-                    placeholder="The group limit"
                     className={fieldClass}
                   />
                 </label>
@@ -751,7 +743,6 @@ export function ProductForm({
                     value={form.leadTimeWeeksMin}
                     onChange={(event) => onChange({...form, leadTimeWeeksMin: event.target.value})}
                     disabled={form.fulfilmentType === "ready_to_ship"}
-                    placeholder="Not shown"
                     className={fieldClass}
                   />
                 </label>
@@ -764,7 +755,6 @@ export function ProductForm({
                     value={form.leadTimeWeeksMax}
                     onChange={(event) => onChange({...form, leadTimeWeeksMax: event.target.value})}
                     disabled={form.fulfilmentType === "ready_to_ship"}
-                    placeholder="Not shown"
                     className={fieldClass}
                   />
                 </label>
@@ -788,15 +778,31 @@ export function ProductForm({
                 labelledBy="product-description-label"
                 value={form.description}
                 onChange={(html) => onChange((prev) => ({...prev, description: html}))}
-                placeholder="Enter product description..."
                 maxLength={2000}
               />
             </div>
           </SectionCard>
 
           {showAttributes ? (
-            <SectionCard title="Attributes" description="Physical properties. Material, shape and size also build the SKU; handle does not.">
-              <AttributeFields form={form} onChange={onChange} bodyShapes={bodyShapes} sizeError={sizeError} />
+            <SectionCard
+              title="Attributes"
+              description="Physical properties. Material, shape and size also build the SKU; handle does not."
+              action={
+                // The SKU box itself is far above, so its live value is repeated beside the choices that change it.
+                <p className="shrink-0 text-right text-xs text-forest-500" aria-live="polite">
+                  SKU
+                  <span className="mt-0.5 block font-mono text-sm tracking-wider text-forest-900">
+                    {form.skuLegacyCode ?? displaySku(skuPartsFromForm(form, bodyShapes))}
+                  </span>
+                </p>
+              }
+            >
+              <AttributeFields
+                form={form}
+                onChange={(next) => onChange(followAttributes(form, next, bodyShapes))}
+                bodyShapes={bodyShapes}
+                sizeError={sizeError}
+              />
             </SectionCard>
           ) : null}
 

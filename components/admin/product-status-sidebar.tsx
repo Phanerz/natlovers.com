@@ -120,14 +120,13 @@ export function ProductStatusSidebar({
               className={fieldClass}
             />
           </Field>
-          <Field label="Low stock threshold">
+          <Field label="Low stock threshold (optional)">
             <input
               type="number"
               min={0}
               value={form.lowStockThreshold}
               disabled={!tracksInventory}
               onChange={(event) => onChange((prev) => ({...prev, lowStockThreshold: event.target.value}))}
-              placeholder="Optional"
               className={fieldClass}
             />
           </Field>
@@ -160,7 +159,6 @@ export function ProductStatusSidebar({
               <input
                 value={form.metaTitle}
                 onChange={(event) => onChange((prev) => ({...prev, metaTitle: event.target.value}))}
-                placeholder={form.name || "Product name"}
                 className={fieldClass}
               />
             </Field>
@@ -169,7 +167,6 @@ export function ProductStatusSidebar({
                 value={form.metaDescription}
                 onChange={(event) => onChange((prev) => ({...prev, metaDescription: event.target.value}))}
                 rows={3}
-                placeholder={form.shortDescription || "Short description"}
                 className={fieldClass}
               />
             </Field>

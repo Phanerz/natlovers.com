@@ -105,7 +105,7 @@ export function ColourOptionsEditor({
                   <input
                     value={option.label}
                     onChange={(event) => updateOption(index, {label: event.target.value})}
-                    placeholder="Colour name, e.g. Rose"
+                    title="Colour name"
                     aria-label="Colour name"
                     className="min-w-0 flex-1 rounded-lg border border-[#d4c5ab] bg-white px-3 py-2 text-sm text-forest-900 outline-none focus:border-forest-400"
                   />
@@ -117,7 +117,7 @@ export function ColourOptionsEditor({
                     <input
                       value={option.hex}
                       onChange={(event) => updateOption(index, {hex: event.target.value})}
-                      placeholder="#B7924B"
+                      title="Hex code"
                       spellCheck={false}
                       aria-label="Hex code"
                       className={`w-28 shrink-0 rounded-lg border bg-white px-3 py-2 text-sm font-mono outline-none ${

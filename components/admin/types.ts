@@ -12,7 +12,7 @@ import {
   shopShapes,
   shopSizes
 } from "@/app/catalogue/shop-data";
-import {SKU_REGISTRATION_PLACEHOLDER, buildSku, parseSku} from "@/lib/product-sku";
+import {SKU_REGISTRATION_PLACEHOLDER, buildSku, parseSku, suggestDesignAbbreviation} from "@/lib/product-sku";
 import {DEFAULT_COLOUR_OPTIONS, upgradeLegacyColours, type ColourOption} from "@/lib/colour-library";
 import {resolveBagSize, type ResolvedBagSize} from "@/lib/size-standard";
 import type {AdminBodyShape} from "./body-shape-types";
@@ -215,6 +215,30 @@ export function skuPartsFromForm(form: ProductFormState, bodyShapes: AdminBodySh
 // generated one (null while incomplete).
 export function skuForForm(form: ProductFormState, bodyShapes: AdminBodyShape[]): string | null {
   return form.skuLegacyCode ?? buildSku(skuPartsFromForm(form, bodyShapes));
+}
+
+// Applied to every change made in the Attributes section or the category, so the
+// SKU's numbers always follow what is picked, before anything is saved. Two things
+// would otherwise hold a number still:
+// - a manual size. It was set for the old body, so a new body goes back to the
+//   calculated size. New dimensions do the same for a size carried over from before
+//   the size standard, but keep one the admin gave their own reason for.
+// - a saved code kept as-is. Once an attribute it describes changes, it is rebuilt.
+export function followAttributes(prev: ProductFormState, next: ProductFormState, bodyShapes: AdminBodyShape[]): ProductFormState {
+  let result = next;
+  const bodyChanged = next.bodyShapeId !== prev.bodyShapeId;
+  const carriedSizeStale = next.dimensions !== prev.dimensions && next.sizeOverrideReason === LEGACY_SIZE_REASON;
+  if (next.sizeOverride && (bodyChanged || carriedSizeStale) && bagSizeForForm(next, bodyShapes)?.calculated) {
+    result = {...result, sizeOverride: null, sizeOverrideReason: ""};
+  }
+  if (result.skuLegacyCode) {
+    const before = skuPartsFromForm(prev, bodyShapes);
+    const after = skuPartsFromForm(result, bodyShapes);
+    if (before.productType !== after.productType || before.material !== after.material || before.shape !== after.shape || before.size !== after.size) {
+      result = {...result, skuLegacyCode: null, skuDesign: result.skuDesign || suggestDesignAbbreviation(result.name)};
+    }
+  }
+  return result;
 }
 
 // A product with no code yet starts in generated mode. A saved code is only
