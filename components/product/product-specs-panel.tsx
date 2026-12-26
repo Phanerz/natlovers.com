@@ -35,12 +35,9 @@ export function ProductSpecsPanel({
   const availabilityIcon = outOfStock ? PackageX : product.stock === null ? Info : PackageCheck;
   rows.push({key: "availability", icon: availabilityIcon, label: "Availability", value: stockLabel});
 
-  // The admin's free-text override (already short, e.g. "Approx. 30 x 20 x
-  // 15 cm") can't be compacted further; a real assigned body gets the
-  // short Ø/x form instead of the verbose "Width: … Height: …" one used
-  // in the Dimensions accordion elsewhere on this page.
+  // The assigned body's measurements, in the short Ø/x form.
   const sizeLabel = product.size ? sizeLabels[product.size][locale] : null;
-  const rawDimensions = product.dimensions ?? (product.bodyShape ? summarizeBodyShapeDimensions(product.bodyShape) : null);
+  const rawDimensions = product.bodyShape ? summarizeBodyShapeDimensions(product.bodyShape) : null;
   const compactDimensions = rawDimensions && rawDimensions !== "—" ? rawDimensions : null;
   if (sizeLabel && compactDimensions) {
     rows.push({key: "size", icon: Ruler, label: "Size", value: `${sizeLabel} (${compactDimensions})`});

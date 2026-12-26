@@ -6,9 +6,6 @@
 //    Small:  narrower than 25 cm, or shorter than 25 cm.
 //    Medium: everything else.
 //    Large is checked first, so a long, low bag (40 x 20) is Large.
-//
-// The admin's Dimensions Override, when set, replaces the body altogether, letter
-// included: it says this piece differs from its body.
 
 export type StandardSize = "Small" | "Medium" | "Large";
 
@@ -81,22 +78,6 @@ export function dimensionsFromBody(body: {
   return null;
 }
 
-// Free-text override such as "Approx. 30 x 20 x 15 cm" or "Ø24 x 10 cm". Three
-// numbers read as width x height x depth; a leading diameter sign (Ø) with two
-// numbers reads as diameter x thickness. Anything else is not understood.
-export function dimensionsFromText(text: string): SizeDimensions | null {
-  const cleaned = text.replace(/,/g, ".");
-  const numbers = (cleaned.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
-  const isRound = /[øØ⌀]|\bdia(?:m|meter)?\b/i.test(cleaned);
-  if (isRound && numbers.length === 2 && numbers.every(isPositive)) {
-    return {kind: "round", diameterCm: numbers[0], thicknessCm: numbers[1]};
-  }
-  if (!isRound && numbers.length === 3 && numbers.every(isPositive)) {
-    return {kind: "box", widthCm: numbers[0], widthBottomCm: null, heightCm: numbers[1], depthCm: numbers[2]};
-  }
-  return null;
-}
-
 export function classifySize(dimensions: SizeDimensions): SizeClassification {
   // A round bag is as wide as its diameter, and as tall unless it has its own height.
   const width = dimensions.kind === "round" ? dimensions.diameterCm : dimensions.widthCm;
@@ -116,31 +97,24 @@ export type ResolvedBagSize = {
   source: "calculated" | "manual" | "unavailable";
   // Always kept, even when overridden, so the original calculation stays visible.
   calculated: SizeClassification | null;
-  // Where the numbers came from.
-  basis: "override" | "body" | "none";
   dimensions: SizeDimensions | null;
 };
 
 export function resolveBagSize(input: {
   body: (Parameters<typeof dimensionsFromBody>[0] & {name?: string | null}) | null;
-  dimensionsOverride: string;
   manualSize: StandardSize | null;
 }): ResolvedBagSize {
-  const overrideText = input.dimensionsOverride.trim();
-  // An active Dimensions Override replaces the body's own dimensions entirely.
-  const basis: ResolvedBagSize["basis"] = overrideText ? "override" : input.body ? "body" : "none";
-  const dimensions =
-    basis === "override" ? dimensionsFromText(overrideText) : basis === "body" && input.body ? dimensionsFromBody(input.body) : null;
-  const named = basis === "body" ? sizeFromBodyName(input.body?.name) : null;
+  const dimensions = input.body ? dimensionsFromBody(input.body) : null;
+  const named = sizeFromBodyName(input.body?.name);
   const calculated: SizeClassification | null = named
     ? {size: named, reason: "set by the letter in the body's name"}
     : dimensions
       ? classifySize(dimensions)
       : null;
 
-  if (input.manualSize) return {size: input.manualSize, source: "manual", calculated, basis, dimensions};
-  if (calculated) return {size: calculated.size, source: "calculated", calculated, basis, dimensions};
-  return {size: null, source: "unavailable", calculated: null, basis, dimensions};
+  if (input.manualSize) return {size: input.manualSize, source: "manual", calculated, dimensions};
+  if (calculated) return {size: calculated.size, source: "calculated", calculated, dimensions};
+  return {size: null, source: "unavailable", calculated: null, dimensions};
 }
 
 export function describeDimensions(dimensions: SizeDimensions): string {

@@ -125,11 +125,7 @@ export const products = pgTable(
     sizeOverride: text("size_override"),
     sizeOverrideReason: text("size_override_reason"),
     materials: text("materials").array().notNull().default([]),
-    // Free text rather than a structured column, so it can honestly express
-    // handmade variance ("Approx. 30 x 20 x 15 cm") or an irregular piece
-    // the assigned body's own L/W/H can't express. Optional  -  when null,
-    // the product page's Dimensions accordion falls back to the assigned
-    // body's real measurements instead.
+    // No longer used: sizes and measurements always come from the assigned body.
     dimensions: text("dimensions"),
     // Bags-only.
     shape: text("shape"),

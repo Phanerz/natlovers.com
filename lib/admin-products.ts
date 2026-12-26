@@ -53,7 +53,6 @@ export type AdminProduct = ShopProduct & {
   sizeOverride: ShopSize | null;
   sizeOverrideReason: string | null;
   vendor: string | null;
-  dimensions: string | null;
   bodyShapeId: string | null;
   // Denormalized here (not just the id) so every read site  -  storefront
   // Dimensions accordion, admin list/form  -  has the real measurements
@@ -223,15 +222,6 @@ function parseStockField(formData: FormData): number | null {
   return value;
 }
 
-// Same "empty input clears to null" behavior as stock/productCode above.
-function parseDimensionsField(formData: FormData): string | null {
-  const raw = formData.get("dimensions");
-  if (raw === null || raw.toString().trim() === "") {
-    return null;
-  }
-  return raw.toString().trim();
-}
-
 // Shared by compareAtPriceIdr/costPriceIdr/lowStockThreshold below - all
 // three are optional positive-or-zero integers that clear to null on an
 // empty input, same convention as stock.
@@ -374,7 +364,6 @@ function toAdminProduct(row: typeof products.$inferSelect, bodyShape: AdminBodyS
     sizeOverride: (row.sizeOverride as ShopSize | null) ?? null,
     sizeOverrideReason: row.sizeOverrideReason,
     vendor: row.vendor,
-    dimensions: row.dimensions,
     bodyShapeId: row.bodyShapeId,
     bodyShape,
     metaTitle: row.metaTitle,
@@ -413,7 +402,7 @@ async function assertProductCodeAvailable(code: string, excludeSlug?: string) {
 }
 
 // A bag's size is never typed in: it is calculated from its body's dimensions
-// (or the Dimensions Override) by the NATLOVERS size standard, unless the
+// by the NATLOVERS size standard, unless the
 // admin has recorded a manual override with a reason. A bag whose size can't be
 // calculated keeps whatever size it already had (an existing product whose
 // body hasn't been assigned yet must stay saveable)  -  but a brand new one
@@ -422,7 +411,6 @@ async function resolveBagSizeForSave(args: {
   productType: ShopProductType;
   formData: FormData;
   bodyShapeId: string | null | undefined;
-  dimensions: string | null;
   existing?: {size: string | null; sizeOverride: string | null; sizeOverrideReason: string | null};
 }): Promise<{size: ShopSize | undefined; sizeOverride: ShopSize | null; sizeOverrideReason: string | null}> {
   if (args.productType !== "Bags") {
@@ -447,7 +435,7 @@ async function resolveBagSizeForSave(args: {
   }
 
   const body = await getBodyShapeById(args.bodyShapeId ?? null);
-  const resolved = resolveBagSize({body, dimensionsOverride: args.dimensions ?? "", manualSize: sizeOverride});
+  const resolved = resolveBagSize({body, manualSize: sizeOverride});
   const size = resolved.size ?? (args.existing?.size as ShopSize | null | undefined) ?? undefined;
   if (!size) {
     throw new Error("Size unavailable — check body dimensions.");
@@ -624,8 +612,7 @@ export async function createProduct(formData: FormData): Promise<AdminProduct> {
   const bag = await resolveBagSizeForSave({
     productType: parsed.productType,
     formData,
-    bodyShapeId: parsed.bodyShapeId,
-    dimensions: parseDimensionsField(formData)
+    bodyShapeId: parsed.bodyShapeId
   });
   const attributes = attributesForType(parsed.productType, {...parsed, size: bag.size ?? parsed.size}, {requireBody: true, requireSize: true});
   if (attributes.bodyShapeId) {
@@ -642,7 +629,6 @@ export async function createProduct(formData: FormData): Promise<AdminProduct> {
   if (productCode) {
     await assertProductCodeAvailable(productCode);
   }
-  const dimensions = parseDimensionsField(formData);
   const hasBaseColour = formData.get("hasBaseColour") === "true";
   const baseColourOptions = hasBaseColour ? parseColourOptionsField(formData, "baseColourOptions") : [];
   const hasHandleColour = formData.get("hasHandleColour") === "true";
@@ -704,7 +690,6 @@ export async function createProduct(formData: FormData): Promise<AdminProduct> {
       vendor: parsed.vendor ?? null,
       metaTitle: parsed.metaTitle ?? null,
       metaDescription: parsed.metaDescription ?? null,
-      dimensions,
       hasBaseColour,
       baseColourOptions,
       hasHandleColour,
@@ -757,7 +742,6 @@ export async function updateProduct(slug: string, formData: FormData): Promise<A
   if (productCode && productCode !== existing.productCode) {
     await assertProductCodeAvailable(productCode, slug);
   }
-  const dimensions = formData.has("dimensions") ? parseDimensionsField(formData) : existing.dimensions;
   const hasBaseColour = formData.has("hasBaseColour") ? formData.get("hasBaseColour") === "true" : existing.hasBaseColour;
   const baseColourOptions = hasBaseColour
     ? formData.has("baseColourOptions")
@@ -820,7 +804,6 @@ export async function updateProduct(slug: string, formData: FormData): Promise<A
     productType: effectiveType,
     formData,
     bodyShapeId: parsed.bodyShapeId ?? existing.bodyShapeId,
-    dimensions,
     existing
   });
   const attributes = attributesForType(
@@ -883,7 +866,6 @@ export async function updateProduct(slug: string, formData: FormData): Promise<A
       costPriceIdr,
       lowStockThreshold,
       productCode,
-      dimensions,
       hasBaseColour,
       baseColourOptions,
       hasHandleColour,
@@ -954,7 +936,6 @@ export async function saveDraftProduct(slug: string, formData: FormData): Promis
   if (productCode && productCode !== existing.productCode) {
     await assertProductCodeAvailable(productCode, slug);
   }
-  const dimensions = formData.has("dimensions") ? parseDimensionsField(formData) : existing.dimensions;
   const hasBaseColour = formData.has("hasBaseColour") ? formData.get("hasBaseColour") === "true" : existing.hasBaseColour;
   const baseColourOptions = hasBaseColour
     ? formData.has("baseColourOptions")
@@ -1002,7 +983,6 @@ export async function saveDraftProduct(slug: string, formData: FormData): Promis
     productType: effectiveType,
     formData,
     bodyShapeId: parsed.bodyShapeId ?? existing.bodyShapeId,
-    dimensions,
     existing
   });
   const attributes = attributesForType(
@@ -1055,7 +1035,6 @@ export async function saveDraftProduct(slug: string, formData: FormData): Promis
     allowBackorders: (parsed.allowBackorders as BackorderPolicy | undefined) ?? (existing.allowBackorders as BackorderPolicy),
     productCode,
     vendor: parsed.vendor !== undefined ? parsed.vendor || null : existing.vendor,
-    dimensions,
     bodyShapeId: attributes.bodyShapeId,
     bodyShape: await getBodyShapeById(attributes.bodyShapeId),
     metaTitle: parsed.metaTitle !== undefined ? parsed.metaTitle || null : existing.metaTitle,

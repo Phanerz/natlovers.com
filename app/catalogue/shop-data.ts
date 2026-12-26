@@ -8,7 +8,15 @@ export type ShopMaterial = "Agel" | "Mendong" | "Water Hyacinth" | "Gajih" | "Wo
 // lib/body-shapes.ts and products.bodyShapeId in lib/db/schema.ts).
 export type ShopSize = "Small" | "Medium" | "Large";
 
-export type ShopShape = "Rectangle" | "Round" | "House Shaped" | "Other";
+export type ShopShape =
+  | "Floppy"
+  | "House Shaped"
+  | "Other"
+  | "Oval Bucket"
+  | "Round Bucket"
+  | "Postman"
+  | "Rectangle"
+  | "Round";
 
 export type ShopHandle = "Handbag" | "Shoulder Bag" | "Sling Bag" | "Clutch" | "Rucksack";
 
@@ -54,11 +62,21 @@ type BilingualLabel = {en: string; id: string};
 
 // Fixed, literal display order per group  -  Size stays in its given logical
 // order, everything else listed here is already alphabetical (by English
-// label) and stays fixed regardless of locale.
+// label) and stays fixed regardless of locale. Two exceptions: Water Hyacinth
+// sits where its studio name (Eceng) falls, and the two buckets stay together.
 export const bagMaterials: ShopMaterial[] = ["Agel", "Water Hyacinth", "Gajih", "Mendong", "Patchwork", "Woven Fabric"];
 export const shopSizes: ShopSize[] = ["Small", "Medium", "Large"];
-export const shopShapes: ShopShape[] = ["House Shaped", "Rectangle", "Round", "Other"];
-export const shopHandles: ShopHandle[] = ["Clutch", "Handbag", "Shoulder Bag", "Sling Bag", "Rucksack"];
+export const shopShapes: ShopShape[] = [
+  "Floppy",
+  "House Shaped",
+  "Other",
+  "Oval Bucket",
+  "Round Bucket",
+  "Postman",
+  "Rectangle",
+  "Round"
+];
+export const shopHandles: ShopHandle[] = ["Clutch", "Handbag", "Rucksack", "Shoulder Bag", "Sling Bag"];
 export const accessoryCategories: AccessoryCategory[] = ["Bracelet", "Charm", "Necklace"];
 
 export const materialLabels: Record<ShopMaterial, BilingualLabel> = {
@@ -77,10 +95,14 @@ export const sizeLabels: Record<ShopSize, BilingualLabel> = {
 };
 
 export const shapeLabels: Record<ShopShape, BilingualLabel> = {
-  Rectangle: {en: "Rectangle", id: "Persegi Panjang"},
-  Round: {en: "Round", id: "Bulat"},
+  Floppy: {en: "Floppy", id: "Floppy"},
   "House Shaped": {en: "House Shaped", id: "Bentuk Rumah"},
-  Other: {en: "Other / Irregular", id: "Lainnya / Tidak Beraturan"}
+  Other: {en: "Others", id: "Lainnya"},
+  "Oval Bucket": {en: "Oval Bucket", id: "Bucket Oval"},
+  "Round Bucket": {en: "Round Bucket", id: "Bucket Bulat"},
+  Postman: {en: "Postman", id: "Postman"},
+  Rectangle: {en: "Rectangle", id: "Persegi Panjang"},
+  Round: {en: "Round", id: "Bulat"}
 };
 
 export const handleLabels: Record<ShopHandle, BilingualLabel> = {

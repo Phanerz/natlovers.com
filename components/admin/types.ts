@@ -68,7 +68,6 @@ export type AdminProduct = {
   sizeOverride: ShopSize | null;
   sizeOverrideReason: string | null;
   vendor: string | null;
-  dimensions: string | null;
   bodyShapeId: string | null;
   bodyShape: AdminBodyShape | null;
   metaTitle: string | null;
@@ -150,11 +149,6 @@ export type ProductFormState = {
   // regenerated  -  the admin opts in to regenerating it.
   skuLegacyCode: string | null;
   vendor: string;
-  // Free text, e.g. "Approx. 30 x 20 x 15 cm" or an override for an
-  // irregular piece the assigned body's own L/W/H can't express. Empty
-  // means "use the assigned body's real dimensions"  -  kept as a plain
-  // string like stock/productCodeSuffix above.
-  dimensions: string;
   status: ProductStatus;
   // datetime-local input value ("" means "not published yet").
   publishedAt: string;
@@ -181,7 +175,7 @@ function sizeStateFromProduct(product: AdminProduct) {
   if (product.sizeOverride) {
     return {sizeOverride: product.sizeOverride, sizeOverrideReason: product.sizeOverrideReason ?? ""};
   }
-  const calculated = resolveBagSize({body: product.bodyShape, dimensionsOverride: product.dimensions ?? "", manualSize: null});
+  const calculated = resolveBagSize({body: product.bodyShape, manualSize: null});
   if (product.size && calculated.size !== product.size) {
     return {sizeOverride: product.size, sizeOverrideReason: LEGACY_SIZE_REASON};
   }
@@ -193,7 +187,6 @@ export function bagSizeForForm(form: ProductFormState, bodyShapes: AdminBodyShap
   if (form.productType !== "Bags") return null;
   return resolveBagSize({
     body: bodyShapes.find((shape) => shape.id === form.bodyShapeId) ?? null,
-    dimensionsOverride: form.dimensions,
     manualSize: form.sizeOverride
   });
 }
@@ -222,14 +215,12 @@ export function skuForForm(form: ProductFormState, bodyShapes: AdminBodyShape[])
 // SKU's numbers always follow what is picked, before anything is saved. Two things
 // would otherwise hold a number still:
 // - a manual size. It was set for the old body, so a new body goes back to the
-//   calculated size. New dimensions do the same for a size carried over from before
-//   the size standard, but keep one the admin gave their own reason for.
+//   calculated size.
 // - a saved code kept as-is. Once an attribute it describes changes, it is rebuilt.
 export function followAttributes(prev: ProductFormState, next: ProductFormState, bodyShapes: AdminBodyShape[]): ProductFormState {
   let result = next;
   const bodyChanged = next.bodyShapeId !== prev.bodyShapeId;
-  const carriedSizeStale = next.dimensions !== prev.dimensions && next.sizeOverrideReason === LEGACY_SIZE_REASON;
-  if (next.sizeOverride && (bodyChanged || carriedSizeStale) && bagSizeForForm(next, bodyShapes)?.calculated) {
+  if (next.sizeOverride && bodyChanged && bagSizeForForm(next, bodyShapes)?.calculated) {
     result = {...result, sizeOverride: null, sizeOverrideReason: ""};
   }
   if (result.skuLegacyCode) {
@@ -309,7 +300,6 @@ export function emptyForm(): ProductFormState {
     skuDesignTouched: false,
     skuLegacyCode: null,
     vendor: "",
-    dimensions: "",
     status: "active",
     publishedAt: "",
     metaTitle: "",
@@ -358,7 +348,6 @@ export function formFromProduct(product: AdminProduct): ProductFormState {
     allowBackorders: product.allowBackorders,
     ...sku,
     vendor: product.vendor ?? "",
-    dimensions: product.dimensions ?? "",
     status: product.status,
     publishedAt: toDatetimeLocal(product.publishedAt),
     metaTitle: product.metaTitle ?? "",
@@ -434,7 +423,6 @@ export function buildFormData(form: ProductFormState, bodyShapes: AdminBodyShape
   formData.set("allowBackorders", form.allowBackorders);
   formData.set("productCode", skuForForm(form, bodyShapes) ?? "");
   formData.set("vendor", form.vendor.trim());
-  formData.set("dimensions", form.dimensions.trim());
 
   formData.set("status", form.status);
   formData.set("publishedAt", form.publishedAt);

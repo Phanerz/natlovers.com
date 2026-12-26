@@ -96,19 +96,8 @@ function BodyShapeField({
   );
 }
 
-function DimensionsOverrideField({form, onChange}: {form: ProductFormState; onChange: (next: ProductFormState) => void}) {
-  return (
-    <input
-      value={form.dimensions}
-      onChange={(event) => onChange({...form, dimensions: event.target.value})}
-      aria-label="Dimensions override (optional)"
-      className={fieldClass}
-    />
-  );
-}
-
 // A bag's size is calculated, not chosen: the NATLOVERS size standard reads
-// the assigned body's dimensions (or the Dimensions Override when one is set)
+// the assigned body's dimensions
 // and classifies the finished bag. The admin sees the result and the numbers
 // behind it; the only way to change it is an explicit, reasoned manual size,
 // which is clearly marked and always shows the calculated size beside it.
@@ -127,7 +116,7 @@ function BagSizeField({
   if (!resolved) return null;
 
   const body = bodyShapes.find((shape) => shape.id === form.bodyShapeId) ?? null;
-  const source = resolved.basis === "override" ? "your Dimensions Override" : body ? bodyShapeLabel(body.name) : null;
+  const source = body ? bodyShapeLabel(body.name) : null;
   const numbers =
     resolved.calculated && resolved.dimensions
       ? `${describeDimensions(resolved.dimensions)} (${resolved.calculated.reason})`
@@ -159,11 +148,6 @@ function BagSizeField({
         <p className="text-xs leading-relaxed text-forest-500">
           {manual ? "Calculated size" : "Based on"} {source}: {manual && resolved.calculated ? `${resolved.calculated.size} · ` : ""}
           {numbers}.
-        </p>
-      ) : resolved.basis === "override" ? (
-        <p className="text-xs text-forest-500">
-          The Dimensions Override isn&apos;t in a form the size standard can read. Use three numbers such as 30 x 20 x 15 cm,
-          or Ø24 x 10 cm for a round piece.
         </p>
       ) : null}
 
@@ -274,12 +258,6 @@ function AttributeFields({
     </AttributeRow>
   );
 
-  const dimensionsRow = (
-    <AttributeRow label="Dimensions" hint="Optional override">
-      <DimensionsOverrideField form={form} onChange={onChange} />
-    </AttributeRow>
-  );
-
   if (form.productType === "Bags") {
     return (
       <div className="divide-y divide-[#eadfc9]">
@@ -325,7 +303,6 @@ function AttributeFields({
             onChange={(value) => onChange({...form, handles: value})}
           />
         </AttributeRow>
-        {dimensionsRow}
       </div>
     );
   }
@@ -335,7 +312,6 @@ function AttributeFields({
       <div className="divide-y divide-[#eadfc9]">
         {bodyRow}
         {sizeRow}
-        {dimensionsRow}
       </div>
     );
   }
