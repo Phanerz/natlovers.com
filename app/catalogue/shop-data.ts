@@ -62,19 +62,20 @@ type BilingualLabel = {en: string; id: string};
 
 // Fixed, literal display order per group  -  Size stays in its given logical
 // order, everything else listed here is already alphabetical (by English
-// label) and stays fixed regardless of locale. Two exceptions: Water Hyacinth
-// sits where its studio name (Eceng) falls, and the two buckets stay together.
+// label) and stays fixed regardless of locale. Exceptions: Water Hyacinth
+// sits where its studio name (Eceng) falls, the two buckets stay together, "Round" sits
+// where its label (Rebana) falls, and Others is always the last shape.
 export const bagMaterials: ShopMaterial[] = ["Agel", "Water Hyacinth", "Gajih", "Mendong", "Patchwork", "Woven Fabric"];
 export const shopSizes: ShopSize[] = ["Small", "Medium", "Large"];
 export const shopShapes: ShopShape[] = [
   "Floppy",
   "House Shaped",
-  "Other",
   "Oval Bucket",
   "Round Bucket",
   "Postman",
+  "Round",
   "Rectangle",
-  "Round"
+  "Other"
 ];
 export const shopHandles: ShopHandle[] = ["Clutch", "Handbag", "Rucksack", "Shoulder Bag", "Sling Bag"];
 export const accessoryCategories: AccessoryCategory[] = ["Bracelet", "Charm", "Necklace"];
@@ -97,12 +98,12 @@ export const sizeLabels: Record<ShopSize, BilingualLabel> = {
 export const shapeLabels: Record<ShopShape, BilingualLabel> = {
   Floppy: {en: "Floppy", id: "Floppy"},
   "House Shaped": {en: "House Shaped", id: "Bentuk Rumah"},
-  Other: {en: "Others", id: "Lainnya"},
   "Oval Bucket": {en: "Oval Bucket", id: "Bucket Oval"},
   "Round Bucket": {en: "Round Bucket", id: "Bucket Bulat"},
   Postman: {en: "Postman", id: "Postman"},
+  Round: {en: "Rebana", id: "Rebana"},
   Rectangle: {en: "Rectangle", id: "Persegi Panjang"},
-  Round: {en: "Round", id: "Bulat"}
+  Other: {en: "Others", id: "Lainnya"}
 };
 
 export const handleLabels: Record<ShopHandle, BilingualLabel> = {

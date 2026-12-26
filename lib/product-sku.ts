@@ -36,17 +36,18 @@ export const materialCodes: Record<ShopMaterial, string> = {
 
 export const sizeCodes: Record<ShopSize, string> = {Small: "1", Medium: "2", Large: "3"};
 
-// Alphabetical, with the two buckets kept together. As above, a changed number means
+// Alphabetical by label ("Round" is shown as Rebana), with the two buckets kept together and
+// Others last. As above, a changed number means
 // saved product codes need updating too.
 export const shapeCodes: Record<ShopShape, string> = {
   Floppy: "1",
   "House Shaped": "2",
-  Other: "3",
-  "Oval Bucket": "4",
-  "Round Bucket": "5",
-  Postman: "6",
+  "Oval Bucket": "3",
+  "Round Bucket": "4",
+  Postman: "5",
+  Round: "6",
   Rectangle: "7",
-  Round: "8"
+  Other: "8"
 };
 
 // Which attribute sections each product type actually owns (mirrors
