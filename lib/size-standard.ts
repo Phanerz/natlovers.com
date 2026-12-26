@@ -1,11 +1,10 @@
 // The NATLOVERS customer-facing bag size standard.
 //
 // 1. A body whose name carries a standalone S, M or L ("Oval gajih M") is that size.
-// 2. Otherwise the width and height decide:
-//    Large:  35 cm or wider, or 28 cm or taller.
-//    Small:  narrower than 25 cm, or shorter than 25 cm.
-//    Medium: everything else.
-//    Large is checked first, so a long, low bag (40 x 20) is Large.
+// 2. Otherwise the width and height decide, and a size needs BOTH of its limits met:
+//    Small:  narrower than 25 cm and shorter than 25 cm.
+//    Large:  35 cm or wider and 28 cm or taller.
+//    Medium: everything else, so a long, low bag (29 x 16) is Medium.
 
 export type StandardSize = "Small" | "Medium" | "Large";
 
@@ -83,10 +82,12 @@ export function classifySize(dimensions: SizeDimensions): SizeClassification {
   const width = dimensions.kind === "round" ? dimensions.diameterCm : dimensions.widthCm;
   const height = dimensions.kind === "round" ? (dimensions.heightCm ?? dimensions.diameterCm) : dimensions.heightCm;
   const {smallBelowWidth, smallBelowHeight, largeFromWidth, largeFromHeight} = SIZE_STANDARD;
-  if (width >= largeFromWidth) return {size: "Large", reason: `${largeFromWidth} cm or wider`};
-  if (height >= largeFromHeight) return {size: "Large", reason: `${largeFromHeight} cm or taller`};
-  if (width < smallBelowWidth) return {size: "Small", reason: `narrower than ${smallBelowWidth} cm`};
-  if (height < smallBelowHeight) return {size: "Small", reason: `shorter than ${smallBelowHeight} cm`};
+  if (width < smallBelowWidth && height < smallBelowHeight) {
+    return {size: "Small", reason: `under ${smallBelowWidth} cm wide and ${smallBelowHeight} cm tall`};
+  }
+  if (width >= largeFromWidth && height >= largeFromHeight) {
+    return {size: "Large", reason: `at least ${largeFromWidth} cm wide and ${largeFromHeight} cm tall`};
+  }
   return {size: "Medium", reason: "between Small and Large"};
 }
 
