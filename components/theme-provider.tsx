@@ -8,6 +8,18 @@ const STORAGE_KEY = "nl-theme";
 
 const ThemeContext = createContext<{theme: Theme; setTheme: (theme: Theme) => void} | null>(null);
 
+// Fades are paused while the theme changes. Otherwise text switches at once while button colours
+// fade behind it, and for a moment labels are unreadable (cream on cream, dark on dark).
+function applyTheme(next: Theme) {
+  const root = document.documentElement;
+  if (root.classList.contains("dark") === (next === "dark")) return;
+  root.classList.add("theme-switching");
+  root.classList.toggle("dark", next === "dark");
+  // Reading a style makes the browser settle the new colours before fades are allowed again.
+  void window.getComputedStyle(document.body).color;
+  window.requestAnimationFrame(() => window.requestAnimationFrame(() => root.classList.remove("theme-switching")));
+}
+
 // Keeping this in sync with the blocking script in app/layout.tsx: that
 // script is what actually prevents the flash of light-mode content on a
 // dark-mode visitor's first paint (it runs before React hydrates), so this
@@ -33,7 +45,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
     const apply = () => {
       const next: Theme = media.matches ? "dark" : "light";
       setThemeState(next);
-      document.documentElement.classList.toggle("dark", next === "dark");
+      applyTheme(next);
     };
     apply();
     media.addEventListener("change", apply);
@@ -42,7 +54,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
 
   function setTheme(next: Theme) {
     setThemeState(next);
-    document.documentElement.classList.toggle("dark", next === "dark");
+    applyTheme(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {

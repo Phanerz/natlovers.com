@@ -7860,6 +7860,14 @@ html.scroll-locked .home-main {
   overflow: hidden !important;
 }
 
+/* Set for a moment by theme-provider.tsx so the whole page changes theme together. The switch
+   itself keeps its own slide. */
+.theme-switching *:not(.theme-toggle-thumb),
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
 /* Pop-up surfaces (cookie notice, cookie preferences, location, language and currency, and the
    small notes): ivory paper in light mode, olive in dark mode. One set of tokens, so every pop-up
    changes together. Flat colour only: no blur, no gradients, nothing that makes a phone lag. */
