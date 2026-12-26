@@ -1,5 +1,6 @@
 "use client";
 
+import {bodyShapeLabel} from "@/lib/size-standard";
 import {formatCurrency} from "@/lib/format";
 import Image from "next/image";
 import Link from "next/link";
@@ -340,7 +341,7 @@ export function ManageProductsPanel({
                     </td>
                     <td data-label="Body" className="py-3 pr-3">
                       {product.bodyShape ? (
-                        <span className="text-forest-700">{product.bodyShape.name}</span>
+                        <span className="text-forest-700">{bodyShapeLabel(product.bodyShape.name)}</span>
                       ) : product.productType === "Bags" || product.productType === "Dolls" ? (
                         <span className="inline-flex rounded-full bg-[#f6ddc9] px-3 py-1 text-xs font-medium text-[#8a4a1f]">
                           Unassigned

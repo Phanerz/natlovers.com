@@ -1,5 +1,6 @@
 "use client";
 
+import {bodyShapeLabel} from "@/lib/size-standard";
 import {useEffect, useMemo, useState} from "react";
 import {ArchiveRestore, Archive as ArchiveIcon, Circle, Pencil, Search, Square} from "lucide-react";
 import {bodyShapeMeasurements} from "@/lib/body-shapes";
@@ -35,7 +36,7 @@ function Row({
 
       <div className="min-w-[10rem] flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-display text-base text-forest-900">{shape.name}</p>
+          <p className="font-display text-base text-forest-900">{bodyShapeLabel(shape.name)}</p>
           {!shape.inStock ? (
             <span className="rounded-full bg-[#f6ddc9] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#8a4a1f]">
               Out of stock
@@ -130,7 +131,7 @@ export function ManageBodyShapesPanel({
     return shapes
       .filter((shape) => showArchived || !shape.isArchived)
       .filter((shape) => shapeTypeFilter === "all" || shape.shapeType === shapeTypeFilter)
-      .filter((shape) => !term || shape.name.toLowerCase().includes(term));
+      .filter((shape) => !term || `${shape.name} ${bodyShapeLabel(shape.name)}`.toLowerCase().includes(term));
   }, [shapes, query, shapeTypeFilter, showArchived]);
 
   useEffect(() => {

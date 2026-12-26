@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {FormEvent, ReactNode, useState} from "react";
+import {FormEvent, ReactNode, useRef, useState} from "react";
 import {ChevronLeft, ChevronRight, Copy, Eye, ExternalLink, RotateCcw, Trash2} from "lucide-react";
 import {
   accessoryCategories,
@@ -22,39 +22,15 @@ import {AdminBodyShape} from "./body-shape-types";
 import {GlassToggle} from "./glass-toggle";
 import {ImageDropzone} from "./image-dropzone";
 import {ProductOptionsCard} from "./product-options-card";
-import {ProductStatusSidebar} from "./product-status-sidebar";
+import {CustomerActivityCard, InventoryCard, PublishCard, SeoCard} from "./product-form-cards";
 import {RichTextEditor} from "./rich-text-editor";
 import {SelectField} from "./select-field";
 import {PillMultiSelect, PillOption, PillSingleSelect, pillClassName} from "./pill-select";
 import {displaySku, materialCodes, shapeCodes, sizeCodes, skuProblem, suggestDesignAbbreviation} from "@/lib/product-sku";
-import {describeDimensions} from "@/lib/size-standard";
+import {bodyShapeLabel, describeDimensions} from "@/lib/size-standard";
+import {SectionCard} from "./section-card";
 import {SkuField} from "./sku-field";
 import {AdminProduct, ProductFormState, ProductStatus, bagSizeForForm, followAttributes, skuPartsFromForm} from "./types";
-
-function SectionCard({
-  title,
-  description,
-  action,
-  children
-}: {
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="card space-y-6 p-6 sm:p-8">
-      <div className="flex items-start justify-between gap-3 border-b border-[#eadfc9] pb-4">
-        <div className="space-y-1">
-          <h2 className="font-display text-xl text-forest-900">{title}</h2>
-          {description ? <p className="text-xs text-forest-500">{description}</p> : null}
-        </div>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 const fieldClass =
   "w-full rounded-lg border border-[#d4c5ab] bg-[#fffdf9] px-4 py-3 text-base text-forest-900 outline-none focus:border-forest-400";
@@ -110,7 +86,7 @@ function BodyShapeField({
         {!bodyShapeId ? <option value="">— Unassigned, pick a body —</option> : null}
         {active.map((shape) => (
           <option key={shape.id} value={shape.id}>
-            {shape.name} · {summarizeBodyShapeDimensions(shape)}
+            {bodyShapeLabel(shape.name)} · {summarizeBodyShapeDimensions(shape)}
             {shape.inStock ? "" : " · out of stock"}
             {shape.isArchived ? " · archived" : ""}
           </option>
@@ -151,10 +127,10 @@ function BagSizeField({
   if (!resolved) return null;
 
   const body = bodyShapes.find((shape) => shape.id === form.bodyShapeId) ?? null;
-  const source = resolved.basis === "override" ? "your Dimensions Override" : body ? body.name : null;
+  const source = resolved.basis === "override" ? "your Dimensions Override" : body ? bodyShapeLabel(body.name) : null;
   const numbers =
     resolved.calculated && resolved.dimensions
-      ? `${describeDimensions(resolved.dimensions)} · volume ${resolved.calculated.volumeCm3.toLocaleString("en-US")} cm³ · longest side ${resolved.calculated.longestSideCm} cm`
+      ? `${describeDimensions(resolved.dimensions)} (${resolved.calculated.reason})`
       : null;
   const manual = form.sizeOverride !== null;
 
@@ -182,7 +158,7 @@ function BagSizeField({
       {numbers && source ? (
         <p className="text-xs leading-relaxed text-forest-500">
           {manual ? "Calculated size" : "Based on"} {source}: {manual && resolved.calculated ? `${resolved.calculated.size} · ` : ""}
-          {numbers}.{resolved.calculated?.promotedByLongestSide ? " Its longest side moves it up to Large." : ""}
+          {numbers}.
         </p>
       ) : resolved.basis === "override" ? (
         <p className="text-xs text-forest-500">
@@ -230,7 +206,7 @@ function BagSizeField({
         </button>
       )}
 
-      {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
+      {error ? <p data-form-problem className="text-sm font-medium text-red-600">{error}</p> : null}
     </div>
   );
 }
@@ -438,6 +414,7 @@ export function ProductForm({
   previewing?: boolean;
   bodyShapes: AdminBodyShape[];
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [skuError, setSkuError] = useState<string | null>(null);
   const [sizeError, setSizeError] = useState<string | null>(null);
@@ -466,13 +443,17 @@ export function ProductForm({
 
     if (problem || sizeProblem) {
       event.preventDefault();
+      // Save is at the end of the form, so bring the message into view.
+      window.requestAnimationFrame(() =>
+        formRef.current?.querySelector("[data-form-problem]")?.scrollIntoView({behavior: "smooth", block: "center"})
+      );
       return;
     }
     onSubmit(event);
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} className="mx-auto max-w-5xl space-y-6">
       <div>
         <p className="text-xs text-forest-500">
           Dashboard <span aria-hidden>&gt;</span> Catalogue <span aria-hidden>&gt;</span> Products{" "}
@@ -577,315 +558,329 @@ export function ProductForm({
 
       {errorMessage ? <p className="text-sm font-medium text-red-600">{errorMessage}</p> : null}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-6">
-          <SectionCard title="Basic Information">
-            <div className="grid gap-5 sm:grid-cols-2">
-              <label className="space-y-2 text-sm text-forest-700">
-                <span className="muted">Product Name</span>
-                <input
-                  value={form.name}
-                  onChange={(event) => {
-                    const name = event.target.value;
-                    // Suggest a design abbreviation for a new product, but never
-                    // overwrite one the admin has typed themselves.
-                    onChange((prev) =>
-                      mode === "create" && !prev.skuDesignTouched
-                        ? {...prev, name, skuDesign: suggestDesignAbbreviation(name)}
-                        : {...prev, name}
-                    );
-                  }}
-                  required
-                  className={fieldClass}
-                />
-              </label>
+      {/* One column, in the order a product is put together, so it is filled in with a single scroll:
+          photos, name, attributes, the code they build, price, words, options, making and stock,
+          search listing, then status and Save. */}
+      <SectionCard
+        title="Product Images & Media"
+        action={
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-forest-700">
+            Enable image zoom
+            <GlassToggle
+              checked={form.imageZoomEnabled}
+              onChange={(checked) => onChange((prev) => ({...prev, imageZoomEnabled: checked}))}
+              label="Enable image zoom"
+            />
+          </label>
+        }
+      >
+        <p className="text-xs text-forest-500">Arrange images to set display order. Recommended size: 2000 x 2000px (1:1).</p>
+        <ImageDropzone images={form.images} onImagesChange={(images) => onChange({...form, images})} slug={imageSlug} />
+      </SectionCard>
 
-              <label className="space-y-2 text-sm text-forest-700">
-                <span className="muted">{product ? "Slug" : "Slug (made on save)"}</span>
-                <input
-                  value={product?.slug ?? ""}
-                  readOnly
-                  disabled
-                  className={`${fieldClass} cursor-not-allowed text-forest-400`}
-                />
-              </label>
-            </div>
+      <SectionCard title="Basic Information">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="space-y-2 text-sm text-forest-700">
+            <span className="muted">Product Name</span>
+            <input
+              value={form.name}
+              onChange={(event) => {
+                const name = event.target.value;
+                // Suggest a design abbreviation for a new product, but never
+                // overwrite one the admin has typed themselves.
+                onChange((prev) =>
+                  mode === "create" && !prev.skuDesignTouched
+                    ? {...prev, name, skuDesign: suggestDesignAbbreviation(name)}
+                    : {...prev, name}
+                );
+              }}
+              required
+              className={fieldClass}
+            />
+          </label>
 
-            <div className="grid gap-5 sm:grid-cols-2">
-              <label className="space-y-2 text-sm text-forest-700">
-                <span className="muted">Category</span>
-                <SelectField
-                  value={form.productType}
-                  onChange={(value) => onChange((prev) => followAttributes(prev, {...prev, productType: value as ProductFormState["productType"]}, bodyShapes))}
-                >
-                  {shopProductTypes.map((option) => (
-                    <option key={option} value={option}>
-                      {productTypeLabels[option].en}
-                    </option>
-                  ))}
-                </SelectField>
-              </label>
-
-              <label className="space-y-2 text-sm text-forest-700">
-                <span className="muted">Collection</span>
-                <input
-                  value={form.collections[0] ?? ""}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    onChange((prev) => ({...prev, collections: value ? [value, ...prev.collections.slice(1)] : prev.collections.slice(1)}));
-                  }}
-                  className={fieldClass}
-                />
-              </label>
-
-            </div>
-
-            <div className="space-y-2">
-              <SkuField form={form} bodyShapes={bodyShapes} onChange={onChange} />
-              {skuError ? <p className="text-sm font-medium text-red-600">{skuError}</p> : null}
-            </div>
-
-            {/* Two fixed prices, set by hand: nothing on the site is converted at an exchange rate. */}
-            <div className="grid max-w-xl gap-4 sm:grid-cols-2">
-              <label className="block space-y-2 text-sm text-forest-700">
-                <span className="muted">Price in rupiah</span>
-                <div className="flex items-center overflow-hidden rounded-lg border border-[#d4c5ab] bg-[#fffdf9] focus-within:border-forest-400">
-                  <span className="pl-4 text-base text-forest-500">Rp</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.priceIdr}
-                    onChange={(event) => onChange({...form, priceIdr: event.target.value})}
-                    required
-                    className="w-full min-w-0 bg-transparent py-3 pl-1 pr-4 text-base text-forest-900 outline-none"
-                  />
-                </div>
-              </label>
-              <label className="block space-y-2 text-sm text-forest-700">
-                <span className="muted">Price in US dollars</span>
-                <div className="flex items-center overflow-hidden rounded-lg border border-[#d4c5ab] bg-[#fffdf9] focus-within:border-forest-400">
-                  <span className="pl-4 text-base text-forest-500">$</span>
-                  <input
-                    type="number"
-                    min={1}
-                    step="0.01"
-                    value={form.priceUsd}
-                    onChange={(event) => onChange({...form, priceUsd: event.target.value})}
-                    required
-                    className="w-full min-w-0 bg-transparent py-3 pl-1 pr-4 text-base text-forest-900 outline-none"
-                  />
-                </div>
-              </label>
-              <p className="text-xs text-forest-500 sm:col-span-2">
-                Each currency has its own fixed price. Customers pay exactly the one they choose; nothing is converted.
-              </p>
-            </div>
-
-            <label className="block space-y-2 text-sm text-forest-700">
-              <span className="muted">Short Description (optional)</span>
-              <textarea
-                value={form.shortDescription}
-                onChange={(event) => onChange({...form, shortDescription: event.target.value.slice(0, 160)})}
-                rows={2}
-                className={fieldClass}
-              />
-              <CharCount value={form.shortDescription} max={160} />
-            </label>
-
-            <fieldset className="space-y-3 rounded-xl border border-[#d4c5ab] p-4 text-sm text-forest-700">
-              <legend className="px-1 text-xs uppercase tracking-[0.2em] text-forest-500">Atelier limits</legend>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block space-y-1 sm:col-span-2">
-                  <span className="muted">Fulfilment</span>
-                  <select value={form.fulfilmentType} onChange={(event) => onChange({...form, fulfilmentType: event.target.value})} className={fieldClass}>
-                    <option value="made_to_order">Made to order (counts towards the monthly cap)</option>
-                    <option value="ready_to_ship">Ready to ship (finished stock, limited by its stock quantity)</option>
-                  </select>
-                </label>
-                {form.fulfilmentType === "ready_to_ship" ? (
-                  <label className="block space-y-1 sm:col-span-2">
-                    <span className="muted">Dispatch note (optional)</span>
-                    <input
-                      type="text"
-                      maxLength={160}
-                      value={form.dispatchNote}
-                      onChange={(event) => onChange({...form, dispatchNote: event.target.value})}
-                      className={fieldClass}
-                    />
-                    <CharCount value={form.dispatchNote} max={160} />
-                  </label>
-                ) : null}
-                <label className="block space-y-1">
-                  <span className="muted">Limit group</span>
-                  <select value={form.capGroup} onChange={(event) => onChange({...form, capGroup: event.target.value})} className={fieldClass}>
-                    <option value="">Default for this type ({form.productType === "Dolls" || form.productType === "Accessories" ? "Atelier extras" : "Pieces"})</option>
-                    <option value="PIECES">Pieces (counts towards the monthly cap)</option>
-                    <option value="ATELIER_EXTRAS">Atelier extras</option>
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="muted">Max per order</span>
-                  <input
-                    type="number"
-                    min={1}
-                    inputMode="numeric"
-                    value={form.maxPerOrder}
-                    onChange={(event) => onChange({...form, maxPerOrder: event.target.value})}
-                    className={fieldClass}
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="muted">Lead time from (weeks)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    inputMode="numeric"
-                    value={form.leadTimeWeeksMin}
-                    onChange={(event) => onChange({...form, leadTimeWeeksMin: event.target.value})}
-                    disabled={form.fulfilmentType === "ready_to_ship"}
-                    className={fieldClass}
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="muted">Lead time to (weeks)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    inputMode="numeric"
-                    value={form.leadTimeWeeksMax}
-                    onChange={(event) => onChange({...form, leadTimeWeeksMax: event.target.value})}
-                    disabled={form.fulfilmentType === "ready_to_ship"}
-                    className={fieldClass}
-                  />
-                </label>
-              </div>
-              <p className="text-xs text-forest-500">
-                The lead time is shown to customers only when it is filled in. The per-order and monthly limits are set on the Atelier page.
-                {form.fulfilmentType === "ready_to_ship"
-                  ? " A ready to ship product is not counted towards the monthly cap, shows no lead time and cannot be ordered beyond its stock quantity, so fill in the stock under Inventory."
-                  : ""}
-              </p>
-            </fieldset>
-
-            {/* A div, not a <label>: a label forwards any click inside it (including the
-                mouseup that ends a drag-selection) to its first labelable descendant,
-                which here is the toolbar's Bold button. */}
-            <div className="block space-y-2 text-sm text-forest-700">
-              <span id="product-description-label" className="muted">
-                Product Description (optional)
-              </span>
-              <RichTextEditor
-                labelledBy="product-description-label"
-                value={form.description}
-                onChange={(html) => onChange((prev) => ({...prev, description: html}))}
-                maxLength={2000}
-              />
-            </div>
-          </SectionCard>
-
-          {showAttributes ? (
-            <SectionCard
-              title="Attributes"
-              description="Physical properties. Material, shape and size also build the SKU; handle does not."
-              action={
-                // The SKU box itself is far above, so its live value is repeated beside the choices that change it.
-                <p className="shrink-0 text-right text-xs text-forest-500" aria-live="polite">
-                  SKU
-                  <span className="mt-0.5 block font-mono text-sm tracking-wider text-forest-900">
-                    {form.skuLegacyCode ?? displaySku(skuPartsFromForm(form, bodyShapes))}
-                  </span>
-                </p>
-              }
-            >
-              <AttributeFields
-                form={form}
-                onChange={(next) => onChange(followAttributes(form, next, bodyShapes))}
-                bodyShapes={bodyShapes}
-                sizeError={sizeError}
-              />
-            </SectionCard>
-          ) : null}
-
-          <SectionCard
-            title="Product Images & Media"
-            action={
-              <label className="flex cursor-pointer items-center gap-2.5 text-sm text-forest-700">
-                Enable image zoom
-                <GlassToggle
-                  checked={form.imageZoomEnabled}
-                  onChange={(checked) => onChange((prev) => ({...prev, imageZoomEnabled: checked}))}
-                  label="Enable image zoom"
-                />
-              </label>
-            }
-          >
-            <p className="text-xs text-forest-500">Arrange images to set display order. Recommended size: 2000 x 2000px (1:1).</p>
-            <ImageDropzone images={form.images} onImagesChange={(images) => onChange({...form, images})} slug={imageSlug} />
-          </SectionCard>
-
-          <SectionCard title="Product Options (Customisation)">
-            <ProductOptionsCard form={form} onChange={onChange} />
-          </SectionCard>
-
-          {mode === "edit" && product ? (
-            <SectionCard title="Danger Zone">
-              <p className="text-sm text-forest-600">
-                Same actions as the list view - hiding keeps the product's data and history, deleting removes it for good.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                {product.isActive ? (
-                  <button
-                    type="button"
-                    onClick={onDeactivate}
-                    className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium text-forest-700"
-                  >
-                    <Eye className="h-4 w-4" />
-                    Hide from storefront
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onActivate}
-                    className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium text-forest-700"
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    Unhide
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onDelete}
-                  className="button-lift flex items-center gap-2 rounded-full border border-red-300 bg-red-50 px-5 py-3 text-sm font-medium text-red-600"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Delete permanently
-                </button>
-              </div>
-            </SectionCard>
-          ) : null}
-
-          <div className="flex flex-wrap gap-3 max-lg:hidden">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="glass-btn-primary flex-1 rounded-full px-6 py-4 text-base font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {submitting ? "Saving..." : mode === "create" ? "Save Product" : "Save changes"}
-            </button>
-            {onCancel ? (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-6 py-4 text-base font-medium text-forest-700"
-              >
-                Cancel
-              </button>
-            ) : null}
-          </div>
+          <label className="space-y-2 text-sm text-forest-700">
+            <span className="muted">{product ? "Slug" : "Slug (made on save)"}</span>
+            <input
+              value={product?.slug ?? ""}
+              readOnly
+              disabled
+              className={`${fieldClass} cursor-not-allowed text-forest-400`}
+            />
+          </label>
         </div>
 
-        <ProductStatusSidebar form={form} onChange={onChange} product={product} productUrl={productUrl} />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="space-y-2 text-sm text-forest-700">
+            <span className="muted">Category</span>
+            <SelectField
+              value={form.productType}
+              onChange={(value) => onChange((prev) => followAttributes(prev, {...prev, productType: value as ProductFormState["productType"]}, bodyShapes))}
+            >
+              {shopProductTypes.map((option) => (
+                <option key={option} value={option}>
+                  {productTypeLabels[option].en}
+                </option>
+              ))}
+            </SelectField>
+          </label>
+
+          <label className="space-y-2 text-sm text-forest-700">
+            <span className="muted">Collection</span>
+            <input
+              value={form.collections[0] ?? ""}
+              onChange={(event) => {
+                const value = event.target.value;
+                onChange((prev) => ({...prev, collections: value ? [value, ...prev.collections.slice(1)] : prev.collections.slice(1)}));
+              }}
+              className={fieldClass}
+            />
+          </label>
+
+        </div>
+      </SectionCard>
+
+      {showAttributes ? (
+        <SectionCard
+          title="Attributes"
+          description="Physical properties. Material, shape and size also build the SKU; handle does not."
+          action={
+            // The live code, repeated here so it can be watched while the choices are made.
+            <p className="shrink-0 text-right text-xs text-forest-500" aria-live="polite">
+              SKU
+              <span className="mt-0.5 block font-mono text-sm tracking-wider text-forest-900">
+                {form.skuLegacyCode ?? displaySku(skuPartsFromForm(form, bodyShapes))}
+              </span>
+            </p>
+          }
+        >
+          <AttributeFields
+            form={form}
+            onChange={(next) => onChange(followAttributes(form, next, bodyShapes))}
+            bodyShapes={bodyShapes}
+            sizeError={sizeError}
+          />
+        </SectionCard>
+      ) : null}
+
+      <SectionCard title="Product Code">
+        <div className="space-y-2">
+          <SkuField form={form} bodyShapes={bodyShapes} onChange={onChange} />
+          {skuError ? <p data-form-problem className="text-sm font-medium text-red-600">{skuError}</p> : null}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Price">
+        {/* Two fixed prices, set by hand: nothing on the site is converted at an exchange rate. */}
+        <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+          <label className="block space-y-2 text-sm text-forest-700">
+            <span className="muted">Price in rupiah</span>
+            <div className="flex items-center overflow-hidden rounded-lg border border-[#d4c5ab] bg-[#fffdf9] focus-within:border-forest-400">
+              <span className="pl-4 text-base text-forest-500">Rp</span>
+              <input
+                type="number"
+                min={1}
+                value={form.priceIdr}
+                onChange={(event) => onChange({...form, priceIdr: event.target.value})}
+                required
+                className="w-full min-w-0 bg-transparent py-3 pl-1 pr-4 text-base text-forest-900 outline-none"
+              />
+            </div>
+          </label>
+          <label className="block space-y-2 text-sm text-forest-700">
+            <span className="muted">Price in US dollars</span>
+            <div className="flex items-center overflow-hidden rounded-lg border border-[#d4c5ab] bg-[#fffdf9] focus-within:border-forest-400">
+              <span className="pl-4 text-base text-forest-500">$</span>
+              <input
+                type="number"
+                min={1}
+                step="0.01"
+                value={form.priceUsd}
+                onChange={(event) => onChange({...form, priceUsd: event.target.value})}
+                required
+                className="w-full min-w-0 bg-transparent py-3 pl-1 pr-4 text-base text-forest-900 outline-none"
+              />
+            </div>
+          </label>
+          <p className="text-xs text-forest-500 sm:col-span-2">
+            Each currency has its own fixed price. Customers pay exactly the one they choose; nothing is converted.
+          </p>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Description">
+        <label className="block space-y-2 text-sm text-forest-700">
+          <span className="muted">Short Description (optional)</span>
+          <textarea
+            value={form.shortDescription}
+            onChange={(event) => onChange({...form, shortDescription: event.target.value.slice(0, 160)})}
+            rows={2}
+            className={fieldClass}
+          />
+          <CharCount value={form.shortDescription} max={160} />
+        </label>
+
+        {/* A div, not a <label>: a label forwards any click inside it (including the
+            mouseup that ends a drag-selection) to its first labelable descendant,
+            which here is the toolbar's Bold button. */}
+        <div className="block space-y-2 text-sm text-forest-700">
+          <span id="product-description-label" className="muted">
+            Product Description (optional)
+          </span>
+          <RichTextEditor
+            labelledBy="product-description-label"
+            value={form.description}
+            onChange={(html) => onChange((prev) => ({...prev, description: html}))}
+            maxLength={2000}
+          />
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Product Options (Customisation)">
+        <ProductOptionsCard form={form} onChange={onChange} />
+      </SectionCard>
+
+      <SectionCard title="Making & Delivery">
+        <div className="space-y-3 text-sm text-forest-700">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 sm:col-span-2">
+              <span className="muted">Fulfilment</span>
+              <select value={form.fulfilmentType} onChange={(event) => onChange({...form, fulfilmentType: event.target.value})} className={fieldClass}>
+                <option value="made_to_order">Made to order (counts towards the monthly cap)</option>
+                <option value="ready_to_ship">Ready to ship (finished stock, limited by its stock quantity)</option>
+              </select>
+            </label>
+            {form.fulfilmentType === "ready_to_ship" ? (
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="muted">Dispatch note (optional)</span>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={form.dispatchNote}
+                  onChange={(event) => onChange({...form, dispatchNote: event.target.value})}
+                  className={fieldClass}
+                />
+                <CharCount value={form.dispatchNote} max={160} />
+              </label>
+            ) : null}
+            <label className="block space-y-1">
+              <span className="muted">Limit group</span>
+              <select value={form.capGroup} onChange={(event) => onChange({...form, capGroup: event.target.value})} className={fieldClass}>
+                <option value="">Default for this type ({form.productType === "Dolls" || form.productType === "Accessories" ? "Atelier extras" : "Pieces"})</option>
+                <option value="PIECES">Pieces (counts towards the monthly cap)</option>
+                <option value="ATELIER_EXTRAS">Atelier extras</option>
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="muted">Max per order</span>
+              <input
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={form.maxPerOrder}
+                onChange={(event) => onChange({...form, maxPerOrder: event.target.value})}
+                className={fieldClass}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="muted">Lead time from (weeks)</span>
+              <input
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={form.leadTimeWeeksMin}
+                onChange={(event) => onChange({...form, leadTimeWeeksMin: event.target.value})}
+                disabled={form.fulfilmentType === "ready_to_ship"}
+                className={fieldClass}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="muted">Lead time to (weeks)</span>
+              <input
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={form.leadTimeWeeksMax}
+                onChange={(event) => onChange({...form, leadTimeWeeksMax: event.target.value})}
+                disabled={form.fulfilmentType === "ready_to_ship"}
+                className={fieldClass}
+              />
+            </label>
+          </div>
+          <p className="text-xs text-forest-500">
+            The lead time is shown to customers only when it is filled in. The per-order and monthly limits are set on the Atelier page.
+            {form.fulfilmentType === "ready_to_ship"
+              ? " A ready to ship product is not counted towards the monthly cap, shows no lead time and cannot be ordered beyond its stock quantity, so fill in the stock under Inventory, just below."
+              : ""}
+          </p>
+        </div>
+      </SectionCard>
+
+      <InventoryCard form={form} onChange={onChange} />
+
+      <SeoCard form={form} onChange={onChange} productUrl={productUrl} />
+
+      <PublishCard form={form} onChange={onChange} product={product} />
+
+      {errorMessage ? <p role="alert" className="text-sm font-medium text-red-600">{errorMessage}</p> : null}
+
+      <div className="flex flex-wrap gap-3 max-lg:hidden">
+        <button
+          type="submit"
+          disabled={submitting}
+          className="glass-btn-primary flex-1 rounded-full px-6 py-4 text-base font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {submitting ? "Saving..." : mode === "create" ? "Save Product" : "Save changes"}
+        </button>
+        {onCancel ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-6 py-4 text-base font-medium text-forest-700"
+          >
+            Cancel
+          </button>
+        ) : null}
       </div>
+
+      {product ? <CustomerActivityCard product={product} /> : null}
+
+      {mode === "edit" && product ? (
+        <SectionCard title="Danger Zone">
+          <p className="text-sm text-forest-600">
+            Same actions as the list view - hiding keeps the product's data and history, deleting removes it for good.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {product.isActive ? (
+              <button
+                type="button"
+                onClick={onDeactivate}
+                className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium text-forest-700"
+              >
+                <Eye className="h-4 w-4" />
+                Hide from storefront
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onActivate}
+                className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium text-forest-700"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Unhide
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDelete}
+              className="button-lift flex items-center gap-2 rounded-full border border-red-300 bg-red-50 px-5 py-3 text-sm font-medium text-red-600"
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete permanently
+            </button>
+          </div>
+        </SectionCard>
+      ) : null}
 
       {/* Phones and tablets: Save stays at the bottom of the screen all the way down the form,
           so it never has to be hunted for. */}

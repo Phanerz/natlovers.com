@@ -1,38 +1,47 @@
 // The NATLOVERS customer-facing bag size standard.
 //
-// A bag's Small / Medium / Large is calculated from the physical dimensions of
-// its assigned body (or from the admin's Dimensions Override, when one is
-// set)  -  never from the body's name. "Cowak L" or "Oval gajih S" are just
-// names; only the measurements decide the size.
+// 1. A body whose name carries a standalone S, M or L ("Oval gajih M") is that size.
+// 2. Otherwise the width and height decide:
+//    Large:  35 cm or wider, or 28 cm or taller.
+//    Small:  narrower than 25 cm, or shorter than 25 cm.
+//    Medium: everything else.
+//    Large is checked first, so a long, low bag (40 x 20) is Large.
 //
-// Calibrated against the full body catalogue (see the classification report in
-// the project notes): volume has two clear natural gaps, 7,500 -> 8,448 cm³ and
-// 13,650 -> 17,085 cm³, which become the Small/Medium and Medium/Large
-// boundaries. Volume alone undersells a long, flat bag, so the longest side is
-// a guard: a Medium bag with a side of 40 cm or more reads as Large.
+// The admin's Dimensions Override, when set, replaces the body altogether, letter
+// included: it says this piece differs from its body.
 
 export type StandardSize = "Small" | "Medium" | "Large";
 
 export const SIZE_STANDARD = {
-  // Below this volume (cm³) a bag is Small.
-  smallBelowVolume: 8000,
-  // At or above this volume (cm³) a bag is Large.
-  largeFromVolume: 16000,
-  // A Medium bag whose longest side (cm) reaches this is promoted to Large.
-  largeFromLongestSide: 40
+  smallBelowWidth: 25,
+  smallBelowHeight: 25,
+  largeFromWidth: 35,
+  largeFromHeight: 28
 } as const;
 
 export type SizeDimensions =
   | {kind: "box"; widthCm: number; widthBottomCm: number | null; heightCm: number; depthCm: number}
-  | {kind: "round"; diameterCm: number; thicknessCm: number};
+  | {kind: "round"; diameterCm: number; thicknessCm: number; heightCm?: number};
 
 export type SizeClassification = {
   size: StandardSize;
-  volumeCm3: number;
-  longestSideCm: number;
-  // True when the longest-side guard, not volume alone, decided the size.
-  promotedByLongestSide: boolean;
+  // What decided it, in words, for the admin form.
+  reason: string;
 };
+
+const letterSizes: Record<string, StandardSize> = {S: "Small", M: "Medium", L: "Large"};
+const standaloneLetter = /(?<![\p{L}\p{N}])[SML](?![\p{L}\p{N}])/u;
+
+// "Oval gajih M" -> Medium. Capitals only, and never part of a longer word or code.
+export function sizeFromBodyName(name: string | null | undefined): StandardSize | null {
+  const letter = name?.match(standaloneLetter)?.[0];
+  return letter ? letterSizes[letter] : null;
+}
+
+// The name as the admin reads it in lists: "Oval gajih M" -> "Oval gajih Medium".
+export function bodyShapeLabel(name: string): string {
+  return name.replace(standaloneLetter, (letter) => letterSizes[letter]);
+}
 
 const isPositive = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
 
@@ -51,7 +60,12 @@ export function dimensionsFromBody(body: {
   if (body.shapeType === "round") {
     // A round body is a disc: its face (diameter) and how thick it is.
     if (isPositive(body.diameterCm) && isPositive(body.thicknessCm)) {
-      return {kind: "round", diameterCm: body.diameterCm, thicknessCm: body.thicknessCm};
+      return {
+        kind: "round",
+        diameterCm: body.diameterCm,
+        thicknessCm: body.thicknessCm,
+        ...(isPositive(body.heightCm) ? {heightCm: body.heightCm} : {})
+      };
     }
     return null;
   }
@@ -83,30 +97,16 @@ export function dimensionsFromText(text: string): SizeDimensions | null {
   return null;
 }
 
-export function sizeVolume(dimensions: SizeDimensions): number {
-  if (dimensions.kind === "round") {
-    return Math.PI * (dimensions.diameterCm / 2) ** 2 * dimensions.thicknessCm;
-  }
-  // A body that narrows toward the base is averaged between top and bottom.
-  const width = dimensions.widthBottomCm != null ? (dimensions.widthCm + dimensions.widthBottomCm) / 2 : dimensions.widthCm;
-  return width * dimensions.heightCm * dimensions.depthCm;
-}
-
-export function longestSide(dimensions: SizeDimensions): number {
-  return dimensions.kind === "round"
-    ? Math.max(dimensions.diameterCm, dimensions.thicknessCm)
-    : Math.max(dimensions.widthCm, dimensions.widthBottomCm ?? 0, dimensions.heightCm, dimensions.depthCm);
-}
-
 export function classifySize(dimensions: SizeDimensions): SizeClassification {
-  const volumeCm3 = Math.round(sizeVolume(dimensions));
-  const longestSideCm = longestSide(dimensions);
-  let size: StandardSize = "Medium";
-  if (volumeCm3 < SIZE_STANDARD.smallBelowVolume) size = "Small";
-  else if (volumeCm3 >= SIZE_STANDARD.largeFromVolume) size = "Large";
-  const promotedByLongestSide = size === "Medium" && longestSideCm >= SIZE_STANDARD.largeFromLongestSide;
-  if (promotedByLongestSide) size = "Large";
-  return {size, volumeCm3, longestSideCm, promotedByLongestSide};
+  // A round bag is as wide as its diameter, and as tall unless it has its own height.
+  const width = dimensions.kind === "round" ? dimensions.diameterCm : dimensions.widthCm;
+  const height = dimensions.kind === "round" ? (dimensions.heightCm ?? dimensions.diameterCm) : dimensions.heightCm;
+  const {smallBelowWidth, smallBelowHeight, largeFromWidth, largeFromHeight} = SIZE_STANDARD;
+  if (width >= largeFromWidth) return {size: "Large", reason: `${largeFromWidth} cm or wider`};
+  if (height >= largeFromHeight) return {size: "Large", reason: `${largeFromHeight} cm or taller`};
+  if (width < smallBelowWidth) return {size: "Small", reason: `narrower than ${smallBelowWidth} cm`};
+  if (height < smallBelowHeight) return {size: "Small", reason: `shorter than ${smallBelowHeight} cm`};
+  return {size: "Medium", reason: "between Small and Large"};
 }
 
 export type ResolvedBagSize = {
@@ -122,7 +122,7 @@ export type ResolvedBagSize = {
 };
 
 export function resolveBagSize(input: {
-  body: Parameters<typeof dimensionsFromBody>[0] | null;
+  body: (Parameters<typeof dimensionsFromBody>[0] & {name?: string | null}) | null;
   dimensionsOverride: string;
   manualSize: StandardSize | null;
 }): ResolvedBagSize {
@@ -131,7 +131,12 @@ export function resolveBagSize(input: {
   const basis: ResolvedBagSize["basis"] = overrideText ? "override" : input.body ? "body" : "none";
   const dimensions =
     basis === "override" ? dimensionsFromText(overrideText) : basis === "body" && input.body ? dimensionsFromBody(input.body) : null;
-  const calculated = dimensions ? classifySize(dimensions) : null;
+  const named = basis === "body" ? sizeFromBodyName(input.body?.name) : null;
+  const calculated: SizeClassification | null = named
+    ? {size: named, reason: "set by the letter in the body's name"}
+    : dimensions
+      ? classifySize(dimensions)
+      : null;
 
   if (input.manualSize) return {size: input.manualSize, source: "manual", calculated, basis, dimensions};
   if (calculated) return {size: calculated.size, source: "calculated", calculated, basis, dimensions};
