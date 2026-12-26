@@ -24,6 +24,7 @@ import {useConfirm} from "./use-confirm";
 type Tab =
   | "dashboard"
   | "add"
+  | "edit"
   | "manage"
   | "add-hero-card"
   | "manage-hero-cards"
@@ -38,6 +39,7 @@ type Tab =
 const validTabs: Tab[] = [
   "dashboard",
   "add",
+  "edit",
   "manage",
   "add-hero-card",
   "manage-hero-cards",
@@ -219,8 +221,17 @@ export function AdminDashboard({userEmail, userName}: {userEmail: string; userNa
     setEditingProduct(product);
     setEditForm(formFromProduct(product));
     setEditError(null);
-    setTab("add");
+    setTab("edit");
   }
+
+  // Editing has its own tab, so "Add product" always opens the new-product form. A refresh
+  // or an old link lands here with nothing picked: go to the product list instead.
+  const nothingToEdit = tab === "edit" && !editingProduct;
+  useEffect(() => {
+    if (nothingToEdit) {
+      router.replace("/mimin?tab=manage", {scroll: false});
+    }
+  }, [nothingToEdit, router]);
 
   // Clones the product currently being edited into a fresh, unsaved create
   // draft  -  images/name are left for the admin to change (a literal copy
@@ -229,7 +240,8 @@ export function AdminDashboard({userEmail, userName}: {userEmail: string; userNa
   function duplicateEditingProduct() {
     if (!editingProduct) return;
     setCreateForm({...editForm, name: `${editForm.name} (copy)`});
-    setEditingProduct(null);
+    // editingProduct stays set: clearing it while still on the edit tab would send the admin
+    // to the product list instead of the new draft.
     setEditError(null);
     setTab("add");
   }
@@ -634,11 +646,10 @@ export function AdminDashboard({userEmail, userName}: {userEmail: string; userNa
     }
   }
 
-  const isEditing = Boolean(editingProduct);
-
   const pageTitles: Record<Tab, string> = {
     dashboard: "Dashboard",
-    add: isEditing ? "Edit Product" : "Add Product",
+    add: "Add Product",
+    edit: "Edit Product",
     manage: "Manage Products",
     "add-hero-card": "Add Hero Card",
     "manage-hero-cards": "Manage Hero Cards",
@@ -653,7 +664,7 @@ export function AdminDashboard({userEmail, userName}: {userEmail: string; userNa
 
   return (
     <div className="space-y-6">
-      {tab !== "dashboard" && tab !== "add" ? (
+      {tab !== "dashboard" && tab !== "add" && tab !== "edit" ? (
         <div>
           <p className="muted">Admin, {userEmail}</p>
           <h1 className="mt-2 font-display text-3xl text-forest-900">{pageTitles[tab]}</h1>
@@ -663,41 +674,41 @@ export function AdminDashboard({userEmail, userName}: {userEmail: string; userNa
       <div className="space-y-8">
         {tab === "dashboard" ? <DashboardHome userName={userName} onNavigate={setTab} /> : null}
 
+        {tab === "edit" && editingProduct ? (
+          <ProductForm
+            mode="edit"
+            form={editForm}
+            onChange={setEditForm}
+            onSubmit={handleEditSubmit}
+            submitting={editSubmitting}
+            errorMessage={editError}
+            bodyShapes={bodyShapes}
+            imageSlug={editingProduct.slug}
+            onCancel={cancelEdit}
+            product={editingProduct}
+            onDeactivate={() => handleDeactivate(editingProduct)}
+            onActivate={() => handleActivate(editingProduct)}
+            onDelete={() => handleDeleteProduct(editingProduct)}
+            onDuplicate={duplicateEditingProduct}
+            onNavigate={navigateEdit}
+            hasPrev={editingIndex > 0}
+            hasNext={editingIndex !== -1 && editingIndex < products.length - 1}
+            onPreview={() => void previewEditingProduct()}
+            previewing={previewing}
+          />
+        ) : null}
+
         {tab === "add" ? (
-          isEditing && editingProduct ? (
-            <ProductForm
-              mode="edit"
-              form={editForm}
-              onChange={setEditForm}
-              onSubmit={handleEditSubmit}
-              submitting={editSubmitting}
-              errorMessage={editError}
-              bodyShapes={bodyShapes}
-              imageSlug={editingProduct.slug}
-              onCancel={cancelEdit}
-              product={editingProduct}
-              onDeactivate={() => handleDeactivate(editingProduct)}
-              onActivate={() => handleActivate(editingProduct)}
-              onDelete={() => handleDeleteProduct(editingProduct)}
-              onDuplicate={duplicateEditingProduct}
-              onNavigate={navigateEdit}
-              hasPrev={editingIndex > 0}
-              hasNext={editingIndex !== -1 && editingIndex < products.length - 1}
-              onPreview={() => void previewEditingProduct()}
-              previewing={previewing}
-            />
-          ) : (
-            <ProductForm
-              mode="create"
-              form={createForm}
-              onChange={setCreateForm}
-              onSubmit={handleCreate}
-              submitting={creating}
-              errorMessage={createError}
-              bodyShapes={bodyShapes}
-              imageSlug={createForm.name || "new-product"}
-            />
-          )
+          <ProductForm
+            mode="create"
+            form={createForm}
+            onChange={setCreateForm}
+            onSubmit={handleCreate}
+            submitting={creating}
+            errorMessage={createError}
+            bodyShapes={bodyShapes}
+            imageSlug={createForm.name || "new-product"}
+          />
         ) : null}
 
         {tab === "manage" ? (

@@ -137,6 +137,7 @@ export function AdminSidebar() {
   const onDashboardRoute = pathname === "/mimin";
   const isDashboardHome = onDashboardRoute && !tab;
   const isManage = onDashboardRoute && tab === "manage";
+  const isEdit = onDashboardRoute && tab === "edit";
   const isAdd = onDashboardRoute && tab === "add";
   const isManageHero = onDashboardRoute && tab === "manage-hero-cards";
   const isAddHero = onDashboardRoute && tab === "add-hero-card";
@@ -151,7 +152,7 @@ export function AdminSidebar() {
     if (isDashboardHome) return "Dashboard";
     if (isAdd) return "Add product";
     if (isManage) return selectedType ? `Products · ${selectedType.charAt(0).toUpperCase()}${selectedType.slice(1)}` : "All products";
-    if (tab === "edit") return "Edit product";
+    if (isEdit) return "Edit product";
     if (isManageHero) return "Hero cards";
     if (isAddHero) return "Add hero card";
     if (isHeroPhotos) return "Home photographs";
@@ -217,7 +218,7 @@ export function AdminSidebar() {
             <div className="min-w-0 flex-1">
               <div
                 className={`button-lift flex w-full items-center rounded-xl text-[13.5px] font-medium transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  isManage
+                  isManage || isEdit
                     ? "flat-nav-active text-sand-50"
                     : "text-[#3c3c34] hover:-translate-y-px hover:bg-[#eee7d8] hover:text-[#344332] hover:shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
                 }`}
