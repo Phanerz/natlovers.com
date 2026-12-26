@@ -289,7 +289,7 @@ function AttributeFields({
             bare
             label="Material"
             options={materialsByCode}
-            getLabel={(option) => materialLabels[option].en}
+            getLabel={(option) => (option === "Water Hyacinth" ? "Eceng (Water Hyacinth)" : materialLabels[option].en)}
             getCode={(option) => materialCodes[option]}
             value={form.materials[0] ?? null}
             onChange={(value) => onChange({...form, materials: [value]})}

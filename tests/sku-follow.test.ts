@@ -11,16 +11,16 @@ const sku = (form: ProductFormState) => skuForForm(form, bodies);
 const change = (form: ProductFormState, patch: Partial<ProductFormState>) => followAttributes(form, {...form, ...patch}, bodies);
 
 test("each attribute moves its own SKU number straight away", () => {
-  assert.equal(sku(bag), "NAT-BG-NDKB-1231-XXXX");
+  assert.equal(sku(bag), "NAT-BG-NDKB-1431-XXXX");
   assert.equal(sku(change(bag, {materials: ["Agel"]})), "NAT-BG-NDKB-1131-XXXX");
-  assert.equal(sku(change(bag, {shape: "Rectangle"})), "NAT-BG-NDKB-1221-XXXX");
-  assert.equal(sku(change(bag, {bodyShapeId: "large"})), "NAT-BG-NDKB-1233-XXXX");
+  assert.equal(sku(change(bag, {shape: "Rectangle"})), "NAT-BG-NDKB-1421-XXXX");
+  assert.equal(sku(change(bag, {bodyShapeId: "large"})), "NAT-BG-NDKB-1433-XXXX");
 });
 
 test("a size set by hand does not hold the size number still when the body changes", () => {
   const manual: ProductFormState = {...bag, sizeOverride: "Medium", sizeOverrideReason: "Long handles"};
-  assert.equal(sku(manual), "NAT-BG-NDKB-1232-XXXX");
-  assert.equal(sku(change(manual, {bodyShapeId: "large"})), "NAT-BG-NDKB-1233-XXXX");
+  assert.equal(sku(manual), "NAT-BG-NDKB-1432-XXXX");
+  assert.equal(sku(change(manual, {bodyShapeId: "large"})), "NAT-BG-NDKB-1433-XXXX");
   assert.equal(change(manual, {materials: ["Agel"]}).sizeOverride, "Medium");
 });
 
@@ -34,4 +34,9 @@ test("a kept older code is rebuilt once an attribute changes, and only then", ()
   const legacy: ProductFormState = {...bag, skuDesign: "", skuLegacyCode: "OLD-001"};
   assert.equal(sku(change(legacy, {handles: []})), "OLD-001");
   assert.equal(sku(change(legacy, {materials: ["Agel"]})), "NAT-BG-NDK-1131-XXXX");
+});
+
+test("materials are numbered alphabetically by their studio names", () => {
+  const order = ["Agel", "Water Hyacinth", "Gajih", "Mendong", "Patchwork", "Woven Fabric"] as const;
+  assert.deepEqual(order.map((material) => sku(change(bag, {materials: [material]}))?.split("-")[3][1]), ["1", "2", "3", "4", "5", "6"]);
 });

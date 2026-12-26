@@ -55,7 +55,7 @@ type BilingualLabel = {en: string; id: string};
 // Fixed, literal display order per group  -  Size stays in its given logical
 // order, everything else listed here is already alphabetical (by English
 // label) and stays fixed regardless of locale.
-export const bagMaterials: ShopMaterial[] = ["Agel", "Gajih", "Mendong", "Patchwork", "Water Hyacinth", "Woven Fabric"];
+export const bagMaterials: ShopMaterial[] = ["Agel", "Water Hyacinth", "Gajih", "Mendong", "Patchwork", "Woven Fabric"];
 export const shopSizes: ShopSize[] = ["Small", "Medium", "Large"];
 export const shopShapes: ShopShape[] = ["House Shaped", "Rectangle", "Round", "Other"];
 export const shopHandles: ShopHandle[] = ["Clutch", "Handbag", "Shoulder Bag", "Sling Bag", "Rucksack"];

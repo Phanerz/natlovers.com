@@ -23,13 +23,15 @@ export const categoryCodes: Record<ShopProductType, string> = {
   Apparels: "AP"
 };
 
+// Alphabetical by the Indonesian names used in the studio: Agel, Eceng, Gajih, Mendong,
+// Patchwork, Tenun. Changing a number here means saved product codes need updating too.
 export const materialCodes: Record<ShopMaterial, string> = {
   Agel: "1",
-  Mendong: "2",
+  "Water Hyacinth": "2",
   Gajih: "3",
-  Patchwork: "4",
-  "Water Hyacinth": "6",
-  "Woven Fabric": "5"
+  Mendong: "4",
+  Patchwork: "5",
+  "Woven Fabric": "6"
 };
 
 export const sizeCodes: Record<ShopSize, string> = {Small: "1", Medium: "2", Large: "3"};
