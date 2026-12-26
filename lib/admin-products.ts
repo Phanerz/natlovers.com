@@ -610,7 +610,7 @@ export async function createProduct(formData: FormData): Promise<AdminProduct> {
     accessoryCategory: formData.get("accessoryCategory") || undefined,
     materials: formData.getAll("materials").map(String),
     tags: formData.getAll("tags").map(String),
-    collections: formData.getAll("collections").map(String),
+    collections: formData.getAll("collections").map(String).filter(Boolean),
     shortDescription: formData.get("shortDescription") || undefined,
     subcategory: formData.get("subcategory") || undefined,
     vendor: formData.get("vendor") || undefined,
@@ -737,12 +737,12 @@ export async function updateProduct(slug: string, formData: FormData): Promise<A
   if (formData.has("accessoryCategory")) raw.accessoryCategory = formData.get("accessoryCategory") || undefined;
   if (formData.getAll("materials").length) raw.materials = formData.getAll("materials").map(String);
   if (formData.getAll("tags").length) raw.tags = formData.getAll("tags").map(String);
-  if (formData.getAll("collections").length) raw.collections = formData.getAll("collections").map(String);
-  if (formData.has("shortDescription")) raw.shortDescription = formData.get("shortDescription") || undefined;
-  if (formData.has("subcategory")) raw.subcategory = formData.get("subcategory") || undefined;
-  if (formData.has("vendor")) raw.vendor = formData.get("vendor") || undefined;
-  if (formData.has("metaTitle")) raw.metaTitle = formData.get("metaTitle") || undefined;
-  if (formData.has("metaDescription")) raw.metaDescription = formData.get("metaDescription") || undefined;
+  if (formData.has("collections")) raw.collections = formData.getAll("collections").map(String).filter(Boolean);
+  if (formData.has("shortDescription")) raw.shortDescription = formData.get("shortDescription");
+  if (formData.has("subcategory")) raw.subcategory = formData.get("subcategory");
+  if (formData.has("vendor")) raw.vendor = formData.get("vendor");
+  if (formData.has("metaTitle")) raw.metaTitle = formData.get("metaTitle");
+  if (formData.has("metaDescription")) raw.metaDescription = formData.get("metaDescription");
   if (formData.has("status")) raw.status = formData.get("status") || undefined;
   if (formData.has("allowBackorders")) raw.allowBackorders = formData.get("allowBackorders") || undefined;
   if (formData.has("hasPersonalisation")) raw.personalisationOptions = formData.getAll("personalisationOptions").map(String);
@@ -853,13 +853,13 @@ export async function updateProduct(slug: string, formData: FormData): Promise<A
       ...(parsed.name !== undefined ? {name: parsed.name} : {}),
       ...(parsed.priceIdr !== undefined ? {priceIdr: parsed.priceIdr} : {}),
       ...(parsed.description !== undefined ? {description: sanitizeDescriptionHtml(parsed.description)} : {}),
-      ...(parsed.shortDescription !== undefined ? {shortDescription: parsed.shortDescription} : {}),
+      ...(parsed.shortDescription !== undefined ? {shortDescription: parsed.shortDescription || null} : {}),
       ...(parsed.productType !== undefined ? {productType: parsed.productType} : {}),
-      ...(parsed.subcategory !== undefined ? {subcategory: parsed.subcategory} : {}),
+      ...(parsed.subcategory !== undefined ? {subcategory: parsed.subcategory || null} : {}),
       ...(formData.has("capGroup") ? limitFieldsFromForm(formData, stock) : {}),
-      ...(parsed.vendor !== undefined ? {vendor: parsed.vendor} : {}),
-      ...(parsed.metaTitle !== undefined ? {metaTitle: parsed.metaTitle} : {}),
-      ...(parsed.metaDescription !== undefined ? {metaDescription: parsed.metaDescription} : {}),
+      ...(parsed.vendor !== undefined ? {vendor: parsed.vendor || null} : {}),
+      ...(parsed.metaTitle !== undefined ? {metaTitle: parsed.metaTitle || null} : {}),
+      ...(parsed.metaDescription !== undefined ? {metaDescription: parsed.metaDescription || null} : {}),
       bodyShapeId: attributes.bodyShapeId,
       size: attributes.size,
       sizeOverride: bag.sizeOverride,
@@ -935,12 +935,12 @@ export async function saveDraftProduct(slug: string, formData: FormData): Promis
   if (formData.has("accessoryCategory")) raw.accessoryCategory = formData.get("accessoryCategory") || undefined;
   if (formData.getAll("materials").length) raw.materials = formData.getAll("materials").map(String);
   if (formData.getAll("tags").length) raw.tags = formData.getAll("tags").map(String);
-  if (formData.getAll("collections").length) raw.collections = formData.getAll("collections").map(String);
-  if (formData.has("shortDescription")) raw.shortDescription = formData.get("shortDescription") || undefined;
-  if (formData.has("subcategory")) raw.subcategory = formData.get("subcategory") || undefined;
-  if (formData.has("vendor")) raw.vendor = formData.get("vendor") || undefined;
-  if (formData.has("metaTitle")) raw.metaTitle = formData.get("metaTitle") || undefined;
-  if (formData.has("metaDescription")) raw.metaDescription = formData.get("metaDescription") || undefined;
+  if (formData.has("collections")) raw.collections = formData.getAll("collections").map(String).filter(Boolean);
+  if (formData.has("shortDescription")) raw.shortDescription = formData.get("shortDescription");
+  if (formData.has("subcategory")) raw.subcategory = formData.get("subcategory");
+  if (formData.has("vendor")) raw.vendor = formData.get("vendor");
+  if (formData.has("metaTitle")) raw.metaTitle = formData.get("metaTitle");
+  if (formData.has("metaDescription")) raw.metaDescription = formData.get("metaDescription");
   if (formData.has("allowBackorders")) raw.allowBackorders = formData.get("allowBackorders") || undefined;
   if (formData.has("hasPersonalisation")) raw.personalisationOptions = formData.getAll("personalisationOptions").map(String);
 
@@ -1037,11 +1037,11 @@ export async function saveDraftProduct(slug: string, formData: FormData): Promis
     compareAtPriceUsdCents,
     costPriceIdr,
     description: parsed.description !== undefined ? sanitizeDescriptionHtml(parsed.description) : existing.description,
-    shortDescription: parsed.shortDescription ?? existing.shortDescription,
+    shortDescription: parsed.shortDescription !== undefined ? parsed.shortDescription || null : existing.shortDescription,
     images,
     imageZoomEnabled: formData.has("imageZoomEnabled") ? formData.get("imageZoomEnabled") !== "false" : existing.imageZoomEnabled,
     productType: effectiveType,
-    subcategory: parsed.subcategory ?? existing.subcategory,
+    subcategory: parsed.subcategory !== undefined ? parsed.subcategory || null : existing.subcategory,
     materials: attributes.materials,
     size: attributes.size,
     shape: attributes.shape,
@@ -1054,12 +1054,12 @@ export async function saveDraftProduct(slug: string, formData: FormData): Promis
     lowStockThreshold,
     allowBackorders: (parsed.allowBackorders as BackorderPolicy | undefined) ?? (existing.allowBackorders as BackorderPolicy),
     productCode,
-    vendor: parsed.vendor ?? existing.vendor,
+    vendor: parsed.vendor !== undefined ? parsed.vendor || null : existing.vendor,
     dimensions,
     bodyShapeId: attributes.bodyShapeId,
     bodyShape: await getBodyShapeById(attributes.bodyShapeId),
-    metaTitle: parsed.metaTitle ?? existing.metaTitle,
-    metaDescription: parsed.metaDescription ?? existing.metaDescription,
+    metaTitle: parsed.metaTitle !== undefined ? parsed.metaTitle || null : existing.metaTitle,
+    metaDescription: parsed.metaDescription !== undefined ? parsed.metaDescription || null : existing.metaDescription,
     hasBaseColour,
     baseColourOptions,
     hasHandleColour,

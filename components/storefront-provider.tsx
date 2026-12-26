@@ -71,11 +71,11 @@ function toProductCard(product: AdminProduct): ProductCardType {
   return {
     slug: product.slug,
     title: product.name,
-    description: product.description ?? "",
+    description: product.shortDescription ?? "",
     priceIdr: product.priceIdr,
     priceUsdCents: product.priceUsdCents,
     imageUrl: product.images[0] ?? product.imageUrl,
-    story: product.description ?? "",
+    story: product.shortDescription ?? "",
     materials: product.materials,
     collection: "bags",
     customisation: product.customisation ?? null,

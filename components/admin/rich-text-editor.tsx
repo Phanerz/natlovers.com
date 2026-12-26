@@ -35,7 +35,6 @@ export function RichTextEditor({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Partial<Record<InlineCommand, boolean>>>({});
-  const [focused, setFocused] = useState(false);
 
   // Mirror the prop into the DOM only when it actually differs from what's
   // already there. While typing, the prop is the editor's own last output, so
@@ -116,57 +115,56 @@ export function RichTextEditor({
 
   return (
     <div className="space-y-1.5">
-      <div
-        role="toolbar"
-        aria-label="Description formatting"
-        className="flex flex-wrap items-center gap-1 rounded-t-lg border border-b-0 border-[#d4c5ab] bg-[#f7f1e2] px-2 py-1.5"
-      >
-        <ToolbarButton label="Bold (Ctrl+B)" pressed={active.bold} onClick={() => exec("bold")}>
-          <Bold className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Italic (Ctrl+I)" pressed={active.italic} onClick={() => exec("italic")}>
-          <Italic className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Underline (Ctrl+U)" pressed={active.underline} onClick={() => exec("underline")}>
-          <Underline className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <span className="mx-1 h-4 w-px bg-[#d4c5ab]" aria-hidden />
-        <ToolbarButton label="Bullet list" pressed={active.insertUnorderedList} onClick={() => exec("insertUnorderedList")}>
-          <List className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Numbered list" pressed={active.insertOrderedList} onClick={() => exec("insertOrderedList")}>
-          <ListOrdered className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <span className="mx-1 h-4 w-px bg-[#d4c5ab]" aria-hidden />
-        <ToolbarButton label="Insert link" onClick={insertLink}>
-          <Link2 className="h-3.5 w-3.5" />
-        </ToolbarButton>
-        <ToolbarButton label="Insert image" onClick={insertImage}>
-          <ImageIcon className="h-3.5 w-3.5" />
-        </ToolbarButton>
-      </div>
+      <div className="rte">
+        <div
+          role="toolbar"
+          aria-label="Description formatting"
+          className="rte-bar"
+        >
+          <ToolbarButton label="Bold (Ctrl+B)" pressed={active.bold} onClick={() => exec("bold")}>
+            <Bold className="h-4 w-4" />
+          </ToolbarButton>
+          <ToolbarButton label="Italic (Ctrl+I)" pressed={active.italic} onClick={() => exec("italic")}>
+            <Italic className="h-4 w-4" />
+          </ToolbarButton>
+          <ToolbarButton label="Underline (Ctrl+U)" pressed={active.underline} onClick={() => exec("underline")}>
+            <Underline className="h-4 w-4" />
+          </ToolbarButton>
+          <span className="rte-divider" aria-hidden />
+          <ToolbarButton label="Bullet list" pressed={active.insertUnorderedList} onClick={() => exec("insertUnorderedList")}>
+            <List className="h-4 w-4" />
+          </ToolbarButton>
+          <ToolbarButton label="Numbered list" pressed={active.insertOrderedList} onClick={() => exec("insertOrderedList")}>
+            <ListOrdered className="h-4 w-4" />
+          </ToolbarButton>
+          <span className="rte-divider" aria-hidden />
+          <ToolbarButton label="Insert link" onClick={insertLink}>
+            <Link2 className="h-4 w-4" />
+          </ToolbarButton>
+          <ToolbarButton label="Insert image" onClick={insertImage}>
+            <ImageIcon className="h-4 w-4" />
+          </ToolbarButton>
+        </div>
 
-      <div
-        ref={ref}
-        contentEditable
-        suppressContentEditableWarning
-        role="textbox"
-        aria-multiline="true"
-        aria-labelledby={labelledBy}
-        spellCheck
-        onInput={emitChange}
-        onBlur={() => {
-          setFocused(false);
-          emitChange();
-        }}
-        onFocus={() => setFocused(true)}
-        onKeyDown={handleKeyDown}
-        onPaste={handlePaste}
-        data-placeholder={placeholder}
-        className={`prose-editor min-h-[140px] cursor-text rounded-b-lg border bg-[#fffdf9] px-4 py-3 text-sm leading-relaxed text-forest-900 outline-none transition-[border-color,box-shadow] duration-150 [caret-color:#172015] ${
-          focused ? "border-forest-400 shadow-[0_0_0_3px_rgba(100,138,99,0.28)]" : "border-[#d4c5ab]"
-        }`}
-      />
+        <div
+          ref={ref}
+          contentEditable
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-labelledby={labelledBy}
+          spellCheck
+          onInput={emitChange}
+          onBlur={() => {
+            setActive({});
+            emitChange();
+          }}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          data-placeholder={placeholder}
+          className="prose-editor rte-area"
+        />
+      </div>
 
       {maxLength ? (
         <p className={`text-right text-xs ${textLength > maxLength ? "text-red-600" : "text-forest-400"}`}>
@@ -198,14 +196,7 @@ function ToolbarButton({
       aria-label={label}
       aria-pressed={pressed === undefined ? undefined : pressed}
       title={label}
-      // Explicit bg-transparent/border-none at rest, with focus-visible
-      // (not focus) carrying the only "selected-looking" state  -  otherwise
-      // the first toolbar button (Bold) picks up the browser's default
-      // :focus ring/background as soon as the page loads focus into it,
-      // which reads as "stuck on" even though nothing has been clicked.
-      className={`flex h-7 w-7 items-center justify-center rounded-md border-none text-forest-700 outline-none transition-colors duration-150 hover:bg-[#eee1c4] hover:text-forest-900 focus-visible:ring-2 focus-visible:ring-forest-400 ${
-        pressed ? "bg-[#e4d6ae] text-forest-900" : "bg-transparent"
-      }`}
+      className="rte-button"
     >
       {children}
     </button>

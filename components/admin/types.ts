@@ -1,3 +1,4 @@
+import {DEFAULT_PRODUCT_DESCRIPTION} from "@/lib/default-description";
 import {EMPTY_PRODUCT_OPTIONS, hasCustomisation, type ProductOptions} from "@/lib/product-options";
 import {
   AccessoryCategory,
@@ -277,7 +278,7 @@ export function emptyForm(): ProductFormState {
     priceUsd: "",
     compareAtPriceIdr: "",
     costPriceIdr: "",
-    description: "",
+    description: DEFAULT_PRODUCT_DESCRIPTION,
     shortDescription: "",
     capGroup: "",
     maxPerOrder: "",
@@ -423,6 +424,8 @@ export function buildFormData(form: ProductFormState, bodyShapes: AdminBodyShape
     .filter(Boolean)
     .forEach((tag) => formData.append("tags", tag));
   form.collections.forEach((collection) => formData.append("collections", collection));
+  // An emptied collection is sent as blank, so the server clears it instead of keeping the old one.
+  if (!form.collections.length) formData.append("collections", "");
   form.images.forEach((url) => formData.append("images", url));
   formData.set("imageZoomEnabled", String(form.imageZoomEnabled));
 
