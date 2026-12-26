@@ -66,7 +66,6 @@ export type AdminProduct = {
   allowBackorders: BackorderPolicy;
   productCode: string | null;
   sizeOverride: ShopSize | null;
-  sizeOverrideReason: string | null;
   vendor: string | null;
   bodyShapeId: string | null;
   bodyShape: AdminBodyShape | null;
@@ -116,7 +115,6 @@ export type ProductFormState = {
   // Bags only: a manual size (with the reason) that replaces the calculated
   // one; null means "use the calculated size". See lib/size-standard.ts.
   sizeOverride: ShopSize | null;
-  sizeOverrideReason: string;
   shape: ShopShape;
   // Multi-select; the first-listed handle is never special.
   handles: ShopHandle[];
@@ -163,23 +161,11 @@ export type ProductFormState = {
   customisation: ProductOptions;
 };
 
-export const LEGACY_SIZE_REASON = "Assigned before the automatic size standard; not yet reviewed.";
-
-// Bags are sized by the standard, not by hand. A saved bag whose size differs
-// from what the standard now calculates (or can't be calculated at all) is
-// carried forward as an explicit, visible manual size  -  never silently
-// replaced  -  until the admin chooses to apply the calculated one.
-function sizeStateFromProduct(product: AdminProduct) {
-  const none = {sizeOverride: null, sizeOverrideReason: ""};
-  if (product.productType !== "Bags") return none;
-  if (product.sizeOverride) {
-    return {sizeOverride: product.sizeOverride, sizeOverrideReason: product.sizeOverrideReason ?? ""};
-  }
-  const calculated = resolveBagSize({body: product.bodyShape, manualSize: null});
-  if (product.size && calculated.size !== product.size) {
-    return {sizeOverride: product.size, sizeOverrideReason: LEGACY_SIZE_REASON};
-  }
-  return none;
+// The size the admin picked for a saved bag, or null when it is simply the one its body gives.
+function pickedSize(product: AdminProduct): ShopSize | null {
+  if (product.productType !== "Bags") return null;
+  const saved = product.sizeOverride ?? product.size;
+  return saved && saved !== resolveBagSize({body: product.bodyShape, manualSize: null}).size ? saved : null;
 }
 
 // Null for anything that isn't a bag (Dolls still pick a size by hand).
@@ -198,7 +184,7 @@ export function skuPartsFromForm(form: ProductFormState, bodyShapes: AdminBodySh
     design: form.skuDesign,
     variant: form.skuVariant,
     material: form.materials[0] ?? null,
-    // Bags: the automatically classified size (null = unavailable). Dolls: the picked one.
+    // Bags: the picked size, or the one its body gives (null = not picked yet). Dolls: the picked one.
     size: bag ? bag.size : form.productType === "Dolls" ? form.size : null,
     shape: form.shape,
     registration: form.skuRegistration
@@ -212,17 +198,11 @@ export function skuForForm(form: ProductFormState, bodyShapes: AdminBodyShape[])
 }
 
 // Applied to every change made in the Attributes section or the category, so the
-// SKU's numbers always follow what is picked, before anything is saved. Two things
-// would otherwise hold a number still:
-// - a manual size. It was set for the old body, so a new body goes back to the
-//   calculated size.
-// - a saved code kept as-is. Once an attribute it describes changes, it is rebuilt.
+// SKU's numbers always follow what is picked, before anything is saved. A saved code that
+// was being kept as-is is rebuilt once an attribute it describes changes. A size the admin
+// picked stays picked, whatever body is chosen afterwards.
 export function followAttributes(prev: ProductFormState, next: ProductFormState, bodyShapes: AdminBodyShape[]): ProductFormState {
   let result = next;
-  const bodyChanged = next.bodyShapeId !== prev.bodyShapeId;
-  if (next.sizeOverride && bodyChanged && bagSizeForForm(next, bodyShapes)?.calculated) {
-    result = {...result, sizeOverride: null, sizeOverrideReason: ""};
-  }
   if (result.skuLegacyCode) {
     const before = skuPartsFromForm(prev, bodyShapes);
     const after = skuPartsFromForm(result, bodyShapes);
@@ -282,7 +262,6 @@ export function emptyForm(): ProductFormState {
     bodyShapeId: "",
     size: shopSizes[0],
     sizeOverride: null,
-    sizeOverrideReason: "",
     shape: shopShapes[0],
     handles: ["Handbag"],
     accessoryCategory: accessoryCategories[0],
@@ -334,7 +313,7 @@ export function formFromProduct(product: AdminProduct): ProductFormState {
     subcategory: product.subcategory ?? "",
     bodyShapeId: product.bodyShapeId ?? "",
     size: product.size ?? shopSizes[0],
-    ...sizeStateFromProduct(product),
+    sizeOverride: pickedSize(product),
     shape: product.shape ?? shopShapes[0],
     handles: product.handles.length ? product.handles : product.handle ? [product.handle] : [],
     accessoryCategory: product.accessoryCategory ?? accessoryCategories[0],
@@ -395,7 +374,6 @@ export function buildFormData(form: ProductFormState, bodyShapes: AdminBodyShape
     // No size is sent: the server calculates it from the body, and only reads a
     // manual size (with its reason) when one is set.
     formData.set("sizeOverride", form.sizeOverride ?? "");
-    formData.set("sizeOverrideReason", form.sizeOverride ? form.sizeOverrideReason.trim() : "");
     formData.set("shape", form.shape);
     form.handles.forEach((handle) => formData.append("handle", handle));
     form.materials.forEach((material) => formData.append("materials", material));

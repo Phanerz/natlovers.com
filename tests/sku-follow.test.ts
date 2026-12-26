@@ -18,11 +18,10 @@ test("each attribute moves its own SKU number straight away", () => {
   assert.equal(sku(change(bag, {bodyShapeId: "large"})), "NAT-BG-NDKB-1483-XXXX");
 });
 
-test("a size set by hand does not hold the size number still when the body changes", () => {
-  const manual: ProductFormState = {...bag, sizeOverride: "Medium", sizeOverrideReason: "Long handles"};
-  assert.equal(sku(manual), "NAT-BG-NDKB-1482-XXXX");
-  assert.equal(sku(change(manual, {bodyShapeId: "large"})), "NAT-BG-NDKB-1483-XXXX");
-  assert.equal(change(manual, {materials: ["Agel"]}).sizeOverride, "Medium");
+test("a size picked by hand sets its number and stays when the body changes", () => {
+  const picked = change(bag, {sizeOverride: "Medium"});
+  assert.equal(sku(picked), "NAT-BG-NDKB-1482-XXXX");
+  assert.equal(sku(change(picked, {bodyShapeId: "large"})), "NAT-BG-NDKB-1482-XXXX");
 });
 
 test("a kept older code is rebuilt once an attribute changes, and only then", () => {

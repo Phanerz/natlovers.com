@@ -117,8 +117,3 @@ export function resolveBagSize(input: {
   return {size: null, source: "unavailable", calculated: null, dimensions};
 }
 
-export function describeDimensions(dimensions: SizeDimensions): string {
-  if (dimensions.kind === "round") return `Ø${dimensions.diameterCm} × ${dimensions.thicknessCm} cm`;
-  const width = dimensions.widthBottomCm != null ? `${dimensions.widthCm}/${dimensions.widthBottomCm}` : `${dimensions.widthCm}`;
-  return `${width} × ${dimensions.heightCm} × ${dimensions.depthCm} cm`;
-}

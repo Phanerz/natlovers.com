@@ -25,9 +25,9 @@ import {ProductOptionsCard} from "./product-options-card";
 import {CustomerActivityCard, InventoryCard, PublishCard, SeoCard} from "./product-form-cards";
 import {RichTextEditor} from "./rich-text-editor";
 import {SelectField} from "./select-field";
-import {PillMultiSelect, PillOption, PillSingleSelect, pillClassName} from "./pill-select";
+import {PillMultiSelect, PillSingleSelect} from "./pill-select";
 import {displaySku, materialCodes, shapeCodes, sizeCodes, skuProblem, suggestDesignAbbreviation} from "@/lib/product-sku";
-import {bodyShapeLabel, describeDimensions} from "@/lib/size-standard";
+import {bodyShapeLabel} from "@/lib/size-standard";
 import {SectionCard} from "./section-card";
 import {SkuField} from "./sku-field";
 import {AdminProduct, ProductFormState, ProductStatus, bagSizeForForm, followAttributes, skuPartsFromForm} from "./types";
@@ -96,11 +96,8 @@ function BodyShapeField({
   );
 }
 
-// A bag's size is calculated, not chosen: the NATLOVERS size standard reads
-// the assigned body's dimensions
-// and classifies the finished bag. The admin sees the result and the numbers
-// behind it; the only way to change it is an explicit, reasoned manual size,
-// which is clearly marked and always shows the calculated size beside it.
+// Small, Medium or Large, picked by the admin. Until one is picked, the size worked out from the
+// body (lib/size-standard.ts) is the one selected, so there is a sensible starting point.
 function BagSizeField({
   form,
   onChange,
@@ -115,81 +112,17 @@ function BagSizeField({
   const resolved = bagSizeForForm(form, bodyShapes);
   if (!resolved) return null;
 
-  const body = bodyShapes.find((shape) => shape.id === form.bodyShapeId) ?? null;
-  const source = body ? bodyShapeLabel(body.name) : null;
-  const numbers =
-    resolved.calculated && resolved.dimensions
-      ? `${describeDimensions(resolved.dimensions)} (${resolved.calculated.reason})`
-      : null;
-  const manual = form.sizeOverride !== null;
-
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2.5">
-        {resolved.size ? (
-          <span className={pillClassName(true)}>{resolved.size}</span>
-        ) : (
-          <span className="rounded-lg border border-dashed border-[#c9b98f] bg-[#fbf3dd] px-3 py-2 text-sm font-medium text-[#8a6d2f]">
-            Size unavailable — check body dimensions.
-          </span>
-        )}
-        {resolved.size ? (
-          <span
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] ${
-              manual ? "bg-[#f6ddc9] text-[#8a4a1f]" : "bg-[#e7efe3] text-[#3f5f3a]"
-            }`}
-          >
-            {manual ? "Manual override" : "Automatically classified"}
-          </span>
-        ) : null}
-      </div>
-
-      {numbers && source ? (
-        <p className="text-xs leading-relaxed text-forest-500">
-          {manual ? "Calculated size" : "Based on"} {source}: {manual && resolved.calculated ? `${resolved.calculated.size} · ` : ""}
-          {numbers}.
-        </p>
-      ) : null}
-
-      {manual ? (
-        // Theme-mapped surface and border, so the panel and its text stay readable in dark mode too.
-        <div className="space-y-2 rounded-xl border border-[#d4c5ab] bg-[#eee7d8] p-3">
-          <div className="flex flex-wrap gap-2">
-            {shopSizes.map((option) => (
-              <PillOption
-                key={option}
-                label={sizeLabels[option].en}
-                code={sizeCodes[option]}
-                active={form.sizeOverride === option}
-                onClick={() => onChange({...form, sizeOverride: option})}
-              />
-            ))}
-          </div>
-          <p className="text-xs text-forest-500">Reason for the manual size (required)</p>
-          <input
-            value={form.sizeOverrideReason}
-            onChange={(event) => onChange({...form, sizeOverrideReason: event.target.value.slice(0, 300)})}
-            aria-label="Reason for the manual size"
-            className={fieldClass}
-          />
-          <button
-            type="button"
-            onClick={() => onChange({...form, sizeOverride: null, sizeOverrideReason: ""})}
-            className="text-xs font-semibold text-forest-700 underline underline-offset-2 hover:text-forest-900"
-          >
-            Use the calculated size{resolved.calculated ? ` (${resolved.calculated.size})` : ""}
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => onChange({...form, sizeOverride: resolved.size ?? "Medium", sizeOverrideReason: ""})}
-          className="text-xs font-semibold text-forest-700 underline underline-offset-2 hover:text-forest-900"
-        >
-          Set a manual size…
-        </button>
-      )}
-
+      <PillSingleSelect
+        bare
+        label="Size"
+        options={shopSizes}
+        getLabel={(option) => sizeLabels[option].en}
+        getCode={(option) => sizeCodes[option]}
+        value={resolved.size}
+        onChange={(sizeOverride) => onChange({...form, sizeOverride})}
+      />
       {error ? <p data-form-problem className="text-sm font-medium text-red-600">{error}</p> : null}
     </div>
   );
@@ -267,7 +200,7 @@ function AttributeFields({
             bare
             label="Material"
             options={materialsByCode}
-            getLabel={(option) => (option === "Water Hyacinth" ? "Eceng (Water Hyacinth)" : materialLabels[option].en)}
+            getLabel={(option) => (option === "Water Hyacinth" ? "Eceng" : materialLabels[option].en)}
             getCode={(option) => materialCodes[option]}
             value={form.materials[0] ?? null}
             onChange={(value) => onChange({...form, materials: [value]})}
@@ -290,7 +223,7 @@ function AttributeFields({
             onChange={(value) => onChange({...form, shape: value})}
           />
         </AttributeRow>
-        <AttributeRow label="Size" hint="Calculated from the body">
+        <AttributeRow label="Size" hint="Choose one">
           <BagSizeField form={form} onChange={onChange} bodyShapes={bodyShapes} error={sizeError} />
         </AttributeRow>
         <AttributeRow label="Handle" hint="Choose any that apply">
@@ -406,15 +339,9 @@ export function ProductForm({
     const problem = needsSku ? skuProblem(skuPartsFromForm(form, bodyShapes)) : null;
     setSkuError(problem);
 
-    // A bag needs a size: a manual one must carry a reason, and a new bag whose
-    // size can't be calculated can't be saved (an existing one keeps its size).
+    // A bag needs a size (an existing one without any keeps saving as it is).
     const bag = bagSizeForForm(form, bodyShapes);
-    let sizeProblem: string | null = null;
-    if (bag && form.sizeOverride && !form.sizeOverrideReason.trim()) {
-      sizeProblem = "Add a reason for the manual size.";
-    } else if (bag && !bag.size && mode === "create") {
-      sizeProblem = "Size unavailable — check body dimensions.";
-    }
+    const sizeProblem = bag && !bag.size && mode === "create" ? "Pick a size." : null;
     setSizeError(sizeProblem);
 
     if (problem || sizeProblem) {

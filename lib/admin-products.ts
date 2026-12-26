@@ -51,7 +51,6 @@ export type AdminProduct = ShopProduct & {
   // A manual size for a bag whose calculated size (lib/size-standard.ts) is
   // misleading, with the admin's reason. Null = the saved size is calculated.
   sizeOverride: ShopSize | null;
-  sizeOverrideReason: string | null;
   vendor: string | null;
   bodyShapeId: string | null;
   // Denormalized here (not just the id) so every read site  -  storefront
@@ -362,7 +361,6 @@ function toAdminProduct(row: typeof products.$inferSelect, bodyShape: AdminBodyS
     allowBackorders: row.allowBackorders as BackorderPolicy,
     productCode: row.productCode,
     sizeOverride: (row.sizeOverride as ShopSize | null) ?? null,
-    sizeOverrideReason: row.sizeOverrideReason,
     vendor: row.vendor,
     bodyShapeId: row.bodyShapeId,
     bodyShape,
@@ -401,20 +399,18 @@ async function assertProductCodeAvailable(code: string, excludeSlug?: string) {
   }
 }
 
-// A bag's size is never typed in: it is calculated from its body's dimensions
-// by the NATLOVERS size standard, unless the
-// admin has recorded a manual override with a reason. A bag whose size can't be
-// calculated keeps whatever size it already had (an existing product whose
+// A bag's size is the one the admin picked, or else the one its body gives by the NATLOVERS
+// size standard. A bag with neither keeps whatever size it already had (an existing product whose
 // body hasn't been assigned yet must stay saveable)  -  but a brand new one
 // can't be created without a size, and nothing is ever defaulted to Small.
 async function resolveBagSizeForSave(args: {
   productType: ShopProductType;
   formData: FormData;
   bodyShapeId: string | null | undefined;
-  existing?: {size: string | null; sizeOverride: string | null; sizeOverrideReason: string | null};
-}): Promise<{size: ShopSize | undefined; sizeOverride: ShopSize | null; sizeOverrideReason: string | null}> {
+  existing?: {size: string | null; sizeOverride: string | null};
+}): Promise<{size: ShopSize | undefined; sizeOverride: ShopSize | null}> {
   if (args.productType !== "Bags") {
-    return {size: undefined, sizeOverride: null, sizeOverrideReason: null};
+    return {size: undefined, sizeOverride: null};
   }
 
   const submitted = args.formData.has("sizeOverride");
@@ -422,25 +418,18 @@ async function resolveBagSizeForSave(args: {
   let sizeOverride: ShopSize | null = null;
   if (rawOverride) {
     if (!shopSizes.includes(rawOverride as ShopSize)) {
-      throw new Error("The manual size isn't a valid size.");
+      throw new Error("The size isn't a valid size.");
     }
     sizeOverride = rawOverride as ShopSize;
-  }
-  const reason = (submitted ? String(args.formData.get("sizeOverrideReason") ?? "") : (args.existing?.sizeOverrideReason ?? "")).trim();
-  if (sizeOverride && !reason) {
-    throw new Error("Add a reason for the manual size.");
-  }
-  if (reason.length > 300) {
-    throw new Error("The manual size reason must be 300 characters or fewer.");
   }
 
   const body = await getBodyShapeById(args.bodyShapeId ?? null);
   const resolved = resolveBagSize({body, manualSize: sizeOverride});
   const size = resolved.size ?? (args.existing?.size as ShopSize | null | undefined) ?? undefined;
   if (!size) {
-    throw new Error("Size unavailable — check body dimensions.");
+    throw new Error("Pick a size.");
   }
-  return {size, sizeOverride, sizeOverrideReason: sizeOverride ? reason : null};
+  return {size, sizeOverride};
 }
 
 // Each product type owns its own required-field set and its own valid
@@ -674,7 +663,7 @@ export async function createProduct(formData: FormData): Promise<AdminProduct> {
       bodyShapeId: attributes.bodyShapeId,
       size: attributes.size,
       sizeOverride: bag.sizeOverride,
-      sizeOverrideReason: bag.sizeOverrideReason,
+      sizeOverrideReason: null,
       shape: attributes.shape,
       handleType: attributes.handleType,
       accessoryCategory: attributes.accessoryCategory,
@@ -846,7 +835,7 @@ export async function updateProduct(slug: string, formData: FormData): Promise<A
       bodyShapeId: attributes.bodyShapeId,
       size: attributes.size,
       sizeOverride: bag.sizeOverride,
-      sizeOverrideReason: bag.sizeOverrideReason,
+      sizeOverrideReason: null,
       shape: attributes.shape,
       handleType: attributes.handleType,
       accessoryCategory: attributes.accessoryCategory,

@@ -121,7 +121,7 @@ export const products = pgTable(
     size: text("size"),
     // A manual size classification for a bag whose proportions make the
     // calculated one (lib/size-standard.ts) misleading. Null means the size
-    // above is the calculated one. The reason is required whenever it is set.
+    // above is the calculated one. The reason column is no longer used.
     sizeOverride: text("size_override"),
     sizeOverrideReason: text("size_override_reason"),
     materials: text("materials").array().notNull().default([]),
