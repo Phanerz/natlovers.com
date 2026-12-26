@@ -26,6 +26,7 @@ import {
 } from "@/lib/atelier-limits";
 import {getMonthlyUsage, getReadyAvailability, lockLimits, nextMonthNumber} from "@/lib/limits";
 import {afterResponse} from "@/lib/after-response";
+import {getOrderSerials, recordWebsiteSale} from "@/lib/sales";
 import {
   sendOrderCancelledEmail,
   sendOrderExpiredEmail,
@@ -572,6 +573,11 @@ export type AdminOrderView = OrderView & {
   // Who the piece is going to and the number to reach them on, frozen at checkout.
   shippingRecipientName: string;
   shippingPhone: string;
+  // The number this order got when its payment was confirmed. Null before that, and for orders
+  // confirmed before sales were numbered.
+  serial: number | null;
+  // The final SKU of each line, by order line id.
+  skus: Record<string, string | null>;
 };
 
 const adminOrderColumns = {
@@ -584,7 +590,8 @@ async function attachItemsForAdmin(rows: {order: OrderRow; customerName: string 
   if (!rows.length) {
     return [];
   }
-  const itemsByOrder = await loadItems(rows.map((row) => row.order.id));
+  const orderIds = rows.map((row) => row.order.id);
+  const [itemsByOrder, serials] = await Promise.all([loadItems(orderIds), getOrderSerials(orderIds)]);
   return rows.map(({order, customerName, customerEmail}) => ({
     ...toOrderView(order, itemsByOrder.get(order.id) ?? []),
     confirmedByEmail: order.confirmedByEmail,
@@ -593,6 +600,8 @@ async function attachItemsForAdmin(rows: {order: OrderRow; customerName: string 
     cancelledByEmail: order.cancelledByEmail,
     shippingRecipientName: order.shippingRecipientName,
     shippingPhone: order.shippingPhone,
+    serial: serials.get(order.id)?.serial ?? null,
+    skus: Object.fromEntries(serials.get(order.id)?.skus ?? []),
     customerName,
     customerEmail
   }));
@@ -623,25 +632,6 @@ function adminToEmail(view: AdminOrderView): EmailOrder {
   return toEmailOrder(view, {email: view.customerEmail, name: view.customerName});
 }
 
-// Only touches products that opted into stock tracking (stock IS NOT NULL)
-//  -  matched by the productSlug snapshotted on the order_item, since that's
-// the only link back to the catalogue an order keeps. A product renamed,
-// deleted, or with an untracked slug (stock still null) is silently
-// skipped, floored at 0 rather than going negative for oversold items.
-async function decrementStockForOrder(orderId: string): Promise<void> {
-  const items = await db
-    .select({productSlug: orderItems.productSlug, quantity: orderItems.quantity})
-    .from(orderItems)
-    .where(eq(orderItems.orderId, orderId));
-
-  for (const item of items) {
-    await db
-      .update(products)
-      .set({stock: sql`greatest(${products.stock} - ${item.quantity}, 0)`})
-      .where(and(eq(products.slug, item.productSlug), sql`${products.stock} is not null`));
-  }
-}
-
 export type MarkOrderPaidResult =
   | {ok: true; alreadyPaid: boolean; order: AdminOrderView}
   | {ok: false; error: "not_found" | "invalid_status"};
@@ -653,15 +643,21 @@ export type MarkOrderPaidResult =
 // UPDATE can ever match the row, the other affects zero rows and falls
 // through to the idempotent "already paid" path below. A cancelled or expired
 // order is not pending_transfer, so it is refused by the same condition.
+//
+// The serial number, the sales record and the stock change share the transaction: a confirmed
+// order always has all of them, and if any part fails the order stays unpaid to try again.
 export async function markOrderPaid(orderId: string, adminEmail: string): Promise<MarkOrderPaidResult> {
-  const [updated] = await db
-    .update(orders)
-    .set({status: "paid", confirmedByEmail: adminEmail, confirmedAt: new Date()})
-    .where(and(eq(orders.id, orderId), eq(orders.status, "pending_transfer")))
-    .returning({id: orders.id});
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(orders)
+      .set({status: "paid", confirmedByEmail: adminEmail, confirmedAt: new Date()})
+      .where(and(eq(orders.id, orderId), eq(orders.status, "pending_transfer")))
+      .returning({id: orders.id});
+    if (row) await recordWebsiteSale(tx, orderId, adminEmail);
+    return Boolean(row);
+  });
 
   if (updated) {
-    await decrementStockForOrder(orderId);
     const order = await getAdminOrderById(orderId);
     const emailOrder = adminToEmail(order!);
     await Promise.all([

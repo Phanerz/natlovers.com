@@ -1,6 +1,8 @@
 import {sql} from "drizzle-orm";
 import {
   boolean,
+  customType,
+  date,
   doublePrecision,
   index,
   integer,
@@ -936,5 +938,123 @@ export const siteVisits = pgTable(
   },
   (table) => ({
     createdIdx: index("site_visits_created_idx").on(table.createdAt)
+  })
+).enableRLS();
+
+// ---------------------------------------------------------------------------
+// Sales: every confirmed sale, from the website or logged by hand (a direct sale, or bags sent to
+// a hotel as beli putus or consignment). Each one takes the next serial number, which replaces the
+// "XXXX" at the end of the SKU of everything in it. See lib/sales.ts.
+// ---------------------------------------------------------------------------
+
+const bytea = customType<{data: Buffer}>({
+  dataType() {
+    return "bytea";
+  }
+});
+
+// Single row (id "default") holding the last serial number given out. It is raised inside the same
+// transaction that records the sale, so a number is never skipped, reused or given twice.
+export const saleCounter = pgTable("sale_counter", {
+  id: text("id").primaryKey().default("default"),
+  lastSerial: integer("last_serial").notNull().default(0)
+}).enableRLS();
+
+// Who bought it and where it went are copied in, so the record stays true if the order, the
+// customer's account or the hotel on the map is changed or removed later.
+export const sales = pgTable(
+  "sales",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    serial: integer("serial").notNull().unique(),
+    // website, direct, beli_putus or consignment.
+    channel: text("channel").notNull(),
+    // confirmed or void. A voided sale keeps its row and its number.
+    status: text("status").notNull().default("confirmed"),
+    // Website sales only; unique, so one order can never be recorded twice.
+    orderId: text("order_id")
+      .unique()
+      .references(() => orders.id, {onDelete: "set null"}),
+    orderRef: text("order_ref"),
+    soldOn: date("sold_on", {mode: "string"}).notNull(),
+    // The hotel, picked from the places on the Outlets map.
+    locationId: text("location_id").references(() => locations.id, {onDelete: "set null"}),
+    locationName: text("location_name"),
+    buyerName: text("buyer_name"),
+    buyerPhone: text("buyer_phone"),
+    buyerEmail: text("buyer_email"),
+    address: text("address"),
+    // The number printed on the nota or invoice.
+    referenceNumber: text("reference_number"),
+    note: text("note"),
+    currency: text("currency").notNull().default("IDR"),
+    totalIdr: integer("total_idr").notNull(),
+    totalUsdCents: integer("total_usd_cents"),
+    recordedByEmail: text("recorded_by_email").notNull(),
+    voidedAt: timestamp("voided_at"),
+    voidedByEmail: text("voided_by_email"),
+    // One key per form, so pressing Save twice records one sale.
+    idempotencyKey: text("idempotency_key").unique(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow()
+  },
+  (table) => ({
+    locationIdx: index("sales_location_idx").on(table.locationId)
+  })
+).enableRLS();
+
+export const saleItems = pgTable(
+  "sale_items",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    saleId: text("sale_id")
+      .notNull()
+      .references(() => sales.id, {onDelete: "cascade"}),
+    // The website order line this came from.
+    orderItemId: text("order_item_id"),
+    // Null for a piece that is not in the catalogue.
+    productSlug: text("product_slug"),
+    productName: text("product_name").notNull(),
+    productType: text("product_type"),
+    // The full SKU with the sale's serial number in it. Null only if the product had no code.
+    sku: text("sku"),
+    quantity: integer("quantity").notNull(),
+    priceIdr: integer("price_idr").notNull(),
+    priceUsdCents: integer("price_usd_cents"),
+    imageUrl: text("image_url"),
+    // How many came off the product's tracked stock, so voiding puts back exactly that many.
+    stockTaken: integer("stock_taken").notNull().default(0),
+    position: integer("position").notNull().default(0)
+  },
+  (table) => ({
+    saleIdx: index("sale_items_sale_idx").on(table.saleId)
+  })
+).enableRLS();
+
+// Proof of a sale: nota, kwitansi, an email and so on. The file itself is kept here rather than in
+// the public photo storage, because it names buyers and amounts; only an admin route serves it.
+export const saleDocuments = pgTable(
+  "sale_documents",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    saleId: text("sale_id")
+      .notNull()
+      .references(() => sales.id, {onDelete: "cascade"}),
+    kind: text("kind").notNull(),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    data: bytea("data").notNull(),
+    uploadedByEmail: text("uploaded_by_email").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow()
+  },
+  (table) => ({
+    saleIdx: index("sale_documents_sale_idx").on(table.saleId)
   })
 ).enableRLS();

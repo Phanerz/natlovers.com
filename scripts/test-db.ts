@@ -41,6 +41,15 @@ async function main() {
     const journal = JSON.parse(readFileSync(path.join(migrations, "meta", "_journal.json"), "utf8")) as {entries: {tag: string}[]};
     const skipped: string[] = [];
     for (const entry of journal.entries) {
+      // The outlets table was also created by hand in the live database. The sales tables point at it,
+      // so it is made here, as lib/db/schema.ts describes it, before they are.
+      if (entry.tag === "0043_sales") {
+        await sql.unsafe(`create table if not exists locations (
+          id text primary key, name text not null, type text not null, address_line_1 text not null, address_line_2 text,
+          latitude numeric(9,6) not null, longitude numeric(9,6) not null, hours_display text, contact text,
+          display_order integer not null default 0, is_active boolean not null default true,
+          created_at timestamp not null default now(), updated_at timestamp not null default now())`);
+      }
       const text = readFileSync(path.join(migrations, `${entry.tag}.sql`), "utf8");
       for (const statement of text.split("--> statement-breakpoint")) {
         if (!statement.trim()) continue;
@@ -49,9 +58,9 @@ async function main() {
         } catch (error) {
           // One older migration (0029) alters a table that was created by hand in the live database and
           // is not in the migration chain. Those gaps are skipped and reported; the atelier migration
-          // (0040) and anything else must apply cleanly.
+          // (0040), the sales one (0043) and anything else must apply cleanly.
           const code = (error as {code?: string}).code;
-          if (entry.tag.startsWith("0040") || (code !== "42P01" && code !== "42703")) throw error;
+          if (entry.tag.startsWith("0040") || entry.tag === "0043_sales" || (code !== "42P01" && code !== "42703")) throw error;
           skipped.push(`${entry.tag}: ${(error as Error).message}`);
         }
       }

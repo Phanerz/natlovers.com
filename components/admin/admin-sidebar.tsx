@@ -10,6 +10,7 @@ import {
   Boxes,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   GalleryHorizontal,
   LayoutDashboard,
   LogOut,
@@ -166,6 +167,7 @@ export function AdminSidebar() {
     if (pathname === "/mimin/outlets") return "Outlets";
     if (pathname === "/mimin/add-ons") return "Add-ons";
     if (pathname === "/mimin/orders") return "Orders";
+    if (pathname === "/mimin/sales") return "Sales";
     if (pathname?.startsWith("/mimin/customers")) return "Customers";
     if (pathname === "/mimin/activity") return "Activity";
     return "Admin";
@@ -341,6 +343,9 @@ export function AdminSidebar() {
             </span>
           ) : null}
         </Link>
+        <NavLink href={"/mimin/sales" as Route} active={pathname === "/mimin/sales"} icon={ClipboardList}>
+          Sales &amp; Hotels
+        </NavLink>
       </div>
 
       <div className="border-b border-[#d9cfc0] pt-3 pb-3">

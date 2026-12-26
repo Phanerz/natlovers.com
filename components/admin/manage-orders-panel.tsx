@@ -8,10 +8,11 @@ import {orderStatusLabels} from "@/lib/order-status";
 import {DEFAULT_PAGE_SIZE, PageSize, PaginationBar} from "./pagination-bar";
 import {toWhatsAppLink} from "@/lib/contact";
 import {formatOrderTotal} from "@/lib/format";
+import {formatSerial} from "@/lib/sale-shared";
 import {Toast, ToastState} from "./toast";
 import {useConfirm} from "./use-confirm";
 
-type AdminOrderItem = {slug: string; name: string; priceIdr: number; quantity: number; config?: unknown; addons?: AddonOrderLine[]};
+type AdminOrderItem = {id?: string; slug: string; name: string; priceIdr: number; quantity: number; config?: unknown; addons?: AddonOrderLine[]};
 
 type AdminOrder = {
   id: string;
@@ -31,6 +32,9 @@ type AdminOrder = {
   fulfilmentStage: string;
   trackingCourier: string | null;
   trackingNumber: string | null;
+  // Set once payment is confirmed: the order's number, and the final SKU of each line.
+  serial?: number | null;
+  skus?: Record<string, string | null>;
   items: AdminOrderItem[];
 };
 
@@ -187,7 +191,7 @@ export function ManageOrdersPanel() {
         setToast({type: "error", message: data?.error ?? "Could not mark the order as paid."});
         return;
       }
-      setToast({type: "success", message: `${order.orderRef} marked as paid.`});
+      setToast({type: "success", message: `${order.orderRef} marked as paid${data?.order?.serial ? `. Its number is ${formatSerial(data.order.serial)}` : ""}.`});
       await loadOrders();
     } catch {
       setToast({type: "error", message: "Could not reach the server. Please try again."});
@@ -349,8 +353,9 @@ export function ManageOrdersPanel() {
                   <td data-label="Items" className="py-3 pr-3 text-forest-700">
                     <ul className="space-y-0.5">
                       {order.items.map((item) => (
-                        <li key={item.slug}>
+                        <li key={item.id ?? item.slug}>
                           {item.name} <span className="text-forest-500">×{item.quantity}</span>
+                          {order.serial ? <span className="block text-xs font-semibold text-forest-700">{(item.id && order.skus?.[item.id]) || `No. ${formatSerial(order.serial)}`}</span> : null}
                           <OrderItemDetails
                             config={item.config}
                             addons={item.addons}

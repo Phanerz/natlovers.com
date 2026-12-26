@@ -9544,3 +9544,9 @@ html.scroll-locked .home-main {
     display: none;
   }
 }
+
+/* The calendar button inside a date field is drawn by the browser; this gives it a light icon. */
+.dark .admin-shell input[type="date"],
+.dark .admin-shell input[type="datetime-local"] {
+  color-scheme: dark;
+}
