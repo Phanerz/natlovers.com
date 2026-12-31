@@ -325,9 +325,8 @@ export async function getOverview(yearParam: string) {
     db.execute<{y: number; m: number; channel: string; stockist: string | null; grp: string | null; counted: boolean; total: number; earned: number; pieces: number}>(sql`
       select extract(year from s.sold_on)::int as y, extract(month from s.sold_on)::int as m, s.channel, coalesce(st.name, s.location_name) as stockist, st.group_name as grp,
         ${running ? sql`to_char(s.sold_on, 'MM-DD') <= ${cutoff}` : sql`true`} as counted,
-        sum(s.total_idr)::float8 as total, sum(coalesce(s.payout_idr, s.total_idr))::float8 as earned, coalesce(sum(i.pieces), 0)::int as pieces
+        sum(s.total_idr)::float8 as total, sum(coalesce(s.payout_idr, s.total_idr))::float8 as earned, coalesce(sum((select sum(i.quantity) from sale_items i where i.sale_id = s.id)), 0)::int as pieces
       from sales s left join stockists st on st.id = s.stockist_id
-        left join (select sale_id, sum(quantity) as pieces from sale_items group by sale_id) i on i.sale_id = s.id
       where s.status = 'confirmed' and s.sold_on >= ${`${year - 1}-01-01`} and s.sold_on < ${`${year + 1}-01-01`}
       group by 1, 2, 3, 4, 5, 6`),
     db.execute<{y: number}>(sql`select distinct extract(year from sold_on)::int as y from sales where status = 'confirmed' order by 1 desc`),

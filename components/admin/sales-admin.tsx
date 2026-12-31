@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import type {Route} from "next";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {ChevronDown, FileText, Paperclip, Plus, Search, X} from "lucide-react";
 import {formatOrderTotal} from "@/lib/format";
@@ -172,7 +174,12 @@ function SaleRow({
             ) : null}
           </div>
 
-          {sale.channel !== "website" && !isVoid ? (
+          {sale.stockistId ? (
+            <Link href={"/stockist/sales?from=2000-01-01" as Route} className="text-sm font-semibold text-forest-700 underline underline-offset-2">
+              Open in the stockist portal
+            </Link>
+          ) : null}
+          {sale.channel !== "website" && !sale.stockistId && !isVoid ? (
             <div className="flex flex-wrap items-center gap-4">
               <button type="button" disabled={busy} onClick={onEdit} className="rounded-full border border-[#d4c5ab] px-4 py-2 text-xs font-semibold text-forest-700 disabled:opacity-50">
                 Edit details

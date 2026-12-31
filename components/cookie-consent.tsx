@@ -152,8 +152,8 @@ export function CookieConsent() {
     setRegionOpen(false);
   }
 
-  // /mimin is the shop owner's own area: no notices there.
-  if (pathname?.startsWith("/mimin")) return null;
+  // /mimin and /stockist are the shop owner's own areas: no notices there.
+  if (pathname?.startsWith("/mimin") || pathname?.startsWith("/stockist")) return null;
 
   return (
     <>

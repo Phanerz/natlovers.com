@@ -370,6 +370,8 @@ export async function recordConsignmentSale(body: unknown, adminEmail: string): 
 
 export async function voidStockistSale(id: string, adminEmail: string): Promise<void> {
   await voidManualSale(id, adminEmail);
+  // A past sale that was brought in wrong can be brought in again once it is void.
+  await db.update(sales).set({importKey: null}).where(and(eq(sales.id, id), eq(sales.status, "void")));
 }
 
 // ---------------------------------------------------------------------------
@@ -479,7 +481,8 @@ type Columns = Record<string, number>;
 // Finds the row that holds the column names, wherever it is in the first rows of the table.
 function findHeader(rows: string[][], names: Record<string, string[]>, needed: string[]): {columns: Columns; start: number} | null {
   for (let index = 0; index < Math.min(rows.length, 10); index++) {
-    const cells = rows[index].map(key);
+    // Sarinah writes the letter of its formula after some names: "Hak Mitra (%)(F)".
+    const cells = rows[index].map((cell) => key(cell.replace(/\(\s*[a-z]\s*\)\s*$/i, "")));
     const columns: Columns = {};
     for (const [field, options] of Object.entries(names)) {
       const at = options.map((option) => cells.indexOf(option)).find((position) => position >= 0);

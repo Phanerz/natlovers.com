@@ -60,7 +60,9 @@ const month = jakartaDate().slice(0, 7);
 
 test("only what was received is in stock, and it leaves the website's stock", {skip}, async () => {
   const t = await setup();
-  await t.db.insert(t.products).values({slug: "web-bag", name: "Web bag", priceIdr: 1, productType: "Bags", productCode: "NAT-BG-AAAA-1481-XXXX", stock: 10});
+  // The other test files leave sales in this throwaway database, and the totals here count every sale.
+  await t.db.delete(t.sales);
+  await t.db.insert(t.products).values({slug: "web-bag", name: "Web bag", priceIdr: 1, productType: "Bags", productCode: "NAT-BG-SSSS-1481-XXXX", stock: 10});
   shop = await t.saveStockist(stockist);
   bagA = await t.saveProduct(product("A", {productSlug: "web-bag"}));
   bagB = await t.saveProduct(product("B"));
@@ -158,7 +160,7 @@ test("a count sets the stock to what is really there", {skip}, async () => {
 
 const lastYear = Number(month.slice(0, 4)) - 1;
 const report = [
-  "Date\tNo. SO\tSKU\tProduct\tLocation\tBrand\tQty\tTax (%)\tHarga Jual\tGross Sales\tDisc (%)\tFix Disc\tNet Sales\tDisc Mitra (%)\tHak Mitra (%)\tHak Mitra\tDisc Mitra\tSetelah Disc\tPOS ID",
+  "Date\tNo. SO\tSKU\tProduct\tLocation\tBrand\tQty\tTax (%)\tHarga Jual\tGross Sales(A)\tDisc (%)(B)\tFix Disc(C)\tNet Sales(D)\tDisc Mitra (%)(E)\tHak Mitra (%)(F)\tHak Mitra(G)\tDisc Mitra(H)\tSetelah Disc(I)\tPOS ID",
   `${lastYear}-01-02 12:49:31\tOrder 1\tANK1\tCharm\tBandara Soetta T3\tX\t1\t11\tRp. 395,000\tRp. 395,000\t0\tRp. 0\tRp. 395,000\t0\t60\tRp. 213,514\tRp. 0\tRp. 213,514\tP`,
   `${lastYear}-01-02 12:49:31\tOrder 1\tWNT1\tBag\tBandara SoettaT3\tX\t1\t11\tRp. 2,600,000\tRp. 2,600,000\t0\tRp. 0\tRp. 2,600,000\t0\t60\tRp. 1,405,405\tRp. 0\tRp. 1,405,405\tP`,
   `${lastYear}-01-03 10:00:00\tOrder 2\tA\tBag A\tThamrin\tX\t2\t11\tRp. 395,000\tRp. 790,000\t0\tRp. 0\tRp. 790,000\t0\t70\tRp. 498,198\tRp. 0\tRp. 498,198\tP`
@@ -184,6 +186,9 @@ test("a past report comes in once, takes no number, moves no stock and is not of
   assert.equal(found.totals.gross, 3_785_000);
   // Without a name row, Sarinah's own column order is understood.
   assert.equal((await t.importSales(report.split("\n").slice(1).join("\n"), options, admin)).skipped, 2);
+  const [wrong] = await t.db.select().from(t.sales).where(t.eq(t.sales.referenceNumber, "Order 2"));
+  await t.voidStockistSale(wrong.id, admin);
+  assert.deepEqual(await t.importSales(report, options, admin), {added: 1, updated: 0, skipped: 1, errors: []});
   const bad = await t.importSales(report.replace("Rp. 2,600,000", "?"), options, admin);
   assert.equal(bad.errors.length, 1);
 });

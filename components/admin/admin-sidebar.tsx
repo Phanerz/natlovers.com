@@ -21,6 +21,7 @@ import {
   PawPrint,
   PlusCircle,
   Receipt,
+  Store,
   ShoppingBag,
   UserRound,
   Users,
@@ -344,7 +345,10 @@ export function AdminSidebar() {
           ) : null}
         </Link>
         <NavLink href={"/mimin/sales" as Route} active={pathname === "/mimin/sales"} icon={ClipboardList}>
-          Sales &amp; Hotels
+          Sales
+        </NavLink>
+        <NavLink href={"/stockist" as Route} active={false} icon={Store}>
+          Stockist portal
         </NavLink>
       </div>
 

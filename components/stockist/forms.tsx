@@ -1,0 +1,765 @@
+"use client";
+
+import {useRouter} from "next/navigation";
+import {useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from "react";
+import {Paperclip, Plus, X} from "lucide-react";
+import {useConfirm} from "@/components/admin/use-confirm";
+import {shrinkPhoto} from "@/components/admin/sale-form-state";
+import {jakartaDate} from "@/lib/sale-shared";
+import {addComment, changeBill, countStock, createBill, deleteDelivery, deleteFile, importTable, recordSale, saveDelivery, saveProduct, saveStockist, setArchived, showSaved, validateDelivery, voidSale, type Result} from "@/lib/stockist/actions";
+import type {ProductOption, StockistOption} from "@/lib/stockist/read";
+import {dealTypeLabels, dealTypes, lineAmounts, rupiah, suggestedVendorPrice, type DealType, type DeliveryKind} from "@/lib/stockist/shared";
+import {fieldClass, mainButton, quietButton, to} from "./ui";
+import {usePending} from "./use-pending";
+
+// Every form and button in the portal. The server checks everything again (lib/stockist/write.ts).
+
+const OFFLINE = "Could not reach the server. Please try again.";
+
+// Runs a change, shows what went wrong, and stays busy until the updated page is on screen.
+function useSave() {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = usePending();
+  const running = useRef(false);
+  function save<T>(work: () => Promise<Result<T>>, then?: (data: T) => string | void): Promise<boolean> {
+    // Set the instant a button is pressed, so a fast second press can't send it again.
+    if (running.current) return Promise.resolve(false);
+    running.current = true;
+    setError(null);
+    return new Promise((resolve) => {
+      start(async () => {
+        const result = await work().catch((): Result<T> => ({error: OFFLINE}));
+        running.current = false;
+        if (result.error !== undefined) {
+          setError(result.error);
+          return resolve(false);
+        }
+        const href = then?.(result.data as T);
+        if (href) start(() => router.push(to(href)));
+        resolve(true);
+      });
+    });
+  }
+  return {save, error, setError, busy};
+}
+
+const Problem = ({children}: {children: string | null}) =>
+  children ? (
+    <p role="alert" className="text-sm font-medium text-[#a4402b]">
+      {children}
+    </p>
+  ) : null;
+
+export function Field({label, hint, wide, children}: {label: string; hint?: string; wide?: boolean; children: ReactNode}) {
+  return (
+    <label className={`block min-w-0 space-y-1.5 ${wide ? "sm:col-span-2" : ""}`}>
+      <span className="block text-sm font-medium text-forest-700">{label}</span>
+      {children}
+      {hint ? <span className="block text-xs text-forest-500">{hint}</span> : null}
+    </label>
+  );
+}
+
+const digits = (value: string) => value.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 10);
+function Money({value, onChange, label}: {value: string; onChange: (value: string) => void; label?: string}) {
+  return (
+    <span className="relative block">
+      <span aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base text-forest-500">Rp</span>
+      <input inputMode="numeric" aria-label={label} value={value ? Number(value).toLocaleString("en-GB") : ""} onChange={(event) => onChange(digits(event.target.value))} className={`${fieldClass} pl-10 tabular-nums`} />
+    </span>
+  );
+}
+function Whole({value, onChange, label}: {value: string; onChange: (value: string) => void; label?: string}) {
+  return <input inputMode="numeric" aria-label={label} value={value} onChange={(event) => onChange(digits(event.target.value).slice(0, 4))} className={`${fieldClass} tabular-nums`} />;
+}
+function Percent({value, onChange, label}: {value: string; onChange: (value: string) => void; label?: string}) {
+  return (
+    <span className="relative block">
+      <input inputMode="decimal" aria-label={label} value={value} onChange={(event) => onChange(event.target.value.replace(",", ".").replace(/[^\d.]/g, "").slice(0, 6))} className={`${fieldClass} pr-9 tabular-nums`} />
+      <span aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-forest-500">%</span>
+    </span>
+  );
+}
+const number = (value: string): number | null => (value.trim() && Number.isFinite(Number(value)) ? Number(value) : null);
+
+function StockistSelect({stockists, value, onChange}: {stockists: StockistOption[]; value: string; onChange: (id: string) => void}) {
+  const shown = stockists.filter((stockist) => stockist.isActive || stockist.id === value);
+  const groups = [...new Set(shown.map((stockist) => stockist.groupName ?? ""))].sort((a, b) => (a ? 0 : 1) - (b ? 0 : 1) || a.localeCompare(b));
+  const options = (group: string) => shown.filter((stockist) => (stockist.groupName ?? "") === group).map((stockist) => <option key={stockist.id} value={stockist.id}>{stockist.name}</option>);
+  return (
+    <select value={value} onChange={(event) => onChange(event.target.value)} className={fieldClass}>
+      <option value="">Choose a stockist</option>
+      {groups.map((group) => (group ? <optgroup key={group} label={group}>{options(group)}</optgroup> : options(group)))}
+    </select>
+  );
+}
+
+type Choice = {id: string; code: string; name: string; note?: string};
+// Type part of a name or code and pick from the matches.
+function ProductPicker({choices, value, onChange, empty}: {choices: Choice[]; value: string; onChange: (id: string) => void; empty: string}) {
+  const chosen = choices.find((choice) => choice.id === value);
+  const [text, setText] = useState<string | null>(null);
+  const [at, setAt] = useState(0);
+  const listId = useId();
+  const words = (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = text === null ? [] : choices.filter((choice) => words.every((word) => `${choice.code} ${choice.name}`.toLowerCase().includes(word))).slice(0, 40);
+  const pick = (choice: Choice) => {
+    onChange(choice.id);
+    setText(null);
+  };
+  return (
+    <div className="relative">
+      <input
+        role="combobox"
+        aria-label="Product"
+        aria-expanded={text !== null}
+        aria-controls={listId}
+        aria-activedescendant={matches[at] ? `${listId}-${at}` : undefined}
+        autoComplete="off"
+        value={text ?? (chosen ? `${chosen.code} · ${chosen.name}` : "")}
+        placeholder="Name or code"
+        onFocus={(event) => {
+          setText("");
+          setAt(0);
+          event.target.select();
+        }}
+        onBlur={() => setText(null)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setAt(0);
+        }}
+        onKeyDown={(event) => {
+          if (text === null && event.key !== "Tab") setText("");
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            setAt((current) => Math.max(0, Math.min(matches.length - 1, current + (event.key === "ArrowDown" ? 1 : -1))));
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (matches[at]) pick(matches[at]);
+          }
+          if (event.key === "Escape") setText(null);
+        }}
+        className={fieldClass}
+      />
+      {text !== null ? (
+        <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-[#d4c5ab] bg-[#fffdf9] py-1 shadow-card">
+          {matches.map((choice, index) => (
+            <li
+              key={choice.id}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === at}
+              // Before the field loses focus, or the list would be gone by the time the click lands.
+              onMouseDown={(event) => {
+                event.preventDefault();
+                pick(choice);
+              }}
+              onMouseEnter={() => setAt(index)}
+              className={`cursor-pointer px-3.5 py-2 text-sm text-forest-900 ${index === at ? "bg-[#eee7d8]" : ""}`}
+            >
+              <span className="block">{choice.name}</span>
+              <span className="block text-xs text-forest-500">{[choice.code, choice.note].filter(Boolean).join(" · ")}</span>
+            </li>
+          ))}
+          {!matches.length ? <li className="px-3.5 py-2 text-sm text-forest-600">{choices.length ? "No product matches that." : empty}</li> : null}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Stockist and product
+// ---------------------------------------------------------------------------
+
+type StockistValues = {id: string; name: string; groupName: string | null; dealType: string; sharePct: number | null; taxPct: number; address: string | null; contactName: string | null; phone: string | null; email: string | null; deliveryDays: number; notes: string | null};
+export function StockistForm({stockist, groups}: {stockist?: StockistValues; groups: string[]}) {
+  const {save, error, busy} = useSave();
+  const [saved, setSaved] = useState(false);
+  const [form, setForm] = useState({
+    name: stockist?.name ?? "", groupName: stockist?.groupName ?? "", dealType: (stockist?.dealType ?? "consignment") as DealType, sharePct: stockist?.sharePct?.toString() ?? "", taxPct: (stockist?.taxPct ?? 11).toString(),
+    address: stockist?.address ?? "", contactName: stockist?.contactName ?? "", phone: stockist?.phone ?? "", email: stockist?.email ?? "", deliveryDays: (stockist?.deliveryDays ?? 0).toString(), notes: stockist?.notes ?? ""
+  });
+  const set = (patch: Partial<typeof form>) => {
+    setForm({...form, ...patch});
+    setSaved(false);
+  };
+  const text = (name: "name" | "groupName" | "address" | "contactName" | "phone" | "email", list?: string) => <input value={form[name]} list={list} onChange={(event) => set({[name]: event.target.value})} className={fieldClass} />;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const ok = await save(
+      () => saveStockist({...form, id: stockist?.id, sharePct: number(form.sharePct), taxPct: number(form.taxPct), deliveryDays: number(form.deliveryDays)}),
+      (id) => (stockist ? undefined : `/stockist/locations/${id}`)
+    );
+    setSaved(ok);
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Name">{text("name")}</Field>
+        <Field label="Group (optional)" hint="The company it belongs to, so its branches can be added up together.">
+          {text("groupName", "stockist-groups")}
+          <datalist id="stockist-groups">{groups.map((group) => <option key={group} value={group} />)}</datalist>
+        </Field>
+        <Field label="Usual arrangement">
+          <select value={form.dealType} onChange={(event) => set({dealType: event.target.value as DealType})} className={fieldClass}>
+            {dealTypes.map((deal) => <option key={deal} value={deal}>{dealTypeLabels[deal]}</option>)}
+          </select>
+        </Field>
+        <Field label="Delivery time in days"><Whole value={form.deliveryDays} onChange={(deliveryDays) => set({deliveryDays})} /></Field>
+        <Field label="Natlovers share" hint="Of a consignment sale, after tax."><Percent value={form.sharePct} onChange={(sharePct) => set({sharePct})} /></Field>
+        <Field label="Tax in the price"><Percent value={form.taxPct} onChange={(taxPct) => set({taxPct})} /></Field>
+        <Field label="Address" wide>{text("address")}</Field>
+        <Field label="Contact person">{text("contactName")}</Field>
+        <Field label="Phone">{text("phone")}</Field>
+        <Field label="Email">{text("email")}</Field>
+        <Field label="Notes" wide><textarea rows={3} value={form.notes} onChange={(event) => set({notes: event.target.value})} className={fieldClass} /></Field>
+      </div>
+      <Problem>{error}</Problem>
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={busy} className={mainButton}>{busy ? "Saving..." : stockist ? "Save changes" : "Add stockist"}</button>
+        {saved && !busy ? <span role="status" className="text-sm text-forest-600">Saved</span> : null}
+      </div>
+    </form>
+  );
+}
+
+type ProductValues = {id: string; code: string; name: string; variant: string | null; description: string | null; productSlug: string | null; images: string[]; retailPriceIdr: number; vendorPriceIdr: number; status: string};
+export function ProductForm({product, catalogue}: {product?: ProductValues; catalogue: {slug: string; name: string}[]}) {
+  const {save, error, setError, busy} = useSave();
+  const [saved, setSaved] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [form, setForm] = useState({
+    code: product?.code ?? "", name: product?.name ?? "", variant: product?.variant ?? "", description: product?.description ?? "", productSlug: product?.productSlug ?? "", images: product?.images ?? [],
+    retail: product?.retailPriceIdr.toString() ?? "", vendor: product?.vendorPriceIdr.toString() ?? "", status: product?.status ?? "validated"
+  });
+  const set = (patch: Partial<typeof form>) => {
+    setForm((current) => ({...current, ...patch}));
+    setSaved(false);
+  };
+  async function addPhotos(files: File[]) {
+    setUploading(true);
+    setError(null);
+    for (const file of files.slice(0, 8 - form.images.length)) {
+      const data = new FormData();
+      data.set("file", await shrinkPhoto(file));
+      data.set("slug", "stockist");
+      const answer = await fetch("/api/admin/products/images", {method: "POST", body: data}).then((response) => response.json()).catch(() => ({error: OFFLINE}));
+      if (answer.url) setForm((current) => ({...current, images: [...current.images, answer.url]}));
+      else setError(`${file.name}: ${answer.error ?? OFFLINE}`);
+    }
+    setSaved(false);
+    setUploading(false);
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const {retail, vendor, ...rest} = form;
+    const ok = await save(() => saveProduct({...rest, id: product?.id, retailPriceIdr: number(retail), vendorPriceIdr: number(vendor)}), (id) => (product ? undefined : `/stockist/products/${id}`));
+    setSaved(ok);
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Code" hint="The stockist's own code, or the one on your nota."><input value={form.code} onChange={(event) => set({code: event.target.value})} className={fieldClass} /></Field>
+        <Field label="State" hint="Only a validated product can be sent or sold.">
+          <select value={form.status} onChange={(event) => set({status: event.target.value})} className={fieldClass}>
+            <option value="validated">Validated</option>
+            <option value="draft">Draft</option>
+          </select>
+        </Field>
+        <Field label="Name" wide><input value={form.name} onChange={(event) => set({name: event.target.value})} className={fieldClass} /></Field>
+        <Field label="Retail price"><Money value={form.retail} onChange={(retail) => set({retail})} /></Field>
+        <div className="space-y-1.5">
+          <Field label="Vendor price"><Money value={form.vendor} onChange={(vendor) => set({vendor})} /></Field>
+          {form.retail && Number(form.vendor) !== suggestedVendorPrice(Number(form.retail)) ? (
+            <button type="button" onClick={() => set({vendor: String(suggestedVendorPrice(Number(form.retail)))})} className="text-xs font-medium text-forest-700 underline underline-offset-2">
+              Use {rupiah(suggestedVendorPrice(Number(form.retail)))} (60% after 11% tax)
+            </button>
+          ) : null}
+        </div>
+        <Field label="Variant (optional)"><input value={form.variant} onChange={(event) => set({variant: event.target.value})} className={fieldClass} /></Field>
+        <Field label="Same piece on the website (optional)" hint="Pieces sent out then come off the website's stock.">
+          <select value={form.productSlug} onChange={(event) => set({productSlug: event.target.value})} className={fieldClass}>
+            <option value="">Not on the website</option>
+            {catalogue.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Description" wide><textarea rows={3} value={form.description} onChange={(event) => set({description: event.target.value})} className={fieldClass} /></Field>
+      </div>
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-forest-700">Photos</p>
+        <div className="flex flex-wrap gap-3">
+          {form.images.map((url) => (
+            <div key={url} className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt="" className="h-28 w-28 rounded-lg border border-[#d4c5ab] object-cover" />
+              <button type="button" aria-label="Remove photo" onClick={() => set({images: form.images.filter((image) => image !== url)})} className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full border border-[#d4c5ab] bg-[#fffdf9] text-forest-800">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+          {form.images.length < 8 ? (
+            <label className="grid h-28 w-28 cursor-pointer place-items-center rounded-lg border border-dashed border-[#d4c5ab] text-center text-xs font-medium text-forest-700 focus-within:border-forest-400">
+              {uploading ? "Uploading..." : "Add photos"}
+              <input type="file" multiple disabled={uploading} accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                if (files.length) void addPhotos(files);
+              }} />
+            </label>
+          ) : null}
+        </div>
+      </div>
+      <Problem>{error}</Problem>
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={busy || uploading} className={mainButton}>{busy ? "Saving..." : product ? "Save changes" : "Add product"}</button>
+        {saved && !busy ? <span role="status" className="text-sm text-forest-600">Saved</span> : null}
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Delivery and return
+// ---------------------------------------------------------------------------
+
+type Stock = Record<string, Record<string, number>>;
+type DeliveryLine = {key: string; productId: string; quantity: string; price: string};
+type DeliveryValues = {id: string; stockistId: string; dealType: string; internalReference: string | null; deliveredOn: string; note: string | null; items: {id: string; productId: string; quantity: number; unitPriceIdr: number}[]};
+
+export function DeliveryForm({kind, stockists, products, stock, delivery, stockistId = ""}: {kind: DeliveryKind; stockists: StockistOption[]; products: ProductOption[]; stock: Stock; delivery?: DeliveryValues; stockistId?: string}) {
+  const {save, error, busy} = useSave();
+  const [key] = useState(() => crypto.randomUUID());
+  const blank = (): DeliveryLine => ({key: crypto.randomUUID(), productId: "", quantity: "1", price: ""});
+  const [form, setForm] = useState({
+    stockistId: delivery?.stockistId ?? stockistId, dealType: (delivery?.dealType ?? stockists.find((stockist) => stockist.id === stockistId)?.dealType ?? "consignment") as DealType,
+    deliveredOn: delivery?.deliveredOn ?? jakartaDate(), internalReference: delivery?.internalReference ?? "", note: delivery?.note ?? ""
+  });
+  const [lines, setLines] = useState<DeliveryLine[]>(() => delivery?.items.map((item) => ({key: item.id, productId: item.productId, quantity: String(item.quantity), price: String(item.unitPriceIdr)})) ?? [blank()]);
+  const isReturn = kind === "return";
+  const priced = !isReturn && form.dealType === "beli_putus";
+  const there = stock[form.stockistId] ?? {};
+  const change = (id: string, patch: Partial<DeliveryLine>) => setLines((current) => current.map((line) => (line.key === id ? {...line, ...patch} : line)));
+  const choices = (line: DeliveryLine): Choice[] =>
+    products
+      .filter((product) => product.id === line.productId || (isReturn ? there[product.id] > 0 : product.isActive))
+      .map((product) => ({id: product.id, code: product.code, name: product.name, note: isReturn ? `${there[product.id] ?? 0} there` : rupiah(product.vendorPriceIdr)}));
+  const total = lines.reduce((sum, line) => sum + Number(line.price || 0) * Number(line.quantity || 0), 0);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    await save(
+      () => saveDelivery({...form, id: delivery?.id, idempotencyKey: key, kind, items: lines.map((line) => ({productId: line.productId, quantity: number(line.quantity), unitPriceIdr: priced ? number(line.price) : Number(line.price || 0)}))}),
+      (id) => (delivery ? undefined : `/stockist/deliveries/${id}`)
+    );
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={isReturn ? "Coming back from" : "Sent to"}>
+          <StockistSelect stockists={stockists} value={form.stockistId} onChange={(id) => setForm({...form, stockistId: id, dealType: (stockists.find((stockist) => stockist.id === id)?.dealType ?? form.dealType) as DealType})} />
+        </Field>
+        <Field label="Date"><input type="date" value={form.deliveredOn} onChange={(event) => setForm({...form, deliveredOn: event.target.value})} className={fieldClass} /></Field>
+        {isReturn ? null : (
+          <Field label="Arrangement" hint={priced ? "Becomes a sale as soon as it is received." : "Stays Natlovers' stock until it is sold."}>
+            <select value={form.dealType} onChange={(event) => setForm({...form, dealType: event.target.value as DealType})} className={fieldClass}>
+              {dealTypes.map((deal) => <option key={deal} value={deal}>{dealTypeLabels[deal]}</option>)}
+            </select>
+          </Field>
+        )}
+        <Field label="Internal reference (optional)"><input value={form.internalReference} onChange={(event) => setForm({...form, internalReference: event.target.value})} className={fieldClass} /></Field>
+      </div>
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-forest-700">Products</p>
+        {lines.map((line) => (
+          <div key={line.key} className={`grid items-end gap-3 border-t border-[#e7ddc6] pt-3 ${priced ? "grid-cols-[5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[minmax(0,1fr)_5rem_11rem_2.75rem]" : "grid-cols-[minmax(0,1fr)_2.75rem] sm:grid-cols-[minmax(0,1fr)_5rem_2.75rem]"}`}>
+            <div className="col-span-full sm:col-span-1">
+              <ProductPicker
+                choices={choices(line)}
+                value={line.productId}
+                empty={isReturn ? "Nothing is recorded there." : "Add products on the Products page first."}
+                onChange={(id) => change(line.key, {productId: id, price: String(products.find((product) => product.id === id)?.vendorPriceIdr ?? "")})}
+              />
+            </div>
+            <Field label="Pieces"><Whole value={line.quantity} onChange={(quantity) => change(line.key, {quantity})} /></Field>
+            {priced ? <Field label="Price each"><Money value={line.price} onChange={(price) => change(line.key, {price})} /></Field> : null}
+            <button type="button" disabled={lines.length === 1} aria-label="Remove this product" onClick={() => setLines(lines.filter((item) => item.key !== line.key))} className="grid h-11 w-11 place-items-center rounded-full text-forest-600 hover:text-[#a4402b] disabled:opacity-30">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button type="button" onClick={() => setLines([...lines, blank()])} className={quietButton}><Plus className="h-4 w-4" /> Add another product</button>
+          {priced ? <p className="text-sm text-forest-700">Total <span className="text-lg font-semibold text-forest-900">{rupiah(total)}</span></p> : null}
+        </div>
+      </div>
+      <Field label="Note (optional)"><textarea rows={2} value={form.note} onChange={(event) => setForm({...form, note: event.target.value})} className={fieldClass} /></Field>
+      <Problem>{error}</Problem>
+      <button type="submit" disabled={busy} className={mainButton}>{busy ? "Saving..." : delivery ? "Save changes" : "Save as draft"}</button>
+    </form>
+  );
+}
+
+export function ReceiveForm({id, isReturn, sells, items}: {id: string; isReturn: boolean; sells: boolean; items: {id: string; code: string; name: string; quantity: number}[]}) {
+  const {save, error, busy} = useSave();
+  const [counts, setCounts] = useState<Record<string, string>>(() => Object.fromEntries(items.map((item) => [item.id, String(item.quantity)])));
+  const {confirm, dialog} = useConfirm();
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const sure = await confirm({
+      title: isReturn ? "Validate this return?" : "Validate this delivery?",
+      description: sells ? "It becomes a beli putus sale and can't be edited afterwards." : "The stock changes now, and it can't be edited afterwards.",
+      confirmLabel: "Validate"
+    });
+    if (sure) await save(() => validateDelivery(id, items.map((item) => ({itemId: item.id, received: number(counts[item.id] ?? "")}))));
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <p className="text-sm text-forest-600">{isReturn ? "Count what came back to the studio." : "Fill in how many the stockist confirmed receiving."}</p>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id} className="flex items-center justify-between gap-4 border-t border-[#e7ddc6] py-3">
+            <span className="min-w-0 text-sm text-forest-900">{item.name}<span className="block text-xs text-forest-500">{item.code}</span></span>
+            <span className="flex shrink-0 items-center gap-2 text-sm text-forest-600">
+              <span className="w-20"><Whole label={`Received: ${item.name}`} value={counts[item.id] ?? ""} onChange={(value) => setCounts({...counts, [item.id]: value})} /></span> of {item.quantity}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Problem>{error}</Problem>
+      <button type="submit" disabled={busy} className={mainButton}>{busy ? "Saving..." : "Validate"}</button>
+      {dialog}
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Consignment sale and stock count
+// ---------------------------------------------------------------------------
+
+type SaleLineState = {key: string; productId: string; quantity: string; price: string; disc: string; fixDisc: string; partnerDisc: string; discounted: boolean};
+
+export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""}: {stockists: StockistOption[]; products: ProductOption[]; stock: Stock; stockistId?: string}) {
+  const {save, error, busy} = useSave();
+  const [key] = useState(() => crypto.randomUUID());
+  const blank = (): SaleLineState => ({key: crypto.randomUUID(), productId: "", quantity: "1", price: "", disc: "", fixDisc: "", partnerDisc: "", discounted: false});
+  const first = stockists.find((stockist) => stockist.id === stockistId);
+  const [form, setForm] = useState({stockistId: first?.id ?? "", soldOn: jakartaDate(), referenceNumber: "", note: "", sharePct: first?.sharePct?.toString() ?? "", taxPct: (first?.taxPct ?? 11).toString()});
+  const [lines, setLines] = useState<SaleLineState[]>(() => [blank()]);
+  const there = stock[form.stockistId] ?? {};
+  const change = (id: string, patch: Partial<SaleLineState>) => setLines((current) => current.map((line) => (line.key === id ? {...line, ...patch} : line)));
+  const amounts = lines.map((line) =>
+    lineAmounts({quantity: Number(line.quantity || 0), priceIdr: Number(line.price || 0), discPct: number(line.disc) ?? 0, fixDiscIdr: Number(line.fixDisc || 0), taxPct: number(form.taxPct) ?? 0, sharePct: number(form.sharePct) ?? 0, partnerDiscPct: number(line.partnerDisc) ?? 0})
+  );
+  const net = amounts.reduce((sum, line) => sum + line.netIdr, 0);
+  const payout = amounts.reduce((sum, line) => sum + line.payoutIdr, 0);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    await save(
+      () =>
+        recordSale({
+          ...form, idempotencyKey: key, taxPct: number(form.taxPct), sharePct: number(form.sharePct),
+          items: lines.map((line) => ({productId: line.productId, quantity: number(line.quantity), priceIdr: number(line.price), discPct: number(line.disc) ?? 0, fixDiscIdr: Number(line.fixDisc || 0), partnerDiscPct: number(line.partnerDisc) ?? 0}))
+        }),
+      () => `/stockist/sales?from=${form.soldOn.slice(0, 7)}-01&to=${jakartaDate()}&stockist=${form.stockistId}`
+    );
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Sold by">
+          <StockistSelect
+            stockists={stockists}
+            value={form.stockistId}
+            onChange={(id) => {
+              const stockist = stockists.find((option) => option.id === id);
+              setForm({...form, stockistId: id, sharePct: stockist?.sharePct?.toString() ?? "", taxPct: (stockist?.taxPct ?? 11).toString()});
+              setLines([blank()]);
+            }}
+          />
+        </Field>
+        <Field label="Date sold"><input type="date" max={jakartaDate()} value={form.soldOn} onChange={(event) => setForm({...form, soldOn: event.target.value})} className={fieldClass} /></Field>
+        <Field label="Natlovers share" hint="After tax."><Percent value={form.sharePct} onChange={(sharePct) => setForm({...form, sharePct})} /></Field>
+        <Field label="Tax in the price"><Percent value={form.taxPct} onChange={(taxPct) => setForm({...form, taxPct})} /></Field>
+        <Field label="No. SO (optional)" hint="The stockist's own order or receipt number."><input value={form.referenceNumber} onChange={(event) => setForm({...form, referenceNumber: event.target.value})} className={fieldClass} /></Field>
+      </div>
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-forest-700">Products</p>
+        {form.stockistId ? (
+          lines.map((line) => (
+            <div key={line.key} className="space-y-3 border-t border-[#e7ddc6] pt-3">
+              <div className="grid grid-cols-[5rem_minmax(0,1fr)_2.75rem] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_5rem_11rem_2.75rem]">
+                <div className="col-span-full sm:col-span-1">
+                  <ProductPicker
+                    choices={products.filter((product) => there[product.id] > 0).map((product) => ({id: product.id, code: product.code, name: product.name, note: `${there[product.id]} there`}))}
+                    value={line.productId}
+                    empty="Nothing is recorded there yet. Validate a delivery, or count the stock on the stockist's page."
+                    onChange={(id) => change(line.key, {productId: id, price: String(products.find((product) => product.id === id)?.retailPriceIdr ?? "")})}
+                  />
+                </div>
+                <Field label="Pieces"><Whole value={line.quantity} onChange={(quantity) => change(line.key, {quantity})} /></Field>
+                <Field label="Harga jual each"><Money value={line.price} onChange={(price) => change(line.key, {price})} /></Field>
+                <button type="button" disabled={lines.length === 1} aria-label="Remove this product" onClick={() => setLines(lines.filter((item) => item.key !== line.key))} className="grid h-11 w-11 place-items-center rounded-full text-forest-600 hover:text-[#a4402b] disabled:opacity-30">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {line.discounted ? (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="Discount"><Percent value={line.disc} onChange={(disc) => change(line.key, {disc})} /></Field>
+                  <Field label="Fixed discount"><Money value={line.fixDisc} onChange={(fixDisc) => change(line.key, {fixDisc})} /></Field>
+                  <Field label="Part Natlovers carries"><Percent value={line.partnerDisc} onChange={(partnerDisc) => change(line.key, {partnerDisc})} /></Field>
+                </div>
+              ) : (
+                <button type="button" onClick={() => change(line.key, {discounted: true})} className="text-xs font-medium text-forest-700 underline underline-offset-2">Sold with a discount</button>
+              )}
+            </div>
+          ))
+        ) : (
+          <p className="text-sm text-forest-600">Choose the stockist first to see what is there.</p>
+        )}
+        {form.stockistId ? <button type="button" onClick={() => setLines([...lines, blank()])} className={quietButton}><Plus className="h-4 w-4" /> Add another product</button> : null}
+      </div>
+      <Field label="Note (optional)"><textarea rows={2} value={form.note} onChange={(event) => setForm({...form, note: event.target.value})} className={fieldClass} /></Field>
+      <dl className="flex flex-wrap gap-x-8 gap-y-2 border-t border-[#e7ddc6] pt-4">
+        <div><dt className="text-xs text-forest-600">Net sales</dt><dd className="text-lg font-semibold text-forest-900">{rupiah(net)}</dd></div>
+        <div><dt className="text-xs text-forest-600">Natlovers receives</dt><dd className="text-lg font-semibold text-forest-900">{form.sharePct ? rupiah(payout) : "Fill in the share"}</dd></div>
+      </dl>
+      <Problem>{error}</Problem>
+      <button type="submit" disabled={busy} className={mainButton}>{busy ? "Saving..." : "Save sale"}</button>
+    </form>
+  );
+}
+
+export function CountForm({stockistId, products}: {stockistId: string; products: ProductOption[]}) {
+  const {save, error, busy} = useSave();
+  const blank = {productId: "", counted: "", note: ""};
+  const [form, setForm] = useState(blank);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    await save(() => countStock({...form, stockistId, counted: number(form.counted)}), () => setForm(blank));
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-3">
+      <p className="text-sm text-forest-600">Use this for what was already there before these records, or when a count differs.</p>
+      <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,2fr)_6rem_minmax(0,1fr)_auto]">
+        <ProductPicker choices={products.map((product) => ({id: product.id, code: product.code, name: product.name}))} value={form.productId} onChange={(productId) => setForm({...form, productId})} empty="Add products on the Products page first." />
+        <Field label="Pieces there"><Whole value={form.counted} onChange={(counted) => setForm({...form, counted})} /></Field>
+        <Field label="Why (optional)"><input value={form.note} maxLength={300} onChange={(event) => setForm({...form, note: event.target.value})} className={fieldClass} /></Field>
+        <button type="submit" disabled={busy} className={quietButton}>{busy ? "Saving..." : "Set count"}</button>
+      </div>
+      <Problem>{error}</Problem>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Single buttons
+// ---------------------------------------------------------------------------
+
+type Press =
+  | {do: "void"; id: string}
+  | {do: "delete-delivery"; id: string; back: string}
+  | {do: "archive" | "restore"; what: "stockist" | "product"; id: string}
+  | {do: "create-bill"; stockistId: string; month: string}
+  | {do: "post" | "unpay" | "cancel"; id: string}
+  | {do: "delete-file"; id: string; name: string};
+
+const questions: Partial<Record<Press["do"], {title: string; description: string; confirmLabel: string}>> = {
+  void: {title: "Void this sale?", description: "The whole sale is voided, its number is not used again, and its pieces go back into stock. This cannot be undone.", confirmLabel: "Void sale"},
+  "delete-delivery": {title: "Delete this draft?", description: "It has not changed any stock. This cannot be undone.", confirmLabel: "Delete draft"},
+  cancel: {title: "Cancel this bill?", description: "Its sales can then be put on a new bill. The cancelled bill keeps its number.", confirmLabel: "Cancel bill"},
+  "delete-file": {title: "Delete this document?", description: "It will be deleted for good.", confirmLabel: "Delete"}
+};
+
+export function PressButton({press, tone = "quiet", children}: {press: Press; tone?: "quiet" | "main" | "danger"; children: ReactNode}) {
+  const {save, error, busy} = useSave();
+  const {confirm, dialog} = useConfirm();
+  async function run() {
+    const question = questions[press.do];
+    if (question && !(await confirm({...question, tone: "danger"}))) return;
+    if (press.do === "void") await save(() => voidSale(press.id));
+    else if (press.do === "delete-delivery") await save(() => deleteDelivery(press.id), () => press.back);
+    else if (press.do === "archive" || press.do === "restore") await save(() => setArchived(press.what, press.id, press.do === "archive"));
+    else if (press.do === "create-bill") await save(() => createBill(press.stockistId, press.month), (id) => `/stockist/bills/${id}`);
+    else if (press.do === "delete-file") await save(() => deleteFile(press.id));
+    else await save(() => changeBill(press.id, press.do));
+  }
+  return (
+    <span className="inline-flex min-w-0 flex-col items-start gap-1">
+      <button type="button" disabled={busy} onClick={run} className={tone === "main" ? mainButton : tone === "danger" ? "py-1.5 text-xs font-semibold text-[#a4402b] hover:underline disabled:opacity-50" : quietButton}>
+        {busy ? "Working..." : children}
+      </button>
+      <Problem>{error}</Problem>
+      {dialog}
+    </span>
+  );
+}
+
+export function PayForm({id}: {id: string}) {
+  const {save, error, busy} = useSave();
+  const [day, setDay] = useState(() => jakartaDate());
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save(() => changeBill(id, "pay", day));
+      }}
+      className="flex flex-wrap items-end gap-3"
+    >
+      <Field label="Money arrived on"><input type="date" max={jakartaDate()} value={day} onChange={(event) => setDay(event.target.value)} className={fieldClass} /></Field>
+      <button type="submit" disabled={busy} className={mainButton}>{busy ? "Saving..." : "Mark as paid"}</button>
+      <Problem>{error}</Problem>
+    </form>
+  );
+}
+
+export const PrintButton = () => <button type="button" onClick={() => window.print()} className={quietButton}>Print</button>;
+
+// ---------------------------------------------------------------------------
+// Notes, documents and tables
+// ---------------------------------------------------------------------------
+
+export function CommentForm({subject, subjectId}: {subject: "product" | "delivery" | "bill"; subjectId: string}) {
+  const {save, error, busy} = useSave();
+  const [body, setBody] = useState("");
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save(() => addComment({subject, subjectId, body}), () => setBody(""));
+      }}
+      className="space-y-3"
+    >
+      <Field label="Add a note"><textarea rows={2} maxLength={2000} value={body} onChange={(event) => setBody(event.target.value)} className={fieldClass} /></Field>
+      <Problem>{error}</Problem>
+      <button type="submit" disabled={busy || !body.trim()} className={quietButton}>{busy ? "Saving..." : "Save note"}</button>
+    </form>
+  );
+}
+
+const TABLES = ".xlsx,.xls,.csv,application/pdf,image/jpeg,image/png,image/webp";
+async function upload(file: File, link: Record<string, string>): Promise<string | null> {
+  const data = new FormData();
+  data.set("file", await shrinkPhoto(file));
+  for (const [name, value] of Object.entries(link)) data.set(name, value);
+  try {
+    const response = await fetch("/api/admin/stockist/files", {method: "POST", body: data});
+    return response.ok ? null : ((await response.json().catch(() => null))?.error ?? "Something went wrong. Please try again.");
+  } catch {
+    return OFFLINE;
+  }
+}
+
+export function UploadButton({link = {}, label = "Add documents"}: {link?: {stockistId?: string; deliveryId?: string; billId?: string}; label?: string}) {
+  const [progress, setProgress] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [, start] = usePending();
+  async function add(files: File[]) {
+    const failed: string[] = [];
+    for (const [index, file] of files.entries()) {
+      setProgress(files.length > 1 ? `Uploading ${index + 1} of ${files.length}...` : "Uploading...");
+      const problem = await upload(file, Object.fromEntries(Object.entries(link).filter(([, value]) => value)) as Record<string, string>);
+      if (problem) failed.push(`${file.name}: ${problem}`);
+    }
+    if (failed.length < files.length) start(async () => void (await showSaved().catch(() => undefined)));
+    setError(failed.join(" ") || null);
+    setProgress(null);
+  }
+  return (
+    <div className="space-y-1">
+      <label className={`${quietButton} w-fit cursor-pointer focus-within:border-forest-400 ${progress ? "pointer-events-none opacity-50" : ""}`}>
+        <Paperclip className="h-4 w-4" /> {progress ?? label}
+        <input type="file" multiple accept={TABLES} disabled={Boolean(progress)} className="sr-only" onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          event.target.value = "";
+          if (files.length) void add(files);
+        }} />
+      </label>
+      <Problem>{error}</Problem>
+    </div>
+  );
+}
+
+export function ImportPanel({kind, groups = []}: {kind: "products" | "sales"; groups?: string[]}) {
+  const {save, error, setError, busy} = useSave();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [createStockists, setCreate] = useState(false);
+  const [groupName, setGroup] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [rowErrors, setRowErrors] = useState<string[]>([]);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (open) box.current?.focus();
+  }, [open]);
+  const word = kind === "sales" ? "sale" : "product";
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setMessage(null);
+    setRowErrors([]);
+    await save(
+      () => importTable(kind, text, {createStockists, groupName}),
+      (result) => {
+        if (result.errors.length) return setRowErrors(result.errors);
+        const parts = [`${result.added} ${word}${result.added === 1 ? "" : "s"} added`, result.updated ? `${result.updated} updated` : "", result.skipped ? `${result.skipped} already here` : ""];
+        setMessage(`${parts.filter(Boolean).join(", ")}.`);
+        setText("");
+      }
+    );
+  }
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={quietButton}>{kind === "sales" ? "Bring in past sales" : "Upload products"}</button>;
+  return (
+    <form onSubmit={submit} className="card w-full basis-full space-y-4 p-4 max-sm:col-span-2 sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl text-forest-900">{kind === "sales" ? "Bring in past sales" : "Upload products"}</h2>
+          <p className="mt-1 max-w-2xl text-sm text-forest-600">
+            {kind === "sales"
+              ? "Open the sales report in Excel, select everything including the column names, copy, and paste it here. Sarinah's report works as it is. Past sales count in the yearly figures but move no stock and are not billed, and nothing comes in twice."
+              : "Copy the rows from Excel, including the column names Code, Name and Retail price, and paste them here. Vendor price, Variant and Description are optional. A code that is already here is updated."}
+          </p>
+        </div>
+        <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-forest-600"><X className="h-4 w-4" /></button>
+      </div>
+      <Field label="The table"><textarea ref={box} rows={7} value={text} onChange={(event) => setText(event.target.value)} spellCheck={false} className={`${fieldClass} whitespace-pre font-mono text-xs`} /></Field>
+      <label className={`${quietButton} w-fit cursor-pointer focus-within:border-forest-400`}>
+        <Paperclip className="h-4 w-4" /> Or choose a CSV file
+        <input type="file" accept=".csv,.txt,.tsv,text/csv" className="sr-only" onChange={async (event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          if (file.size > 900_000) return setError("That file is too large to bring in at once. Split it by year.");
+          setError(null);
+          setText(await file.text());
+        }} />
+      </label>
+      {kind === "sales" ? (
+        <div className="space-y-3">
+          <label className="flex items-start gap-2.5 text-sm text-forest-800">
+            <input type="checkbox" checked={createStockists} onChange={(event) => setCreate(event.target.checked)} className="mt-0.5 h-5 w-5 accent-[#344332]" />
+            Add locations that are not a stockist yet
+          </label>
+          {createStockists ? (
+            <div className="max-w-sm">
+              <Field label="Group for the new ones (optional)">
+                <input value={groupName} list="import-groups" onChange={(event) => setGroup(event.target.value)} className={fieldClass} />
+                <datalist id="import-groups">{groups.map((group) => <option key={group} value={group} />)}</datalist>
+              </Field>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <Problem>{error}</Problem>
+      {rowErrors.length ? (
+        <div role="alert" className="space-y-1 text-sm text-[#a4402b]">
+          <p className="font-medium">Nothing was brought in. Fix these and try again:</p>
+          <ul className="list-disc pl-5">{rowErrors.slice(0, 12).map((item) => <li key={item}>{item}</li>)}</ul>
+          {rowErrors.length > 12 ? <p>and {rowErrors.length - 12} more.</p> : null}
+        </div>
+      ) : null}
+      {message ? <p role="status" className="text-sm font-medium text-forest-800">{message}</p> : null}
+      <button type="submit" disabled={busy || !text.trim()} className={mainButton}>{busy ? "Bringing in..." : "Bring in"}</button>
+    </form>
+  );
+}

@@ -9550,3 +9550,41 @@ html.scroll-locked .home-main {
 .dark .admin-shell input[type="datetime-local"] {
   color-scheme: dark;
 }
+
+/* Stockist portal: the two years in its chart (told apart by people who see colour differently too),
+   and a delivery note or bill printed as plain black on white, without the site around it. */
+.stockist-portal {
+  --year-now: #2f7d3f;
+  --year-before: #c08a35;
+}
+.dark .stockist-portal {
+  --year-now: #58b06e;
+  --year-before: #a5672a;
+}
+@media print {
+  body:has(.stockist-portal) header,
+  body:has(.stockist-portal) .site-background {
+    display: none !important;
+  }
+  html:has(.stockist-portal),
+  body:has(.stockist-portal) {
+    background: #fff !important;
+  }
+  .admin-shell.stockist-portal {
+    max-width: none;
+    padding: 0;
+  }
+  .stockist-portal,
+  .stockist-portal *,
+  .dark .stockist-portal,
+  .dark .stockist-portal * {
+    background: #fff !important;
+    border-color: #bbb !important;
+    box-shadow: none !important;
+    color: #111 !important;
+  }
+  .stockist-portal .card {
+    border: 0;
+    padding: 0;
+  }
+}

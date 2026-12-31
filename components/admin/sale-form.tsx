@@ -218,14 +218,18 @@ export function SaleForm({
         title={editing ? `Edit sale ${formatSerial(editing.serial)}` : "Log a sale"}
         description={editing ? "The products and the number stay as they are." : `This sale will be number ${formatSerial(nextSerial)}.`}
       >
-        <PillSingleSelect
-          label="Kind of sale"
-          // A direct sale and a hotel sale hold different details, so an edit stays on its own side.
-          options={editing ? manualSaleChannels.filter((channel) => isHotelChannel(channel) === isHotelChannel(editing.channel)) : manualSaleChannels}
-          getLabel={(option) => saleChannelLabels[option]}
-          value={form.channel}
-          onChange={(channel) => set({channel})}
-        />
+        {editing && isHotelChannel(editing.channel) ? (
+          <PillSingleSelect label="Kind of sale" options={manualSaleChannels.filter(isHotelChannel)} getLabel={(option) => saleChannelLabels[option]} value={form.channel} onChange={(channel) => set({channel})} />
+        ) : (
+          // Hotel sales have one place, so none is ever counted twice.
+          <p className="text-sm text-forest-600">
+            For a direct sale to a customer. Sales to or through a hotel or store are recorded in the{" "}
+            <Link href={"/stockist" as Route} className="font-semibold text-forest-700 underline underline-offset-2">
+              stockist portal
+            </Link>
+            .
+          </p>
+        )}
 
         {toHotel ? (
           <div className="space-y-2">
