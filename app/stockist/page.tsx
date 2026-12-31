@@ -44,7 +44,7 @@ export default async function OverviewPage({searchParams}: {searchParams: Promis
       <Filters
         filters={[
           {kind: "select", name: "year", label: "Year", value: String(year), options: data.years.map((value) => ({value: String(value), label: String(value)}))},
-          {kind: "select", name: "show", label: "Amount shown", options: [{value: "", label: "What Natlovers receives"}, {value: "net", label: "What customers paid"}]}
+          {kind: "select", name: "show", label: "Amount shown", options: [{value: "", label: "We receive"}, {value: "net", label: "Customers paid"}]}
         ]}
       />
       <Panel>

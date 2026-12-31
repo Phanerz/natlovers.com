@@ -29,7 +29,7 @@ export function PageHead({title, intro, back, children}: {title: string; intro?:
       </div>
       {/* On a phone the buttons are two equal columns across the page, and an odd one fills its row. */}
       {children ? (
-        <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 max-sm:[&>span>button]:w-full print:hidden">{children}</div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 max-sm:[&>span>button]:w-full max-sm:[&>div>label]:w-full print:hidden">{children}</div>
       ) : null}
     </div>
   );
