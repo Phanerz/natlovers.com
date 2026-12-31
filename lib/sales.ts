@@ -1,4 +1,4 @@
-import {and, asc, count, desc, eq, inArray, sql} from "drizzle-orm";
+import {and, asc, count, desc, eq, inArray, isNotNull, sql} from "drizzle-orm";
 import {z} from "zod";
 import {bagMaterials, shopProductTypes, shopShapes, shopSizes} from "@/app/catalogue/shop-data";
 import type {ShopMaterial, ShopProductType, ShopShape, ShopSize} from "@/app/catalogue/shop-data";
@@ -31,7 +31,7 @@ export class SaleNotFoundError extends SaleInputError {
 
 // The next serial number. The row stays locked until the surrounding transaction ends, so two sales
 // recorded at the same moment queue up, and a sale that fails gives its number back.
-async function takeSerial(tx: Tx): Promise<number> {
+export async function takeSerial(tx: Tx): Promise<number> {
   const [row] = await tx
     .insert(saleCounter)
     .values({id: "default", lastSerial: 1})
@@ -43,7 +43,7 @@ async function takeSerial(tx: Tx): Promise<number> {
 type CatalogueRow = {slug: string; name: string; productType: string; productCode: string | null; images: string[] | null};
 
 // Locks the products being sold, always in the same order, so two sales can never block each other.
-async function lockProducts(tx: Tx, slugs: string[]): Promise<Map<string, CatalogueRow>> {
+export async function lockProducts(tx: Tx, slugs: string[]): Promise<Map<string, CatalogueRow>> {
   if (!slugs.length) return new Map();
   const rows = await tx
     .select({slug: products.slug, name: products.name, productType: products.productType, productCode: products.productCode, images: products.images})
@@ -55,7 +55,7 @@ async function lockProducts(tx: Tx, slugs: string[]): Promise<Map<string, Catalo
 }
 
 // Takes sold pieces off a product that tracks its stock, never below zero. Returns how many came off.
-async function takeStock(tx: Tx, slug: string, quantity: number): Promise<number> {
+export async function takeStock(tx: Tx, slug: string, quantity: number): Promise<number> {
   const [row] = await tx.select({stock: products.stock}).from(products).where(eq(products.slug, slug));
   const taken = Math.min(Math.max(row?.stock ?? 0, 0), quantity);
   if (taken > 0) {
@@ -125,7 +125,7 @@ export async function recordWebsiteSale(tx: Tx, orderId: string, adminEmail: str
 // Sales logged by hand
 // ---------------------------------------------------------------------------
 
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()
@@ -133,7 +133,7 @@ const optionalText = (max: number) =>
     .nullish()
     .transform((value) => value || null);
 
-const soldOnSchema = z
+export const soldOnSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date of the sale.")
   .refine((value) => {
@@ -182,7 +182,7 @@ const createSchema = detailsSchema.extend({
   items: z.array(z.unknown()).min(1, "Add at least one product.").max(50, "At most 50 lines in one sale.")
 });
 
-function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
+export function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new SaleInputError(result.error.issues[0]?.message ?? "Check the form and try again.");
   return result.data;
@@ -215,7 +215,7 @@ async function resolveDestination(tx: Tx, details: Details, current?: {locationI
   return {locationId: hotel.id, locationName: hotel.name, address: [hotel.addressLine1, hotel.addressLine2].filter(Boolean).join(", ")};
 }
 
-const isUniqueViolation = (error: unknown): boolean => {
+export const isUniqueViolation = (error: unknown): boolean => {
   const e = error as {code?: string; cause?: {code?: string}} | null;
   return e?.code === "23505" || e?.cause?.code === "23505";
 };
@@ -304,6 +304,7 @@ export async function updateManualSale(id: string, body: unknown): Promise<SaleV
     const [sale] = await tx.select().from(sales).where(eq(sales.id, id)).for("update");
     if (!sale) throw new SaleNotFoundError();
     if (sale.channel === "website") throw new SaleInputError("A website sale follows its order and can't be edited here.");
+    if (sale.stockistId) throw new SaleInputError("This sale belongs to the stockist portal and is looked after there.");
     if (sale.status === "void") throw new SaleInputError("This sale was voided and can't be edited.");
     const destination = await resolveDestination(tx, input, sale);
     await tx
@@ -331,6 +332,7 @@ export async function voidManualSale(id: string, adminEmail: string): Promise<Sa
     if (!sale) throw new SaleNotFoundError();
     if (sale.channel === "website") throw new SaleInputError("A website sale follows its order and can't be voided here.");
     if (sale.status === "void") return;
+    if (sale.billId) throw new SaleInputError("This sale is on a bill. Cancel the bill first, then void the sale.");
     const lines = await tx.select().from(saleItems).where(eq(saleItems.saleId, id));
     await lockProducts(tx, lines.flatMap((line) => (line.productSlug ? [line.productSlug] : [])));
     for (const line of lines) {
@@ -415,11 +417,13 @@ async function toViews(rows: (typeof sales.$inferSelect)[]): Promise<SaleView[]>
   ]);
   return rows.map((row) => ({
     id: row.id,
-    serial: row.serial,
+    // Past sales brought into the stockist portal have no number, and are never read through here.
+    serial: row.serial ?? 0,
     channel: row.channel as SaleChannel,
     status: row.status === "void" ? "void" : "confirmed",
     orderRef: row.orderRef,
     soldOn: row.soldOn,
+    stockistId: row.stockistId,
     locationId: row.locationId,
     locationName: row.locationName,
     buyerName: row.buyerName,
@@ -449,7 +453,7 @@ export async function getSale(id: string): Promise<SaleView | null> {
 
 export async function getSalesPageData(): Promise<SalesPageData> {
   const [saleRows, productRows, hotelRows, [counter]] = await Promise.all([
-    db.select().from(sales).orderBy(desc(sales.serial)),
+    db.select().from(sales).where(isNotNull(sales.serial)).orderBy(desc(sales.serial)),
     db
       .select({
         slug: products.slug,
@@ -483,7 +487,7 @@ export async function getOrderSerials(orderIds: string[]): Promise<Map<string, {
     .leftJoin(saleItems, eq(saleItems.saleId, sales.id))
     .where(inArray(sales.orderId, orderIds));
   for (const row of rows) {
-    if (!row.orderId) continue;
+    if (!row.orderId || row.serial === null) continue;
     const entry = result.get(row.orderId) ?? {serial: row.serial, skus: new Map()};
     if (row.orderItemId) entry.skus.set(row.orderItemId, row.sku);
     result.set(row.orderId, entry);

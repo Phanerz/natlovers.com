@@ -309,6 +309,13 @@
       "when": 1798284519212,
       "tag": "0043_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798696243014,
+      "tag": "0044_stockist_portal",
+      "breakpoints": true
     }
   ]
 }

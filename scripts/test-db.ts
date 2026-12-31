@@ -12,7 +12,8 @@ import path from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import postgres from "postgres";
 
-const PORT = 54329;
+// TEST_DB_PORT lets several runs go side by side, each with a database of its own.
+const PORT = Number(process.env.TEST_DB_PORT ?? 54329);
 const DB_NAME = "natlovers_scratch";
 const USER = "scratch";
 const PASSWORD = "scratch";
@@ -60,7 +61,7 @@ async function main() {
           // is not in the migration chain. Those gaps are skipped and reported; the atelier migration
           // (0040), the sales one (0043) and anything else must apply cleanly.
           const code = (error as {code?: string}).code;
-          if (entry.tag.startsWith("0040") || entry.tag === "0043_sales" || (code !== "42P01" && code !== "42703")) throw error;
+          if (entry.tag.startsWith("0040") || entry.tag === "0043_sales" || entry.tag === "0044_stockist_portal" || (code !== "42P01" && code !== "42703")) throw error;
           skipped.push(`${entry.tag}: ${(error as Error).message}`);
         }
       }

@@ -92,7 +92,7 @@ test("confirmations and logged sales at the same moment get different numbers wi
     ...Array.from({length: 6}, () => t.createManualSale(manual(), admin))
   ]);
   for (const id of ids) assert.equal((await serialOf(t, id)).length, 1);
-  const serials = (await t.db.select().from(t.sales)).map((row) => row.serial).sort((a, b) => a - b);
+  const serials = (await t.db.select().from(t.sales)).map((row) => row.serial).sort((a, b) => a! - b!);
   assert.equal(await lastSerial(t), before + 14);
   assert.deepEqual(serials, Array.from({length: before + 14}, (_, i) => i + 1));
   assert.equal(await stockOf(t, `${tag}-a`), 48 - 8 - 6);

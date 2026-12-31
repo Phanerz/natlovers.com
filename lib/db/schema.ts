@@ -1,5 +1,6 @@
 import {sql} from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   customType,
   date,
@@ -947,6 +948,8 @@ export const siteVisits = pgTable(
 // "XXXX" at the end of the SKU of everything in it. See lib/sales.ts.
 // ---------------------------------------------------------------------------
 
+const percent = (name: string) => numeric(name, {precision: 5, scale: 2, mode: "number"});
+
 const bytea = customType<{data: Buffer}>({
   dataType() {
     return "bytea";
@@ -968,7 +971,8 @@ export const sales = pgTable(
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    serial: integer("serial").notNull().unique(),
+    // Null only for past sales brought in from a report (source "import"): they never use up a number.
+    serial: integer("serial").unique(),
     // website, direct, beli_putus or consignment.
     channel: text("channel").notNull(),
     // confirmed or void. A voided sale keeps its row and its number.
@@ -993,6 +997,15 @@ export const sales = pgTable(
     totalIdr: integer("total_idr").notNull(),
     totalUsdCents: integer("total_usd_cents"),
     recordedByEmail: text("recorded_by_email").notNull(),
+    // The stockist portal only (lib/stockist): who sold it, how the record came about (manual,
+    // delivery = a beli putus delivery received, import = a past sale), what Natlovers earns from it,
+    // and the bill it is on. A sale without earnings of its own is worth its full total.
+    source: text("source").notNull().default("manual"),
+    stockistId: text("stockist_id").references((): AnyPgColumn => stockists.id, {onDelete: "restrict"}),
+    payoutIdr: integer("payout_idr"),
+    billId: text("bill_id").references((): AnyPgColumn => stockistBills.id, {onDelete: "set null"}),
+    // Tells a past sale apart, so bringing in the same report twice adds nothing.
+    importKey: text("import_key").unique(),
     voidedAt: timestamp("voided_at"),
     voidedByEmail: text("voided_by_email"),
     // One key per form, so pressing Save twice records one sale.
@@ -1001,7 +1014,10 @@ export const sales = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow()
   },
   (table) => ({
-    locationIdx: index("sales_location_idx").on(table.locationId)
+    locationIdx: index("sales_location_idx").on(table.locationId),
+    soldOnIdx: index("sales_sold_on_idx").on(table.soldOn),
+    stockistIdx: index("sales_stockist_idx").on(table.stockistId, table.soldOn),
+    billIdx: index("sales_bill_idx").on(table.billId)
   })
 ).enableRLS();
 
@@ -1028,10 +1044,22 @@ export const saleItems = pgTable(
     imageUrl: text("image_url"),
     // How many came off the product's tracked stock, so voiding puts back exactly that many.
     stockTaken: integer("stock_taken").notNull().default(0),
-    position: integer("position").notNull().default(0)
+    position: integer("position").notNull().default(0),
+    // The stockist portal's columns: see lineAmounts in lib/stockist/shared.ts. Null on other sales.
+    stockistProductId: text("stockist_product_id").references((): AnyPgColumn => stockistProducts.id, {onDelete: "restrict"}),
+    taxPct: percent("tax_pct"),
+    discPct: percent("disc_pct"),
+    fixDiscIdr: integer("fix_disc_idr"),
+    partnerDiscPct: percent("partner_disc_pct"),
+    sharePct: percent("share_pct"),
+    netIdr: integer("net_idr"),
+    shareIdr: integer("share_idr"),
+    partnerDiscIdr: integer("partner_disc_idr"),
+    payoutIdr: integer("payout_idr")
   },
   (table) => ({
-    saleIdx: index("sale_items_sale_idx").on(table.saleId)
+    saleIdx: index("sale_items_sale_idx").on(table.saleId),
+    stockistProductIdx: index("sale_items_stockist_product_idx").on(table.stockistProductId)
   })
 ).enableRLS();
 
@@ -1056,5 +1084,204 @@ export const saleDocuments = pgTable(
   },
   (table) => ({
     saleIdx: index("sale_documents_sale_idx").on(table.saleId)
+  })
+).enableRLS();
+
+// ---------------------------------------------------------------------------
+// Stockist portal (/stockist): the hotels and stores that sell Natlovers pieces, what was sent to
+// them and came back, what they sold, and the monthly bills. Sales themselves live in the sales
+// table above, so every channel adds up in one place. See lib/stockist.
+// ---------------------------------------------------------------------------
+
+const idColumn = () =>
+  text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
+
+export const stockists = pgTable("stockists", {
+  id: idColumn(),
+  name: text("name").notNull().unique(),
+  // The company a store belongs to, e.g. every Sarinah branch.
+  groupName: text("group_name"),
+  // consignment or beli_putus: what a new delivery to them starts as.
+  dealType: text("deal_type").notNull().default("consignment"),
+  // Natlovers' share of a consignment sale after tax. Null until someone fills it in.
+  sharePct: percent("share_pct"),
+  taxPct: percent("tax_pct").notNull().default(11),
+  address: text("address"),
+  contactName: text("contact_name"),
+  phone: text("phone"),
+  email: text("email"),
+  deliveryDays: integer("delivery_days").notNull().default(0),
+  notes: text("notes"),
+  // The same place on the public Outlets map, if it is there.
+  locationId: text("location_id")
+    .unique()
+    .references(() => locations.id, {onDelete: "set null"}),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow()
+}).enableRLS();
+
+export const stockistProducts = pgTable("stockist_products", {
+  id: idColumn(),
+  // The stockist's own code (e.g. WNT0403822) or any code used on the nota.
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  variant: text("variant"),
+  description: text("description"),
+  // The same piece in the website catalogue: sending it out takes it off the website's stock.
+  productSlug: text("product_slug").references(() => products.slug, {onDelete: "set null", onUpdate: "cascade"}),
+  images: text("images").array().notNull().default([]),
+  retailPriceIdr: integer("retail_price_idr").notNull(),
+  vendorPriceIdr: integer("vendor_price_idr").notNull(),
+  // draft or validated. Only a validated product can be sent or sold.
+  status: text("status").notNull().default("draft"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow()
+}).enableRLS();
+
+// Goes up by one per delivery, return and bill, inside the transaction that makes it.
+export const stockistCounters = pgTable("stockist_counters", {
+  id: text("id").primaryKey(),
+  last: integer("last").notNull().default(0)
+}).enableRLS();
+
+export const stockistDeliveries = pgTable(
+  "stockist_deliveries",
+  {
+    id: idColumn(),
+    reference: text("reference").notNull().unique(),
+    // delivery (to the stockist) or return (back to Natlovers).
+    kind: text("kind").notNull(),
+    stockistId: text("stockist_id")
+      .notNull()
+      .references(() => stockists.id, {onDelete: "restrict"}),
+    dealType: text("deal_type").notNull(),
+    internalReference: text("internal_reference"),
+    deliveredOn: date("delivered_on", {mode: "string"}).notNull(),
+    note: text("note"),
+    // draft or validated. Stock moves only when it is validated.
+    status: text("status").notNull().default("draft"),
+    // The sale a received beli putus delivery made.
+    saleId: text("sale_id").references(() => sales.id, {onDelete: "set null"}),
+    idempotencyKey: text("idempotency_key").unique(),
+    createdByEmail: text("created_by_email").notNull(),
+    validatedByEmail: text("validated_by_email"),
+    validatedAt: timestamp("validated_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow()
+  },
+  (table) => ({
+    stockistIdx: index("stockist_deliveries_stockist_idx").on(table.stockistId),
+    kindIdx: index("stockist_deliveries_kind_idx").on(table.kind, table.status)
+  })
+).enableRLS();
+
+export const stockistDeliveryItems = pgTable(
+  "stockist_delivery_items",
+  {
+    id: idColumn(),
+    deliveryId: text("delivery_id")
+      .notNull()
+      .references(() => stockistDeliveries.id, {onDelete: "cascade"}),
+    productId: text("product_id")
+      .notNull()
+      .references(() => stockistProducts.id, {onDelete: "restrict"}),
+    quantity: integer("quantity").notNull(),
+    // Counted on arrival. Null while the delivery is a draft.
+    received: integer("received"),
+    // What the stockist pays per piece. Only used for beli putus.
+    unitPriceIdr: integer("unit_price_idr").notNull(),
+    position: integer("position").notNull().default(0)
+  },
+  (table) => ({
+    deliveryIdx: index("stockist_delivery_items_delivery_idx").on(table.deliveryId),
+    productIdx: index("stockist_delivery_items_product_idx").on(table.productId)
+  })
+).enableRLS();
+
+// Someone counted what is really on the shelf: delta is the difference from what the records said.
+export const stockistStockCounts = pgTable(
+  "stockist_stock_counts",
+  {
+    id: idColumn(),
+    stockistId: text("stockist_id")
+      .notNull()
+      .references(() => stockists.id, {onDelete: "restrict"}),
+    productId: text("product_id")
+      .notNull()
+      .references(() => stockistProducts.id, {onDelete: "restrict"}),
+    counted: integer("counted").notNull(),
+    delta: integer("delta").notNull(),
+    note: text("note"),
+    createdByEmail: text("created_by_email").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow()
+  },
+  (table) => ({
+    stockistIdx: index("stockist_stock_counts_stockist_idx").on(table.stockistId, table.productId)
+  })
+).enableRLS();
+
+export const stockistBills = pgTable(
+  "stockist_bills",
+  {
+    id: idColumn(),
+    number: text("number").notNull().unique(),
+    stockistId: text("stockist_id")
+      .notNull()
+      .references(() => stockists.id, {onDelete: "restrict"}),
+    // The first day of the month it covers.
+    period: date("period", {mode: "string"}).notNull(),
+    reference: text("reference").notNull(),
+    billDate: date("bill_date", {mode: "string"}).notNull(),
+    amountIdr: integer("amount_idr").notNull(),
+    // draft, posted or cancelled.
+    status: text("status").notNull().default("draft"),
+    // Set when the money arrived: the bill is paid.
+    paidOn: date("paid_on", {mode: "string"}),
+    createdByEmail: text("created_by_email").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow()
+  },
+  (table) => ({
+    stockistIdx: index("stockist_bills_stockist_idx").on(table.stockistId, table.period)
+  })
+).enableRLS();
+
+// Notes under a product, a delivery or a bill.
+export const stockistComments = pgTable(
+  "stockist_comments",
+  {
+    id: idColumn(),
+    subject: text("subject").notNull(),
+    subjectId: text("subject_id").notNull(),
+    body: text("body").notNull(),
+    authorEmail: text("author_email").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow()
+  },
+  (table) => ({
+    subjectIdx: index("stockist_comments_subject_idx").on(table.subject, table.subjectId)
+  })
+).enableRLS();
+
+// Uploaded papers and tables. Private, like sale_documents: only an admin route serves them.
+export const stockistFiles = pgTable(
+  "stockist_files",
+  {
+    id: idColumn(),
+    stockistId: text("stockist_id").references(() => stockists.id, {onDelete: "set null"}),
+    deliveryId: text("delivery_id").references(() => stockistDeliveries.id, {onDelete: "set null"}),
+    billId: text("bill_id").references(() => stockistBills.id, {onDelete: "set null"}),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    data: bytea("data").notNull(),
+    uploadedByEmail: text("uploaded_by_email").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow()
+  },
+  (table) => ({
+    createdIdx: index("stockist_files_created_idx").on(table.createdAt)
   })
 ).enableRLS();

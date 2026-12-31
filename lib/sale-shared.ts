@@ -73,6 +73,8 @@ export type SaleView = {
   status: "confirmed" | "void";
   orderRef: string | null;
   soldOn: string;
+  // Set when the sale was recorded in the stockist portal (/stockist).
+  stockistId: string | null;
   locationId: string | null;
   locationName: string | null;
   buyerName: string | null;
