@@ -147,7 +147,7 @@ export function ActivityFeed({
 
   return (
     <div>
-      <div role="tablist" aria-label="Activity type" className={`flex flex-wrap ${compact ? "gap-1" : "gap-1.5"}`}>
+      <div role="tablist" aria-label="Activity type" className={compact ? "grid grid-cols-4 gap-1" : "flex flex-wrap gap-1.5"}>
         {tabs.map(({key, label, count}) => (
           <button
             key={key}
@@ -155,12 +155,12 @@ export function ActivityFeed({
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className={`rounded-full border px-2.5 py-1 font-medium transition-colors ${compact ? "text-[11px]" : "text-xs"} ${
+            className={`rounded-full border py-1 font-medium transition-colors ${compact ? "px-0 text-center text-[11px]" : "px-2.5 text-xs"} ${
               tab === key ? "border-transparent bg-forest-900 text-white" : "border-[#d4c5ab] text-forest-700 hover:border-forest-400"
             }`}
           >
             {label}
-            {count !== null ? <span className="ml-1 opacity-70">{count}</span> : null}
+            {count !== null && !compact ? <span className="ml-1 opacity-70">{count}</span> : null}
           </button>
         ))}
       </div>

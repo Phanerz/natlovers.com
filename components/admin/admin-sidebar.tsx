@@ -6,12 +6,12 @@ import {usePathname, useSearchParams} from "next/navigation";
 import {useEffect, useState} from "react";
 import {signOut} from "next-auth/react";
 import {
-  Gauge,
   Boxes,
   ChevronDown,
-  ChevronUp,
   ClipboardList,
   GalleryHorizontal,
+  Gauge,
+  Image as ImageIcon,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -21,25 +21,81 @@ import {
   PawPrint,
   PlusCircle,
   Receipt,
-  Store,
   ShoppingBag,
+  Store,
   UserRound,
   Users,
   Warehouse
 } from "lucide-react";
-import {ShopProductType, productTypeLabels, shopProductTypes} from "@/app/catalogue/shop-data";
 import {ActivityFeed} from "./activity-feed";
 
-// Typography/spacing/interaction lifted directly from app/catalogue/
-// filter-sidebar.tsx's FilterSection  -  same uppercase tracked label, same
-// border-b rhythm between groups, same ChevronUp-flips-to-180-when-closed
-// accordion  -  so the admin shell reads as the same design system as the
-// public catalogue's own sidebar, not a separate admin template. Unlike the
-// catalogue sidebar, this one has no whole-panel collapse/rail mode: admin
-// nav needs to stay reachable at all times, so only the "Manage Products"
-// sub-list gets the accordion treatment, never the sidebar itself.
-function SectionLabel({children}: {children: React.ReactNode}) {
-  return <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#2e2e28]">{children}</span>;
+// Four sections, each opening and closing on its own. Sales starts open because it is used every
+// day; the section of the page you are on always opens. What you open or close is remembered on
+// this device.
+type SectionKey = "sales" | "products" | "website" | "activity";
+type OpenSections = Partial<Record<SectionKey, boolean>>;
+
+const STORAGE_KEY = "nl-admin-sections";
+
+function savedSections(): OpenSections {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
+    return saved && typeof saved === "object" ? (saved as OpenSections) : {};
+  } catch {
+    return {};
+  }
+}
+
+function CountBadge({count}: {count: number}) {
+  return (
+    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#a4402b] px-1.5 text-[11px] font-semibold text-white">
+      {count}
+    </span>
+  );
+}
+
+function Section({
+  id,
+  label,
+  open,
+  onToggle,
+  badge = null,
+  children
+}: {
+  id: SectionKey;
+  label: string;
+  open: boolean;
+  onToggle: (id: SectionKey) => void;
+  badge?: number | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="border-b border-[#d9cfc0] py-1.5">
+      <button
+        type="button"
+        onClick={() => onToggle(id)}
+        aria-expanded={open}
+        aria-controls={`admin-section-${id}`}
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left transition-colors duration-150 hover:bg-[#eee7d8] active:opacity-70"
+      >
+        <span className="flex-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#2e2e28]">{label}</span>
+        {!open && badge ? <CountBadge count={badge} /> : null}
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[#5c5c50] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {/* inert: links in a closed section can't be reached with the keyboard. */}
+      <div
+        id={`admin-section-${id}`}
+        inert={!open}
+        className={`grid transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="space-y-0.5 pb-1.5 pt-1">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // Active state uses a flat solid dark fill (.flat-nav-active) rather than
@@ -50,11 +106,13 @@ function NavLink({
   href,
   active,
   icon: Icon,
+  badge = null,
   children
 }: {
   href: Route;
   active: boolean;
   icon: typeof LayoutDashboard;
+  badge?: number | null;
   children: React.ReactNode;
 }) {
   return (
@@ -67,7 +125,8 @@ function NavLink({
       }`}
     >
       <Icon className="h-4 w-4 shrink-0" />
-      {children}
+      <span className="min-w-0 flex-1">{children}</span>
+      {badge ? <CountBadge count={badge} /> : null}
     </Link>
   );
 }
@@ -88,17 +147,15 @@ function AddLink({href, active, label}: {href: Route; active: boolean; label: st
   );
 }
 
-function SubItem({href, label, active}: {href: Route; label: string; active: boolean}) {
+// A page with a plus beside it, for adding a new one.
+function NavLinkWithAdd({add, ...link}: React.ComponentProps<typeof NavLink> & {add: React.ComponentProps<typeof AddLink>}) {
   return (
-    <Link
-      href={href}
-      className={`flex w-full items-center gap-2 rounded-xl py-1.5 pl-8 pr-3 text-left text-[13px] transition-colors duration-150 ${
-        active ? "font-medium text-forest-900" : "text-[#6b6b5f] hover:text-[#344332]"
-      }`}
-    >
-      <span className={`h-1 w-1 rounded-full transition-colors duration-150 ${active ? "bg-forest-900" : "bg-transparent"}`} />
-      {label}
-    </Link>
+    <div className="flex items-center gap-1">
+      <div className="min-w-0 flex-1">
+        <NavLink {...link} />
+      </div>
+      <AddLink {...add} />
+    </div>
   );
 }
 
@@ -106,7 +163,6 @@ export function AdminSidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [ordersAwaiting, setOrdersAwaiting] = useState<number | null>(null);
-  const [productsExpanded, setProductsExpanded] = useState(true);
   // Phones and tablets: the menu folds into one bar above the page, so the page itself is
   // what you see first. It closes again whenever you move to another page.
   const [menuOpen, setMenuOpen] = useState(false);
@@ -131,10 +187,6 @@ export function AdminSidebar() {
   }, []);
 
   const tab = searchParams.get("tab");
-  // Bags/Dolls/Accessories/Apparels sub-links carry their type lowercased
-  // (see the href below)  -  comparing against that same lowercased form here
-  // is what makes the active dot actually track the selected category
-  // instead of always sitting on "All Products".
   const selectedType = searchParams.get("type");
   const onDashboardRoute = pathname === "/mimin";
   const isDashboardHome = onDashboardRoute && !tab;
@@ -149,6 +201,38 @@ export function AdminSidebar() {
   const isContact = onDashboardRoute && tab === "contact";
   const isManageBodyShapes = onDashboardRoute && (tab === "manage-body-shapes" || tab === "edit-body-shape");
   const isAddBodyShape = onDashboardRoute && tab === "add-body-shape";
+
+  const currentSection: SectionKey | null = !onDashboardRoute
+    ? pathname === "/mimin/activity"
+      ? "activity"
+      : pathname === "/mimin/orders" || pathname === "/mimin/sales" || pathname?.startsWith("/mimin/customers")
+        ? "sales"
+        : pathname === "/mimin/outlets"
+          ? "website"
+          : "products"
+    : isManage || isEdit || isAdd || isManageBodyShapes || isAddBodyShape
+      ? "products"
+      : isManageHero || isAddHero || isHeroPhotos || isDesignerCard || isBanners || isContact
+        ? "website"
+        : null;
+
+  const [open, setOpen] = useState<OpenSections>({sales: true});
+  useEffect(() => {
+    setOpen((now) => ({...now, ...savedSections()}));
+  }, []);
+  useEffect(() => {
+    if (currentSection) setOpen((now) => ({...now, [currentSection]: true}));
+  }, [currentSection]);
+
+  function toggleSection(id: SectionKey) {
+    const next = !open[id];
+    setOpen((now) => ({...now, [id]: next}));
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({...savedSections(), [id]: next}));
+    } catch {
+      // Private browsing: it still opens and closes, it just isn't remembered.
+    }
+  }
 
   const currentLabel = (() => {
     if (isDashboardHome) return "Dashboard";
@@ -190,11 +274,7 @@ export function AdminSidebar() {
           <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#6b6b5f]">Admin</span>
           <span className="block truncate text-[15px] font-medium text-[#2e2e28]">{currentLabel}</span>
         </span>
-        {ordersAwaiting ? (
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#a4402b] px-1.5 text-[11px] font-semibold text-white">
-            {ordersAwaiting}
-          </span>
-        ) : null}
+        {ordersAwaiting ? <CountBadge count={ordersAwaiting} /> : null}
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-[#5c5c50] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${menuOpen ? "rotate-180" : ""}`}
         />
@@ -212,164 +292,79 @@ export function AdminSidebar() {
         </NavLink>
       </div>
 
-      <div className="border-b border-[#d9cfc0] py-3">
-        <div className="px-3 pb-2">
-          <SectionLabel>Catalogue</SectionLabel>
-        </div>
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-1">
-            <div className="min-w-0 flex-1">
-              <div
-                className={`button-lift flex w-full items-center rounded-xl text-[13.5px] font-medium transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  isManage || isEdit
-                    ? "flat-nav-active text-sand-50"
-                    : "text-[#3c3c34] hover:-translate-y-px hover:bg-[#eee7d8] hover:text-[#344332] hover:shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
-                }`}
-              >
-                <Link href="/mimin?tab=manage" className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pl-3">
-                  <ShoppingBag className="h-4 w-4 shrink-0" />
-                  Manage Products
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setProductsExpanded((value) => !value)}
-                  aria-label={productsExpanded ? "Hide product types" : "Show product types"}
-                  aria-expanded={productsExpanded}
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl active:scale-90"
-                >
-                  <ChevronUp
-                    className={`h-3.5 w-3.5 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                      productsExpanded ? "" : "rotate-180"
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-            <AddLink href="/mimin?tab=add" active={isAdd} label="Add product" />
-          </div>
-
-          <div
-            className={`grid transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-              productsExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-            }`}
-          >
-            <div className="space-y-0.5 overflow-hidden pt-0.5">
-              <SubItem href="/mimin?tab=manage" label="All Products" active={isManage && !selectedType} />
-              {shopProductTypes.map((type: ShopProductType) => (
-                <SubItem
-                  key={type}
-                  href={`/mimin?tab=manage&type=${type.toLowerCase()}`}
-                  label={productTypeLabels[type].en}
-                  active={isManage && selectedType === type.toLowerCase()}
-                />
-              ))}
-            </div>
-          </div>
-
-          <NavLink href={"/mimin/atelier" as Route} active={pathname === "/mimin/atelier"} icon={Gauge}>
-            Atelier
-          </NavLink>
-
-          <NavLink href="/mimin/stock" active={pathname === "/mimin/stock"} icon={Warehouse}>
-            Stock &amp; Inventory
-          </NavLink>
-
-          <div className="flex items-center gap-1">
-            <div className="min-w-0 flex-1">
-              <NavLink href="/mimin?tab=manage-hero-cards" active={isManageHero} icon={GalleryHorizontal}>
-                Hero Cards
-              </NavLink>
-            </div>
-            <AddLink href="/mimin?tab=add-hero-card" active={isAddHero} label="Add hero card" />
-          </div>
-
-          <NavLink href="/mimin?tab=hero-photos" active={isHeroPhotos} icon={GalleryHorizontal}>
-            Home Photographs
-          </NavLink>
-
-          <NavLink href="/mimin?tab=designer-card" active={isDesignerCard} icon={UserRound}>
-            Anita Yan Card
-          </NavLink>
-
-          <NavLink href="/mimin?tab=contact" active={isContact} icon={Mail}>
-            Contact Details
-          </NavLink>
-
-          <NavLink href="/mimin?tab=banners" active={isBanners} icon={Newspaper}>
-            Editorial Banners
-          </NavLink>
-
-          <div className="flex items-center gap-1">
-            <div className="min-w-0 flex-1">
-              <NavLink href="/mimin?tab=manage-body-shapes" active={isManageBodyShapes} icon={Boxes}>
-                Body Shapes
-              </NavLink>
-            </div>
-            <AddLink href="/mimin?tab=add-body-shape" active={isAddBodyShape} label="Add body shape" />
-          </div>
-        </div>
-      </div>
-
-      <div className="border-b border-[#d9cfc0] py-3">
-        <div className="px-3 pb-2">
-          <SectionLabel>Store</SectionLabel>
-        </div>
-        <NavLink href="/mimin/outlets" active={pathname === "/mimin/outlets"} icon={MapPin}>
-          Outlets
+      <Section id="sales" label="Sales" open={Boolean(open.sales)} onToggle={toggleSection} badge={ordersAwaiting}>
+        <NavLink href="/mimin/orders" active={pathname === "/mimin/orders"} icon={Receipt} badge={ordersAwaiting}>
+          Orders
         </NavLink>
-        <NavLink href="/mimin/add-ons" active={pathname === "/mimin/add-ons"} icon={PawPrint}>
-          Add-ons
-        </NavLink>
-      </div>
-
-      <div className="border-b border-[#d9cfc0] py-3">
-        <div className="px-3 pb-2">
-          <SectionLabel>Sales</SectionLabel>
-        </div>
-        <Link
-          href="/mimin/orders"
-          className={`button-lift flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            pathname === "/mimin/orders"
-              ? "flat-nav-active text-sand-50"
-              : "text-[#3c3c34] hover:-translate-y-px hover:bg-[#eee7d8] hover:text-[#344332] hover:shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <Receipt className="h-4 w-4 shrink-0" />
-            Orders
-          </span>
-          {ordersAwaiting ? (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#a4402b] px-1.5 text-[11px] font-semibold text-white">
-              {ordersAwaiting}
-            </span>
-          ) : null}
-        </Link>
         <NavLink href={"/mimin/sales" as Route} active={pathname === "/mimin/sales"} icon={ClipboardList}>
           Sales
         </NavLink>
         <NavLink href={"/stockist" as Route} active={false} icon={Store}>
-          Stockist portal
+          Stockist Portal
         </NavLink>
-      </div>
-
-      <div className="border-b border-[#d9cfc0] pt-3 pb-3">
-        <div className="px-3 pb-2">
-          <SectionLabel>Customers</SectionLabel>
-        </div>
         <NavLink href="/mimin/customers" active={pathname?.startsWith("/mimin/customers") ?? false} icon={Users}>
           Customers
         </NavLink>
-      </div>
+      </Section>
 
-      <div className="border-b border-[#d9cfc0] py-3">
-        <div className="flex items-center justify-between px-3 pb-2">
-          <SectionLabel>Live activity</SectionLabel>
-          <Link href={"/mimin/activity" as Route} className="text-[11px] font-medium text-[#6b6b5f] underline underline-offset-2 hover:text-[#344332]">
-            See all
-          </Link>
-        </div>
-        <ActivityFeed variant="compact" limit={6} />
-      </div>
+      <Section id="products" label="Products" open={Boolean(open.products)} onToggle={toggleSection}>
+        <NavLinkWithAdd href="/mimin?tab=manage" active={isManage || isEdit} icon={ShoppingBag} add={{href: "/mimin?tab=add", active: isAdd, label: "Add product"}}>
+          All Products
+        </NavLinkWithAdd>
+        <NavLink href="/mimin/stock" active={pathname === "/mimin/stock"} icon={Warehouse}>
+          Stock &amp; Inventory
+        </NavLink>
+        <NavLink href="/mimin/add-ons" active={pathname === "/mimin/add-ons"} icon={PawPrint}>
+          Add-ons
+        </NavLink>
+        <NavLinkWithAdd
+          href="/mimin?tab=manage-body-shapes"
+          active={isManageBodyShapes}
+          icon={Boxes}
+          add={{href: "/mimin?tab=add-body-shape", active: isAddBodyShape, label: "Add body shape"}}
+        >
+          Body Shapes
+        </NavLinkWithAdd>
+        <NavLink href={"/mimin/atelier" as Route} active={pathname === "/mimin/atelier"} icon={Gauge}>
+          Atelier
+        </NavLink>
+      </Section>
+
+      <Section id="website" label="Website" open={Boolean(open.website)} onToggle={toggleSection}>
+        <NavLinkWithAdd
+          href="/mimin?tab=manage-hero-cards"
+          active={isManageHero}
+          icon={GalleryHorizontal}
+          add={{href: "/mimin?tab=add-hero-card", active: isAddHero, label: "Add hero card"}}
+        >
+          Hero Cards
+        </NavLinkWithAdd>
+        <NavLink href="/mimin?tab=hero-photos" active={isHeroPhotos} icon={ImageIcon}>
+          Home Photographs
+        </NavLink>
+        <NavLink href="/mimin?tab=banners" active={isBanners} icon={Newspaper}>
+          Editorial Banners
+        </NavLink>
+        <NavLink href="/mimin?tab=designer-card" active={isDesignerCard} icon={UserRound}>
+          Anita Yan Card
+        </NavLink>
+        <NavLink href="/mimin/outlets" active={pathname === "/mimin/outlets"} icon={MapPin}>
+          Outlets
+        </NavLink>
+        <NavLink href="/mimin?tab=contact" active={isContact} icon={Mail}>
+          Contact Details
+        </NavLink>
+      </Section>
+
+      <Section id="activity" label="Live activity" open={Boolean(open.activity)} onToggle={toggleSection}>
+        {open.activity ? <ActivityFeed variant="compact" limit={6} /> : null}
+        <Link
+          href={"/mimin/activity" as Route}
+          className="flex min-h-10 items-center justify-center text-[12px] font-medium text-[#6b6b5f] underline underline-offset-2 hover:text-[#344332]"
+        >
+          See all activity
+        </Link>
+      </Section>
 
       <div className="pt-3">
         <button
