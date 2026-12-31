@@ -6,7 +6,7 @@ import {ArrowUpRight, ChevronLeft, ChevronRight} from "lucide-react";
 import {Change, Money, RateNote, useMoney} from "@/components/money";
 import type {Amount} from "@/lib/format";
 import {saleChannelLabels, type SaleChannel} from "@/lib/sale-shared";
-import {addCells, addWaiting, allYears, oneYear, type OverviewRow, type Waiting, type YearCell} from "@/lib/stockist/overview";
+import {addCells, addWaiting, allYears, noSales, oneYear, type OverviewRow, type Waiting, type YearCell} from "@/lib/stockist/overview";
 import {MONTHS, formatDay} from "@/lib/stockist/shared";
 import {Dropdown, GlassTabs} from "./glass";
 import {DataTable, Panel, quietButton, to, type Column} from "./ui";
@@ -19,7 +19,7 @@ type Show = (cell: YearCell) => ReactNode;
 type Ranked = {id: string; name: string; now: YearCell; before: YearCell | null};
 
 const label = "text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-500";
-const stepButton = "glass-btn-secondary inline-flex h-10 items-center gap-1 rounded-full text-sm font-semibold tabular-nums text-forest-800 disabled:invisible";
+const stepButton = "glass-btn-secondary inline-flex h-10 items-center gap-1 rounded-full text-sm font-semibold tabular-nums text-forest-800 disabled:pointer-events-none disabled:opacity-35";
 const plural = (count: number, word: string) => `${count.toLocaleString("en-GB")} ${word}${count === 1 ? "" : "s"}`;
 
 // Each outlet's part of the total, largest first.
@@ -138,6 +138,12 @@ export function SalesOverview({rows, waiting, today, stockists, rate, start}: {r
     ["Average per piece", total.pieces ? format({idr: average.idr / total.pieces, usd: average.usd === null ? null : average.usd / total.pieces}) : "–"],
     [one ? "Highest month" : "Highest year", best.now && number(best.now) ? best.label : "–"]
   ];
+  // Each year with its own total, for the outlet and figure chosen.
+  const brief = (cell: YearCell) => (pieces ? plural(cell.pieces, "piece") : format(pick(cell)));
+  const yearOptions = [
+    {value: "all", label: "All years", note: brief(every.total)},
+    ...[...years].reverse().map((value, index) => ({value: String(value), label: String(value), note: brief(every.years.find((row) => row.year === value)?.cell ?? noSales()), apart: !index}))
+  ];
   const status = [
     {name: "Unpaid by stores", value: <Money {...open.unpaid.amount} />, note: open.unpaid.orders ? plural(open.unpaid.orders, "order") : "All orders paid", href: `/stockist/bills?paid=no${only}`},
     {name: "Deliveries in transit", value: open.delivery, note: "Not yet marked as received", href: `/stockist/deliveries?state=draft${only}`},
@@ -164,16 +170,16 @@ export function SalesOverview({rows, waiting, today, stockists, rate, start}: {r
 
   return (
     <>
-      <div className="grid gap-x-4 gap-y-4 print:hidden lg:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.25fr)]">
-        <div className="min-w-0 space-y-1.5 lg:max-xl:col-span-2">
+      <div className="grid gap-x-4 gap-y-4 print:hidden sm:grid-cols-2 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,1fr)_minmax(0,1.5fr)] xl:grid-cols-3">
+        <div className="min-w-0 space-y-1.5">
           <span className={`${label} block`}>Year</span>
-          <div className="overflow-x-auto rounded-full [scrollbar-width:none]"><div style={{minWidth: `${(years.length + 1) * 3.1}rem`}}><GlassTabs label="Year" value={String(year)} onChange={(value) => show({year: value === "all" ? "all" : Number(value)})} options={[...years.map((value) => ({value: String(value), label: value})), {value: "all", label: "All"}]} /></div></div>
+          <Dropdown label="Year" value={String(year)} onChange={(value) => show({year: value === "all" ? "all" : Number(value)})} options={yearOptions} />
         </div>
         <div className="min-w-0 space-y-1.5">
           <span className={`${label} block`}>Outlet</span>
           <Dropdown label="Outlet" value={stockistId} onChange={(value) => show({stockist: value})} options={[{value: "", label: "All outlets"}, ...stockists.map((row) => ({value: row.id, label: row.name}))]} />
         </div>
-        <div className="min-w-0 space-y-1.5">
+        <div className="min-w-0 space-y-1.5 sm:max-lg:col-span-2">
           <span className={`${label} block`}>Figures</span>
           <Dropdown label="Figures" value={measure} onChange={(value) => show({measure: value as Measure})} options={[{value: "earned", label: "Natlovers revenue (after store commission)"}, {value: "sales", label: "Retail sales (before store commission)"}, {value: "pieces", label: "Pieces sold"}]} />
         </div>
@@ -214,8 +220,8 @@ export function SalesOverview({rows, waiting, today, stockists, rate, start}: {r
                   <GlassTabs<ChartKind> label="Chart type" className="!h-10 w-full text-xs max-sm:order-last sm:w-72 print:hidden" value={chart} onChange={(kind) => show({chart: kind})} options={[{value: "bars", label: "Bars"}, {value: "line", label: "Line"}, {value: "total", label: "Cumulative"}]} />
                   {one ? (
                   <div className="flex gap-2 print:hidden">
-                    <button type="button" disabled={at <= 0} aria-label={at > 0 ? `Show ${years[at - 1]}` : "No earlier year"} onClick={() => step(-1)} className={`${stepButton} pl-2.5 pr-4`}><ChevronLeft className="h-4 w-4" />{years[at - 1]}</button>
-                    <button type="button" disabled={at === years.length - 1} aria-label={at < years.length - 1 ? `Show ${years[at + 1]}` : "No later year"} onClick={() => step(1)} className={`${stepButton} pl-4 pr-2.5`}>{years[at + 1]}<ChevronRight className="h-4 w-4" /></button>
+                    <button type="button" disabled={at <= 0} aria-label={at > 0 ? `Show ${years[at - 1]}` : "No earlier year"} onClick={() => step(-1)} className={`${stepButton} pl-2.5 pr-4`}><ChevronLeft className="h-4 w-4" />{one.year - 1}</button>
+                    <button type="button" disabled={at === years.length - 1} aria-label={at < years.length - 1 ? `Show ${years[at + 1]}` : "No later year"} onClick={() => step(1)} className={`${stepButton} pl-4 pr-2.5`}>{one.year + 1}<ChevronRight className="h-4 w-4" /></button>
                   </div>
                 ) : null}
                 </>

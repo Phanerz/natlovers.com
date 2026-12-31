@@ -85,7 +85,7 @@ function useSwipe(onStep?: (by: number) => void) {
 
 const grow = "transition-[height] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
 
-// Each month in front of the same month a year before, or one bar for each year. The table under it
+// Each month beside the same month a year before (the earlier year on the left), or one bar for each year. The table under it
 // holds the exact figures.
 export function YearChart({bars: given, kind, pieces, now, before, controls, onStep, onOpen}: {bars: Bar[]; kind: ChartKind; pieces: boolean; now: string; before?: string; controls?: ReactNode; onStep?: (by: number) => void; onOpen?: (label: string) => void}) {
   const [at, setAt] = useState<number | null>(null);
@@ -99,7 +99,7 @@ export function YearChart({bars: given, kind, pieces, now, before, controls, onS
   const share = (value: number) => (Math.max(0, value) / top) * 100;
   const height = (value: number) => `${share(value)}%`;
   const lines = kind === "bars" ? [] : [
-    ...(before ? [{name: "before", color: "var(--year-before-line)", heights: bars.map((bar) => share(pick(bar.before ?? null)))}] : []),
+    ...(before ? [{name: "before", color: "var(--year-before)", heights: bars.map((bar) => share(pick(bar.before ?? null)))}] : []),
     {name: "now", color: "var(--year-now)", heights: bars.map((bar) => (bar.now ? share(pick(bar.now)) : null))}
   ];
   const swatch = kind === "bars" ? "h-2.5 w-2.5 rounded-[2px]" : "h-0.5 w-4 rounded-full";
@@ -110,8 +110,8 @@ export function YearChart({bars: given, kind, pieces, now, before, controls, onS
     <figure className="flex h-full flex-col gap-5">
       <figcaption className="flex min-h-10 flex-wrap items-center justify-between gap-x-5 gap-y-3 text-sm text-forest-700">
         <span className="flex items-center gap-5">
+          {before ? <span className="flex items-center gap-2"><span className={`${swatch} bg-[var(--year-before)]`} /> {before}</span> : null}
           <span className="flex items-center gap-2"><span className={`${swatch} bg-[var(--year-now)]`} /> {now}</span>
-          {before ? <span className="flex items-center gap-2"><span className={`${swatch} ${kind === "bars" ? "bg-[var(--year-before)]" : "bg-[var(--year-before-line)]"}`} /> {before}</span> : null}
         </span>
         {controls}
       </figcaption>
@@ -146,9 +146,9 @@ export function YearChart({bars: given, kind, pieces, now, before, controls, onS
                   onBlur={() => setAt(null)}
                   className={`min-w-0 transition-opacity duration-200 ${onOpen ? "cursor-pointer" : "cursor-[inherit]"} ${kind === "bars" && at !== null && at !== index ? "opacity-45" : ""}`}
                 >
-                  <span className="relative block h-60">
-                    {kind === "bars" && bar.before ? <span className={`absolute bottom-0 left-1/2 w-[68%] max-w-9 -translate-x-1/2 rounded-t-[3px] bg-[var(--year-before)] ${grow}`} style={{height: height(pick(bar.before))}} /> : null}
-                    {kind === "bars" ? <span className={`absolute bottom-0 left-1/2 -translate-x-1/2 rounded-t-[2px] bg-[var(--year-now)] ${bar.before ? "w-[32%] max-w-4" : "w-[45%] max-w-12"} ${grow}`} style={{height: height(pick(bar.now))}} /> : null}
+                  <span className="flex h-60 items-end justify-center gap-0.5">
+                    {kind === "bars" && bar.before ? <span className={`w-[36%] max-w-6 rounded-t-[3px] bg-[var(--year-before)] ${grow}`} style={{height: height(pick(bar.before))}} /> : null}
+                    {kind === "bars" ? <span className={`rounded-t-[3px] bg-[var(--year-now)] ${bar.before ? "w-[36%] max-w-6" : "w-[45%] max-w-12"} ${grow}`} style={{height: height(pick(bar.now))}} /> : null}
                   </span>
                   <span className={`block pt-2.5 text-[11px] ${at === index ? "font-semibold text-forest-900" : "text-forest-600"}`}>{bars.length > 8 ? <><span className="sm:hidden">{given[index].label[0]}</span><span className="hidden sm:inline">{given[index].label}</span></> : given[index].label}</span>
                 </button>

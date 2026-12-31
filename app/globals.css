@@ -9617,14 +9617,12 @@ html.scroll-locked .home-main {
    and a delivery note or bill printed as plain black on white, without the site around it. */
 .stockist-portal {
   --year-now: #2f7d3f;
-  --year-before: #d8bf8f;
-  --year-before-line: #a9812f;
+  --year-before: #b78a34;
   --chart-surface: #fffbf4;
 }
 .dark .stockist-portal {
   --year-now: #58b06e;
-  --year-before: #6d5f3c;
-  --year-before-line: #b79a58;
+  --year-before: #a06c28;
   --chart-surface: #26281e;
 }
 @media print {

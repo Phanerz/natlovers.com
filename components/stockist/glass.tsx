@@ -24,7 +24,8 @@ export function GlassTabs<T extends string>({label, options, value, onChange, to
   );
 }
 
-export type Item = {value: string; label: string; group?: string};
+// "note" is a figure shown at the right of an option; "apart" puts a line above it.
+export type Item = {value: string; label: string; group?: string; note?: string; apart?: boolean};
 
 // Long lists get a search box. Works with the arrow keys, Enter and Escape like a built-in dropdown.
 export function Dropdown({label, options, value, onChange, look = "glass", placeholder = "Select", align = "left"}: {label?: string; options: Item[]; value: string; onChange: (value: string) => void; look?: "glass" | "field"; placeholder?: string; align?: "left" | "center"}) {
@@ -142,7 +143,7 @@ export function Dropdown({label, options, value, onChange, look = "glass", place
             className="max-h-72 overflow-y-auto overscroll-contain outline-none"
           >
             {found.map((option, index) => (
-              <li key={option.value} role="presentation">
+              <li key={option.value} role="presentation" className={option.apart && index ? "mt-1.5 border-t border-[#e7ddc6] pt-1.5" : undefined}>
                 {option.group && option.group !== found[index - 1]?.group ? <span className="block px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-500">{option.group}</span> : null}
                 <button
                   id={`${id}-${index}`}
@@ -155,6 +156,7 @@ export function Dropdown({label, options, value, onChange, look = "glass", place
                   className={`flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm ${index === at ? "glass-menu-at" : ""} ${option.value === value ? "font-semibold text-forest-900" : "font-medium text-forest-700"}`}
                 >
                   <span className="min-w-0 flex-1">{option.label}</span>
+                  {option.note ? <span className="shrink-0 pl-6 text-[13px] font-normal tabular-nums text-forest-600">{option.note}</span> : null}
                   <Check aria-hidden className={`h-4 w-4 shrink-0 ${option.value === value ? "" : "opacity-0"}`} />
                 </button>
               </li>
