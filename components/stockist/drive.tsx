@@ -132,7 +132,7 @@ export function Drive({data, folder, searching}: {data: DriveData; folder: strin
           ))}
           {searching ? <span className="flex items-center gap-0.5"><ChevronRight className="h-4 w-4 text-forest-500" /><span className="px-2.5 py-1.5 font-semibold">Search results</span></span> : null}
         </nav>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_6rem] lg:w-[29rem]">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_7rem] lg:w-[30rem]">
           <button type="button" disabled={busy || searching} onClick={() => setAsking({do: "new"})} className={quietButton}><FolderPlus className="h-4 w-4" /> New folder</button>
           <button type="button" disabled={Boolean(progress) || searching} onClick={() => picker.current?.click()} className={mainButton}><Upload className="h-4 w-4" /> {progress ?? "Upload"}</button>
           <input ref={picker} type="file" multiple accept={DOCUMENT_TYPES} aria-label="Choose files to upload" tabIndex={-1} className="sr-only" onChange={(event) => {
