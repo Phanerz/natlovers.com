@@ -228,6 +228,29 @@ test("a past report comes in once, takes no number, moves no stock and is not of
   assert.equal(bad.errors.length, 1);
 });
 
+test("a report's sales lower the store's stock from its first delivery on, but not twice after a count", {skip}, async () => {
+  const t = await setup();
+  const options = {createStockists: false, groupName: null};
+  const name = "Report Store";
+  const store = await t.saveStockist({...stockist, name, displayOrder: undefined});
+  const item = await t.saveProduct(product("RS1"));
+  const line = (day: string, order: string, quantity: number) => `${lastYear}-${day}\t${order}\tRS1\tBag\t${name}\tX\t${quantity}\t11\tRp. 100,000\tRp. 100,000\t0\tRp. 0\tRp. 100,000\t0\t60\tRp. 54,054\tRp. 0\tRp. 54,054\tP`;
+  const bring = (...lines: string[]) => t.importSales([report.split("\n")[0], ...lines].join("\n"), options, admin);
+  const left = async () => (await t.getStock(store)).find((row) => row.productId === item)?.onHand ?? 0;
+  assert.deepEqual((await bring(line("01-05", "early", 4))).errors, []);
+  assert.equal(await left(), 0);
+  await receive(t, await send(t, [[item, 10]], {stockistId: store, deliveredOn: `${lastYear}-02-01`}));
+  assert.equal(await left(), 10);
+  await bring(line("02-01", "same day", 1), line("03-01", "later", 2));
+  assert.equal(await left(), 7);
+  await t.countStock({stockistId: store, productId: item, counted: 5, note: null}, admin);
+  assert.equal(await left(), 5);
+  await bring(line("04-01", "seen by the count", 2));
+  assert.equal(await left(), 5);
+  // The totals in the tests below count every sale.
+  await t.db.delete(t.sales).where(t.eq(t.sales.stockistId, store));
+});
+
 test("the year on year page adds every channel and compares the same days", {skip}, async () => {
   const t = await setup();
   await t.createManualSale({idempotencyKey: key(), channel: "direct", soldOn: `${lastYear}-01-01`, buyerName: "Ibu", items: [{productSlug: "web-bag", quantity: 1, priceIdr: 100_000}]}, admin);

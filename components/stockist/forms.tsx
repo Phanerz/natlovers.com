@@ -739,7 +739,7 @@ export function ImportPanel({kind, groups = []}: {kind: "products" | "sales"; gr
           <h2 className="font-display text-xl text-forest-900">{kind === "sales" ? "Import past sales" : "Upload products"}</h2>
           <p className="mt-1 max-w-2xl text-sm text-forest-600">
             {kind === "sales"
-              ? "Open the sales report in Excel, select everything including the column names, copy, and paste it here. Sarinah's report works as it is. Past sales count in the yearly figures but move no stock, and nothing comes in twice. You can mark each one as paid or not paid afterwards."
+              ? "Open the sales report in Excel, select everything including the column names, copy, and paste it here. Sarinah's report works as it is. Past sales count in the yearly figures, and lower a store's stock from its first recorded delivery on, and nothing comes in twice. You can mark each one as paid or not paid afterwards."
               : "Copy the rows from Excel, including the column names Code, Name and Retail price, and paste them here. Vendor price (Natlovers revenue), Variant and Description are optional. A code that is already here is updated."}
           </p>
         </div>

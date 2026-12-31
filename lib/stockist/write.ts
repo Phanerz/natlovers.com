@@ -47,8 +47,10 @@ async function lockStockist(tx: Tx, id: string) {
 }
 
 // Pieces at a stockist: received on consignment, less returned, less sold, plus or minus what counts
-// corrected. Pieces bought outright belong to the stockist, and past sales brought in from a report left
-// before these records began, so neither is counted.
+// corrected. Pieces bought outright belong to the stockist, so they are not counted. A sale brought in from
+// a report counts from the stockist's first recorded delivery on: what sold before that left before these
+// records began. It is also left out when someone has counted that product since it sold, before the
+// report came in: the count already saw it gone.
 export const stockMoves = sql`(
   select d.stockist_id, i.product_id, case when d.kind = 'return' then -i.received else i.received end as moved
     from stockist_delivery_items i join stockist_deliveries d on d.id = i.delivery_id
@@ -56,7 +58,11 @@ export const stockMoves = sql`(
   union all select stockist_id, product_id, delta from stockist_stock_counts
   union all select s.stockist_id, si.stockist_product_id, -si.quantity
     from sale_items si join sales s on s.id = si.sale_id
-    where s.status = 'confirmed' and s.channel = 'consignment' and s.source = 'manual' and s.stockist_id is not null and si.stockist_product_id is not null
+    where s.status = 'confirmed' and s.channel = 'consignment' and s.stockist_id is not null and si.stockist_product_id is not null
+      and (s.source = 'manual' or (s.source = 'import'
+        and s.sold_on >= (select min(f.delivered_on) from stockist_deliveries f where f.stockist_id = s.stockist_id and f.kind = 'delivery' and f.status = 'validated' and f.deal_type = 'consignment')
+        and not exists (select 1 from stockist_stock_counts c where c.stockist_id = s.stockist_id and c.product_id = si.stockist_product_id
+          and c.created_at < s.created_at and s.sold_on <= (c.created_at at time zone 'UTC' at time zone 'Asia/Jakarta')::date)))
 )`;
 
 async function stockAt(tx: Tx, stockistId: string): Promise<Map<string, number>> {
@@ -670,8 +676,8 @@ const SARINAH_ORDER: Columns = {date: 0, order: 1, code: 2, name: 3, location: 4
 
 type PastLine = {day: string; order: string; code: string; name: string; location: string; quantity: number; price: number; tax: number; disc: number; fixDisc: number; partnerDisc: number; share: number; payout: number | null};
 
-// Past sales, for the year-on-year figures. They get no serial number, move no stock and are never
-// offered for billing, and a sale already brought in is skipped.
+// Past sales, for the year-on-year figures. They get no serial number, leave the website's stock alone and
+// are never offered for billing (for a stockist's own stock see stockMoves), and a sale already brought in is skipped.
 export async function importSales(text: string, options: {createStockists: boolean; groupName: string | null}, adminEmail: string): Promise<ImportResult> {
   const rows = parseTable(text);
   const header = findHeader(rows, SALE_COLUMNS, ["date", "name", "location", "quantity", "price"]);
