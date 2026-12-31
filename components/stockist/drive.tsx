@@ -7,6 +7,7 @@ import {useConfirm} from "@/components/admin/use-confirm";
 import {createFolder, deleteFile, deleteFolder, moveItem, renameItem, showSaved} from "@/lib/stockist/actions";
 import type {Drive as DriveData, FileRow, Folder} from "@/lib/stockist/read";
 import {DOCUMENT_TYPES, Problem, uploadFile, useSave} from "./forms";
+import {GlassTabs} from "./glass";
 import {fieldClass, mainButton, quietButton, to} from "./ui";
 import {usePending} from "./use-pending";
 
@@ -139,11 +140,7 @@ export function Drive({data, folder, searching}: {data: DriveData; folder: strin
             event.target.value = "";
             if (files.length) void upload(files, folder);
           }} />
-          <span role="group" aria-label="View" className="col-span-2 grid h-11 grid-cols-2 gap-0.5 rounded-full border border-[#d4c5ab] bg-[#fffdf9] p-1 sm:col-span-1">
-            {([["grid", LayoutGrid, "Show as pictures"], ["list", List, "Show as a list"]] as const).map(([name, Icon, label]) => (
-              <button key={name} type="button" aria-label={label} title={label} aria-pressed={view === name} onClick={() => look(name)} className={`grid place-items-center rounded-full ${view === name ? "flat-nav-active text-sand-50" : "text-forest-700 hover:bg-[#eee7d8]"}`}><Icon className="h-4 w-4" /></button>
-            ))}
-          </span>
+          <GlassTabs label="View" className="col-span-2 sm:col-span-1 sm:w-28" value={view} onChange={look} options={[{value: "grid", label: <LayoutGrid className="h-4 w-4" />, title: "Show as pictures"}, {value: "list", label: <List className="h-4 w-4" />, title: "Show as a list"}]} />
         </div>
       </div>
       <Problem>{asking ? null : error}</Problem>

@@ -2,6 +2,7 @@ import type {ComponentType} from "react";
 import {AlertTriangle, Clock, PackageCheck, PackageX, ReceiptText, Repeat, ShoppingBag, Tag, UserCheck, UserPlus, Users, Wallet} from "lucide-react";
 import type {CustomerTelemetry} from "@/lib/customers";
 import type {DashboardStats} from "@/lib/dashboard-stats";
+import type {Amount} from "@/lib/format";
 
 // Every metric an admin can pin to their account-page overview. Deliberately
 // reuses the exact icon/tone choices the main admin dashboard already uses
@@ -34,11 +35,8 @@ export const DEFAULT_WIDGETS: WidgetKey[] = ["totalCustomers", "newCustomersThis
 
 export const MAX_WIDGETS = 4;
 
-function formatIdr(value: number): string {
-  return `Rp${value.toLocaleString("en-GB")}`;
-}
-
-export type WidgetSourceData = {telemetry: CustomerTelemetry; stats: DashboardStats};
+// "money" writes an amount in the currency chosen at the top of the site.
+export type WidgetSourceData = {telemetry: CustomerTelemetry; stats: DashboardStats; money: (amount: Amount) => string};
 
 type WidgetMeta = {
   label: string;
@@ -76,7 +74,7 @@ export const WIDGET_CATALOG: Record<WidgetKey, WidgetMeta> = {
     label: "Total Revenue",
     icon: Wallet,
     iconTone: "green",
-    getValue: ({stats}) => ({value: formatIdr(stats.totalRevenue), subtext: "All time"})
+    getValue: ({stats, money}) => ({value: money(stats.totalRevenue), subtext: "All time"})
   },
   totalOrders: {
     label: "Total Orders",
@@ -94,7 +92,7 @@ export const WIDGET_CATALOG: Record<WidgetKey, WidgetMeta> = {
     label: "Average Order Value",
     icon: ReceiptText,
     iconTone: "neutral",
-    getValue: ({stats}) => ({value: formatIdr(stats.averageOrderValue), subtext: "All time"})
+    getValue: ({stats, money}) => ({value: money(stats.averageOrderValue), subtext: "All time"})
   },
   activeProducts: {
     label: "Active Products",

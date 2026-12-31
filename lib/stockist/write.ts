@@ -729,13 +729,17 @@ export async function importSales(text: string, options: {createStockists: boole
     groups.set(id, [...(groups.get(id) ?? []), line]);
   }
 
+  // "PIK" in a report of the group Sarinah is the stockist "Sarinah PIK"; the report's own name is kept to match the next one.
+  const group = options.groupName?.trim().slice(0, 120) || null;
+  const named = (name: string) => (group && !key(name).includes(key(group)) ? `${group} ${name}` : name).slice(0, 120);
+
   await db.transaction(async (tx) => {
     // One import at a time, so two people bringing in the same report can't collide.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('stockist-import'))`);
     for (const [id, row] of missing) {
       const [made] = await tx
         .insert(stockists)
-        .values({name: row.name.slice(0, 120), groupName: options.groupName?.trim().slice(0, 120) || null, sharePct: row.share, taxPct: row.tax, displayOrder: sql`(select coalesce(max(display_order), 0) + 1 from stockists)`})
+        .values({name: named(row.name), reportName: named(row.name) === row.name ? null : row.name.slice(0, 120), groupName: group, sharePct: row.share, taxPct: row.tax, displayOrder: sql`(select coalesce(max(display_order), 0) + 1 from stockists)`})
         .onConflictDoUpdate({target: stockists.name, set: {updatedAt: new Date()}})
         .returning();
       byName.set(id, made);

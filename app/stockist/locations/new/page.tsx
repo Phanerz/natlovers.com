@@ -8,7 +8,7 @@ export default async function NewStockistPage() {
   const groups = [...new Set((await stockistOptions()).flatMap((row) => row.groupName ?? []))];
   return (
     <>
-      <PageHead title="Add stockist" back={{href: "/stockist/locations", label: "Stockists"}} />
+      <PageHead title="Add Stockist" back={{href: "/stockist/locations", label: "Stockists"}} />
       <Panel><StockistForm groups={groups} /></Panel>
     </>
   );

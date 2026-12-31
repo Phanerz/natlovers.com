@@ -1,4 +1,6 @@
 import {count, desc, eq, inArray, min, sql} from "drizzle-orm";
+import {addAmounts, orderAmount, type Amount} from "@/lib/format";
+import {rateAt} from "@/lib/rates";
 import {AddressView, getDefaultAddress} from "@/lib/addresses";
 import {addresses, db, orderItems, orders, users} from "@/lib/db";
 
@@ -75,6 +77,8 @@ export type CustomerOrderRow = {
   totalIdr: number;
   currency: string;
   totalUsdCents: number | null;
+  // Rupiah for one dollar on the day it was placed.
+  rate: number | null;
   itemCount: number;
   createdAt: string;
 };
@@ -86,9 +90,8 @@ export type CustomerDetail = {
   phone: string | null;
   image: string | null;
   totalOrders: number;
-  totalSpentIdr: number;
-  // Paid dollar orders, in cents; rupiah and dollar orders are never added together.
-  totalSpentUsdCents: number;
+  // Every paid order, each converted at the rate of the day it was placed.
+  totalSpent: Amount;
   firstOrderAt: string | null;
   lastOrderAt: string | null;
   orders: CustomerOrderRow[];
@@ -181,6 +184,7 @@ export async function getCustomerDetail(userId: string): Promise<CustomerDetail 
       totalIdr: orders.totalIdr,
       currency: orders.currency,
       totalUsdCents: orders.totalUsdCents,
+      rate: rateAt(orders.createdAt),
       createdAt: orders.createdAt
     })
     .from(orders)
@@ -190,7 +194,7 @@ export async function getCustomerDetail(userId: string): Promise<CustomerDetail 
   const address = await getDefaultAddress(userId);
 
   if (!orderRows.length) {
-    return {...customer, totalOrders: 0, totalSpentIdr: 0, totalSpentUsdCents: 0, firstOrderAt: null, lastOrderAt: null, orders: [], address};
+    return {...customer, totalOrders: 0, totalSpent: {idr: 0, usd: 0}, firstOrderAt: null, lastOrderAt: null, orders: [], address};
   }
 
   const itemCountRows = await db
@@ -205,18 +209,12 @@ export async function getCustomerDetail(userId: string): Promise<CustomerDetail 
     .groupBy(orderItems.orderId);
   const itemCountByOrder = new Map(itemCountRows.map((row) => [row.orderId, row.itemCount]));
 
-  const totalSpentIdr = orderRows
-    .filter((order) => PAID_STATUSES.has(order.status) && order.currency !== "USD")
-    .reduce((sum, order) => sum + order.totalIdr, 0);
-  const totalSpentUsdCents = orderRows
-    .filter((order) => PAID_STATUSES.has(order.status) && order.currency === "USD")
-    .reduce((sum, order) => sum + (order.totalUsdCents ?? 0), 0);
+  const totalSpent = orderRows.filter((order) => PAID_STATUSES.has(order.status)).reduce<Amount>((sum, order) => addAmounts(sum, orderAmount(order)), {idr: 0, usd: 0});
 
   return {
     ...customer,
     totalOrders: orderRows.length,
-    totalSpentIdr,
-    totalSpentUsdCents,
+    totalSpent,
     firstOrderAt: orderRows[orderRows.length - 1].createdAt.toISOString(),
     lastOrderAt: orderRows[0].createdAt.toISOString(),
     orders: orderRows.map((order) => ({
@@ -226,6 +224,7 @@ export async function getCustomerDetail(userId: string): Promise<CustomerDetail 
       totalIdr: order.totalIdr,
       currency: order.currency,
       totalUsdCents: order.totalUsdCents,
+      rate: order.rate,
       itemCount: itemCountByOrder.get(order.id) ?? 0,
       createdAt: order.createdAt.toISOString()
     })),

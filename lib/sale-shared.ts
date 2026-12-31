@@ -86,6 +86,8 @@ export type SaleView = {
   currency: string;
   totalIdr: number;
   totalUsdCents: number | null;
+  // Rupiah for one dollar on the day of the sale.
+  rate: number | null;
   recordedByEmail: string;
   voidedAt: string | null;
   voidedByEmail: string | null;

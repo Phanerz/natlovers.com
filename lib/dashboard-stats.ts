@@ -1,6 +1,8 @@
 import {and, count, desc, eq, gte, inArray, isNotNull, lt, sql} from "drizzle-orm";
 import {db, heroCards, orderItems, orders, products, users} from "@/lib/db";
 import {getCustomerCount} from "@/lib/customers";
+import type {Amount} from "@/lib/format";
+import {inBoth, rateAt} from "@/lib/rates";
 import {withTtlCache} from "@/lib/ttl-cache";
 
 // A product only counts toward stock KPIs once it's opted into tracking
@@ -8,6 +10,11 @@ import {withTtlCache} from "@/lib/ttl-cache";
 // null (rendered as "Not tracked") until at least one product has a real
 // count, rather than showing a hollow zero that reads as "fully stocked."
 const LOW_STOCK_THRESHOLD = 5;
+
+// What an order came to in rupiah and in dollars, at the rate of the day it was placed.
+const worth = inBoth({currency: orders.currency, idr: orders.totalIdr, usdCents: orders.totalUsdCents, rate: rateAt(orders.createdAt)});
+const lineWorth = inBoth({currency: orders.currency, idr: orderItems.priceIdr, usdCents: orderItems.priceUsdCents, rate: rateAt(orders.createdAt)});
+const amount = (idr: number, usd: number | null): Amount => ({idr, usd: usd ?? (idr ? null : 0)});
 
 export type DateRangeKey = "today" | "7d" | "month" | "year" | "all";
 
@@ -75,9 +82,9 @@ export function resolveDateRange(range: DateRangeKey, now: Date = new Date()): R
 type PeriodMetrics = {
   totalOrders: number;
   paidOrdersCount: number;
-  totalRevenue: number;
+  totalRevenue: Amount;
   itemsSold: number;
-  averageOrderValue: number;
+  averageOrderValue: Amount;
 };
 
 async function getPeriodMetrics(start: Date | null, end: Date): Promise<PeriodMetrics> {
@@ -97,8 +104,9 @@ async function getPeriodMetrics(start: Date | null, end: Date): Promise<PeriodMe
       .select({
         value: count(),
         paid: sql<number>`count(*) filter (where ${inArray(orders.status, PAID_STATUSES)})::int`,
-        // Revenue is the rupiah side only: dollar orders are never added into a rupiah figure.
-        revenue: sql<number>`coalesce(sum(${orders.totalIdr}) filter (where ${inArray(orders.status, PAID_STATUSES)} and ${orders.currency} = 'IDR'), 0)::int`
+        // Rupiah and dollar orders together, each converted at its own day's rate.
+        revenue: sql<number>`coalesce(sum(${worth.idr}) filter (where ${inArray(orders.status, PAID_STATUSES)}), 0)::float8`,
+        revenueUsd: sql<number | null>`(sum(${worth.usd}) filter (where ${inArray(orders.status, PAID_STATUSES)}))::float8`
       })
       .from(orders)
       .where(rangeFilter),
@@ -110,26 +118,26 @@ async function getPeriodMetrics(start: Date | null, end: Date): Promise<PeriodMe
   ]);
 
   const paidOrdersCount = orderRow.paid;
-  const totalRevenue = orderRow.revenue;
+  const totalRevenue = amount(orderRow.revenue, orderRow.revenueUsd);
 
   return {
     totalOrders: orderRow.value,
     paidOrdersCount,
     totalRevenue,
     itemsSold: itemsRow.value,
-    averageOrderValue: paidOrdersCount > 0 ? Math.round(totalRevenue / paidOrdersCount) : 0
+    averageOrderValue: paidOrdersCount > 0 ? {idr: Math.round(totalRevenue.idr / paidOrdersCount), usd: totalRevenue.usd === null ? null : totalRevenue.usd / paidOrdersCount} : {idr: 0, usd: 0}
   };
 }
 
 export type DashboardStats = {
   range: DateRangeKey;
-  totalRevenue: number;
-  totalRevenuePrevious: number | null;
+  totalRevenue: Amount;
+  totalRevenuePrevious: Amount | null;
   totalOrders: number;
   totalOrdersPrevious: number | null;
   itemsSold: number;
-  averageOrderValue: number;
-  averageOrderValuePrevious: number | null;
+  averageOrderValue: Amount;
+  averageOrderValuePrevious: Amount | null;
   totalProducts: number;
   activeProducts: number;
   hiddenProducts: number;
@@ -202,7 +210,7 @@ async function computeDashboardStats(range: DateRangeKey): Promise<DashboardStat
   };
 }
 
-export type SalesSeriesPoint = {date: string; revenue: number; orders: number; itemsSold: number};
+export type SalesSeriesPoint = {date: string; revenue: Amount; orders: number; itemsSold: number};
 
 // Granularity follows the range: short windows (today/7d/month) are grouped
 // by day, longer ones (year/all) by month  -  a year of daily points would be
@@ -224,17 +232,18 @@ export async function getSalesSeries(range: DateRangeKey): Promise<SalesSeriesPo
   const rows = await db
     .select({
       date: sql<string>`${bucket}`,
-      revenue: sql<number>`coalesce(sum(${orders.totalIdr}) filter (where ${orders.currency} = 'IDR'), 0)::int`,
-      orders: sql<number>`count(distinct ${orders.id})::int`,
-      itemsSold: sql<number>`coalesce(sum(${orderItems.quantity}), 0)::int`
+      revenue: sql<number>`coalesce(sum(${worth.idr}), 0)::float8`,
+      revenueUsd: sql<number | null>`sum(${worth.usd})::float8`,
+      orders: count(),
+      // Counted in a query of its own: joining the lines would add an order's total once per line.
+      itemsSold: sql<number>`coalesce(sum((select sum(i.quantity) from order_items i where i.order_id = orders.id)), 0)::int`
     })
     .from(orders)
-    .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
     .where(and(rangeFilter, inArray(orders.status, PAID_STATUSES)))
     .groupBy(sql`${bucket}`)
     .orderBy(sql`${bucket}`);
 
-  return rows;
+  return rows.map(({revenue, revenueUsd, ...row}) => ({...row, revenue: amount(revenue, revenueUsd)}));
 }
 
 export type RecentOrder = {
@@ -245,6 +254,8 @@ export type RecentOrder = {
   totalIdr: number;
   currency: string;
   totalUsdCents: number | null;
+  // Rupiah for one dollar on the day it was placed.
+  rate: number | null;
   status: string;
   createdAt: string;
 };
@@ -259,6 +270,7 @@ export async function getRecentOrders(limit = 5): Promise<RecentOrder[]> {
       totalIdr: orders.totalIdr,
       currency: orders.currency,
       totalUsdCents: orders.totalUsdCents,
+      rate: rateAt(orders.createdAt),
       status: orders.status,
       createdAt: orders.createdAt
     })
@@ -270,7 +282,7 @@ export async function getRecentOrders(limit = 5): Promise<RecentOrder[]> {
   return rows.map((row) => ({...row, createdAt: row.createdAt.toISOString()}));
 }
 
-export type BestSellingProduct = {slug: string; name: string; unitsSold: number; revenue: number};
+export type BestSellingProduct = {slug: string; name: string; unitsSold: number; revenue: Amount};
 
 // Deliberately all-time (not scoped to the dashboard's selected date range)
 // and gated behind a minimum sample size  -  "best selling" out of 1-2 real
@@ -293,14 +305,15 @@ export async function getBestSellingProducts(limit = 5): Promise<BestSellingProd
       slug: orderItems.productSlug,
       name: orderItems.productName,
       unitsSold: sql<number>`coalesce(sum(${orderItems.quantity}), 0)::int`,
-      revenue: sql<number>`coalesce(sum(${orderItems.quantity} * ${orderItems.priceIdr}), 0)::int`
+      revenue: sql<number>`coalesce(sum(${orderItems.quantity} * ${lineWorth.idr}), 0)::float8`,
+      revenueUsd: sql<number | null>`sum(${orderItems.quantity} * ${lineWorth.usd})::float8`
     })
     .from(orderItems)
     .innerJoin(orders, eq(orderItems.orderId, orders.id))
-    .where(and(inArray(orders.status, PAID_STATUSES), eq(orders.currency, "IDR")))
+    .where(inArray(orders.status, PAID_STATUSES))
     .groupBy(orderItems.productSlug, orderItems.productName)
     .orderBy(desc(sql`sum(${orderItems.quantity})`))
     .limit(limit);
 
-  return rows;
+  return rows.map(({revenue, revenueUsd, ...row}) => ({...row, revenue: amount(revenue, revenueUsd)}));
 }

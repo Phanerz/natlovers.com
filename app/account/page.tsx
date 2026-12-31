@@ -27,6 +27,7 @@ import {KpiCard} from "@/components/admin/kpi-card";
 import {DaisyLoader} from "@/components/daisy-loader";
 import {PhoneInput} from "@/components/phone-input";
 import {useRefreshOnReturn} from "@/components/use-refresh-on-return";
+import {useMoney} from "@/components/money";
 import {useSitePreferences} from "@/components/site-preferences-provider";
 import {useContact} from "@/components/use-contact";
 import {whatsappLink} from "@/lib/studio-contact";
@@ -86,13 +87,14 @@ function AdminTelemetryRow({
   telemetry: CustomerTelemetry;
   stats: DashboardStats;
 }) {
+  const {format} = useMoney();
   return (
     <div>
       <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-forest-500">Admin overview</p>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {widgets.map((key) => {
           const meta = WIDGET_CATALOG[key];
-          const {value, subtext} = meta.getValue({telemetry, stats});
+          const {value, subtext} = meta.getValue({telemetry, stats, money: format});
           return <KpiCard key={key} icon={meta.icon} iconTone={meta.iconTone} label={meta.label} value={value} subtext={subtext} loading={false} />;
         })}
       </div>

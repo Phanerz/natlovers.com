@@ -70,9 +70,8 @@ export function NavSearchModal({
           <X aria-hidden className="h-5 w-5" />
         </button>
 
-        <p className="pop-eyebrow pop-eyebrow--plain">Search</p>
         <h2 id="pop-search-title" className="pop-title font-display">
-          Find a Natlovers piece
+          Search the Catalogue
         </h2>
 
         <label className="pop-searchbar">

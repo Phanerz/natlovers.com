@@ -11,6 +11,8 @@ import type {ProductOption, StockistOption} from "@/lib/stockist/read";
 import {dealTypeLabels, dealTypes, lineAmounts, rupiah, suggestedVendorPrice, type DealType, type DeliveryKind} from "@/lib/stockist/shared";
 import {MapPlace} from "./map-place";
 import type {Pin} from "./pin-map";
+import {Dropdown, GlassTabs} from "./glass";
+import {useQuickSave} from "./quick-save";
 import {fieldClass, mainButton, quietButton, to} from "./ui";
 import {usePending} from "./use-pending";
 
@@ -88,12 +90,14 @@ const number = (value: string): number | null => (value.trim() && Number.isFinit
 function StockistSelect({stockists, value, onChange}: {stockists: StockistOption[]; value: string; onChange: (id: string) => void}) {
   const shown = stockists.filter((stockist) => stockist.isActive || stockist.id === value);
   const groups = [...new Set(shown.map((stockist) => stockist.groupName ?? ""))].sort((a, b) => (a ? 0 : 1) - (b ? 0 : 1) || a.localeCompare(b));
-  const options = (group: string) => shown.filter((stockist) => (stockist.groupName ?? "") === group).map((stockist) => <option key={stockist.id} value={stockist.id}>{stockist.name}</option>);
   return (
-    <select value={value} onChange={(event) => onChange(event.target.value)} className={fieldClass}>
-      <option value="">Choose a stockist</option>
-      {groups.map((group) => (group ? <optgroup key={group} label={group}>{options(group)}</optgroup> : options(group)))}
-    </select>
+    <Dropdown
+      look="field"
+      placeholder="Select a stockist"
+      value={value}
+      onChange={onChange}
+      options={groups.flatMap((group) => shown.filter((stockist) => (stockist.groupName ?? "") === group).map((stockist) => ({value: stockist.id, label: stockist.name, group: groups.length > 1 ? group || "Other" : undefined})))}
+    />
   );
 }
 
@@ -210,9 +214,7 @@ export function StockistForm({stockist, groups}: {stockist?: StockistValues; gro
         <Field label="Name">{text("name")}</Field>
         <Field label="Address">{text("address")}</Field>
         <Field label="Arrangement">
-          <select value={form.dealType} onChange={(event) => set({dealType: event.target.value as DealType})} className={fieldClass}>
-            {dealTypes.map((deal) => <option key={deal} value={deal}>{dealTypeLabels[deal]}</option>)}
-          </select>
+          <Dropdown look="field" value={form.dealType} onChange={(deal) => set({dealType: deal as DealType})} options={dealTypes.map((deal) => ({value: deal, label: dealTypeLabels[deal]}))} />
         </Field>
         <Field label="Natlovers share"><Percent value={form.sharePct} onChange={(sharePct) => set({sharePct})} /></Field>
       </div>
@@ -283,11 +285,11 @@ export function ProductForm({product, catalogue}: {product?: ProductValues; cata
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Code" hint="The stockist's own code, or the one on your nota."><input value={form.code} onChange={(event) => set({code: event.target.value})} className={fieldClass} /></Field>
+        <Field label="Code" hint="The stockist's code, or the code on your nota."><input value={form.code} onChange={(event) => set({code: event.target.value})} className={fieldClass} /></Field>
         <Field label="Name"><input value={form.name} onChange={(event) => set({name: event.target.value})} className={fieldClass} /></Field>
-        <Field label="Price in the shop"><Money value={form.retail} onChange={(retail) => set({retail})} /></Field>
+        <Field label="Retail price"><Money value={form.retail} onChange={(retail) => set({retail})} /></Field>
         <div className="space-y-1.5">
-          <Field label="We receive"><Money value={form.vendor} onChange={(vendor) => set({vendor})} /></Field>
+          <Field label="Natlovers revenue"><Money value={form.vendor} onChange={(vendor) => set({vendor})} /></Field>
           {form.retail && Number(form.vendor) !== suggestedVendorPrice(Number(form.retail)) ? (
             <button type="button" onClick={() => set({vendor: String(suggestedVendorPrice(Number(form.retail)))})} className="text-xs font-medium text-forest-700 underline underline-offset-2">
               Use {rupiah(suggestedVendorPrice(Number(form.retail)))} (60% after 11% tax)
@@ -296,10 +298,7 @@ export function ProductForm({product, catalogue}: {product?: ProductValues; cata
         </div>
         <Field label="Variant (optional)"><input value={form.variant} onChange={(event) => set({variant: event.target.value})} className={fieldClass} /></Field>
         <Field label="Same piece on the website (optional)" hint="Pieces sent out then come off the website's stock. Adding a product here never puts it on the website.">
-          <select value={form.productSlug} onChange={(event) => set({productSlug: event.target.value})} className={fieldClass}>
-            <option value="">Only for stockists</option>
-            {catalogue.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
-          </select>
+          <Dropdown look="field" value={form.productSlug} onChange={(productSlug) => set({productSlug})} options={[{value: "", label: "Only for stockists"}, ...catalogue.map((item) => ({value: item.slug, label: item.name}))]} />
         </Field>
         <Field label="Description" wide><textarea rows={3} value={form.description} onChange={(event) => set({description: event.target.value})} className={fieldClass} /></Field>
       </div>
@@ -372,15 +371,13 @@ export function DeliveryForm({kind, stockists, products, stock, delivery, stocki
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={isReturn ? "Coming back from" : "Sent to"}>
+        <Field label={isReturn ? "Returned from" : "Sent to"}>
           <StockistSelect stockists={stockists} value={form.stockistId} onChange={(id) => setForm({...form, stockistId: id, dealType: (stockists.find((stockist) => stockist.id === id)?.dealType ?? form.dealType) as DealType})} />
         </Field>
         <Field label="Date"><input type="date" value={form.deliveredOn} onChange={(event) => setForm({...form, deliveredOn: event.target.value})} className={fieldClass} /></Field>
         {isReturn ? null : (
           <Field label="Arrangement" hint={priced ? "Becomes a sale as soon as it is received." : "Stays Natlovers' stock until it is sold."}>
-            <select value={form.dealType} onChange={(event) => setForm({...form, dealType: event.target.value as DealType})} className={fieldClass}>
-              {dealTypes.map((deal) => <option key={deal} value={deal}>{dealTypeLabels[deal]}</option>)}
-            </select>
+            <Dropdown look="field" value={form.dealType} onChange={(deal) => setForm({...form, dealType: deal as DealType})} options={dealTypes.map((deal) => ({value: deal, label: dealTypeLabels[deal]}))} />
           </Field>
         )}
         <Field label="Your own number (optional)"><input value={form.internalReference} onChange={(event) => setForm({...form, internalReference: event.target.value})} className={fieldClass} /></Field>
@@ -537,8 +534,8 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
       </div>
       <Field label="Note (optional)"><textarea rows={2} value={form.note} onChange={(event) => setForm({...form, note: event.target.value})} className={fieldClass} /></Field>
       <dl className="flex flex-wrap gap-x-8 gap-y-2 border-t border-[#e7ddc6] pt-4">
-        <div><dt className="text-xs text-forest-600">Customers paid</dt><dd className="text-lg font-semibold text-forest-900">{rupiah(net)}</dd></div>
-        <div><dt className="text-xs text-forest-600">We receive</dt><dd className="text-lg font-semibold text-forest-900">{form.sharePct ? rupiah(payout) : "Fill in the share"}</dd></div>
+        <div><dt className="text-xs text-forest-600">Retail sales</dt><dd className="text-lg font-semibold text-forest-900">{rupiah(net)}</dd></div>
+        <div><dt className="text-xs text-forest-600">Natlovers revenue</dt><dd className="text-lg font-semibold text-forest-900">{form.sharePct ? rupiah(payout) : "Fill in the share"}</dd></div>
       </dl>
       <Problem>{error}</Problem>
       <button type="submit" disabled={busy} className={mainButton}>{busy ? "Saving..." : "Save sale"}</button>
@@ -613,28 +610,29 @@ export function PressButton({press, tone = "quiet", children}: {press: Press; to
 
 // Paid or not paid: press the side that is true. Works for one order, one bill, or a stockist's month.
 export function PaidSwitch({of, paid, about}: {of: {saleId: string} | {billId: string} | {stockistId: string; month: string}; paid: boolean | null; about: string}) {
-  const {save, error, busy} = useSave();
   const [wanted, setWanted] = useState<boolean | null>(null);
-  // Shows the press at once, and what is really saved as soon as that is known.
-  const state = busy && wanted !== null ? wanted : paid;
-  const side = (value: boolean) => (
-    <button
-      type="button"
-      aria-pressed={state === value}
-      onClick={() => {
-        if (state === value) return;
-        setWanted(value);
-        void save(() => setPaid({paid: value, of}));
-      }}
-      className={`min-w-0 whitespace-nowrap rounded-full px-2 text-xs font-semibold ${state === value ? (value ? "bg-[#dcead0] text-[#2f5b2b]" : "bg-[#f6ddc9] text-[#8a4a1f]") : "text-forest-600 hover:bg-[#eee7d8]"}`}
-    >
-      {value ? "Paid" : "Not paid"}
-    </button>
-  );
+  const [seen, setSeen] = useState(paid);
+  const {state, save} = useQuickSave((value: boolean) => setPaid({paid: value, of}), () => setWanted(null));
+  // Shows the press at once, and what the page says again as soon as the page has caught up.
+  if (seen !== paid) {
+    setSeen(paid);
+    if (state.kind !== "saving") setWanted(null);
+  }
+  const shown = wanted ?? paid;
   return (
     <span className="inline-block w-44 max-w-full text-left align-top">
-      <span role="group" aria-label={`Payment of ${about}`} className="grid h-10 grid-cols-2 gap-0.5 rounded-full border border-[#d4c5ab] bg-[#fffdf9] p-1">{side(false)}{side(true)}</span>
-      <Problem>{error}</Problem>
+      <GlassTabs
+        label={`Payment of ${about}`}
+        tone={shown ? "green" : "amber"}
+        className="!h-10 text-xs"
+        value={shown === null ? null : shown ? "yes" : "no"}
+        options={[{value: "no", label: "Unpaid"}, {value: "yes", label: "Paid"}]}
+        onChange={(value) => {
+          setWanted(value === "yes");
+          save(value === "yes");
+        }}
+      />
+      <Problem>{state.kind === "error" ? state.message : null}</Problem>
     </span>
   );
 }
@@ -733,28 +731,28 @@ export function ImportPanel({kind, groups = []}: {kind: "products" | "sales"; gr
       }
     );
   }
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className={quietButton}>{kind === "sales" ? "Bring in past sales" : "Upload products"}</button>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={quietButton}>{kind === "sales" ? "Import past sales" : "Upload products"}</button>;
   return (
     <form onSubmit={submit} className="card w-full basis-full space-y-4 p-4 max-sm:col-span-2 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-xl text-forest-900">{kind === "sales" ? "Bring in past sales" : "Upload products"}</h2>
+          <h2 className="font-display text-xl text-forest-900">{kind === "sales" ? "Import past sales" : "Upload products"}</h2>
           <p className="mt-1 max-w-2xl text-sm text-forest-600">
             {kind === "sales"
               ? "Open the sales report in Excel, select everything including the column names, copy, and paste it here. Sarinah's report works as it is. Past sales count in the yearly figures but move no stock, and nothing comes in twice. You can mark each one as paid or not paid afterwards."
-              : "Copy the rows from Excel, including the column names Code, Name and Retail price, and paste them here. Vendor price (what we receive), Variant and Description are optional. A code that is already here is updated."}
+              : "Copy the rows from Excel, including the column names Code, Name and Retail price, and paste them here. Vendor price (Natlovers revenue), Variant and Description are optional. A code that is already here is updated."}
           </p>
         </div>
         <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-forest-600"><X className="h-4 w-4" /></button>
       </div>
-      <Field label="The table"><textarea ref={box} rows={7} value={text} onChange={(event) => setText(event.target.value)} spellCheck={false} className={`${fieldClass} whitespace-pre font-mono text-xs`} /></Field>
+      <Field label="Table data"><textarea ref={box} rows={7} value={text} onChange={(event) => setText(event.target.value)} spellCheck={false} className={`${fieldClass} whitespace-pre font-mono text-xs`} /></Field>
       <label className={`${quietButton} w-fit cursor-pointer focus-within:border-forest-400`}>
         <Paperclip className="h-4 w-4" /> Or choose a CSV file
         <input type="file" accept=".csv,.txt,.tsv,text/csv" className="sr-only" onChange={async (event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
-          if (file.size > 900_000) return setError("That file is too large to bring in at once. Split it by year.");
+          if (file.size > 900_000) return setError("That file is too large to import at once. Split it by year.");
           setError(null);
           setText(await file.text());
         }} />
@@ -784,7 +782,7 @@ export function ImportPanel({kind, groups = []}: {kind: "products" | "sales"; gr
         </div>
       ) : null}
       {message ? <p role="status" className="text-sm font-medium text-forest-800">{message}</p> : null}
-      <button type="submit" disabled={busy || !text.trim()} className={mainButton}>{busy ? "Bringing in..." : "Bring in"}</button>
+      <button type="submit" disabled={busy || !text.trim()} className={mainButton}>{busy ? "Importing..." : "Import"}</button>
     </form>
   );
 }

@@ -1,4 +1,5 @@
 import {and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql} from "drizzle-orm";
+import {rateAt} from "@/lib/rates";
 import {logFailure} from "@/lib/safe-log";
 import {INVALID_QUANTITY_MESSAGE, isWholeQuantity} from "@/lib/quantity";
 import {AddressInput, createAddress, getDefaultAddress, updateAddress} from "@/lib/addresses";
@@ -564,6 +565,8 @@ export async function getOrderForUserByRef(userId: string, orderRef: string): Pr
 }
 
 export type AdminOrderView = OrderView & {
+  // Rupiah for one dollar on the day the order was placed.
+  rate: number | null;
   customerName: string | null;
   customerEmail: string | null;
   confirmedByEmail: string | null;
@@ -582,18 +585,20 @@ export type AdminOrderView = OrderView & {
 
 const adminOrderColumns = {
   order: orders,
+  rate: rateAt(orders.createdAt),
   customerName: users.name,
   customerEmail: users.email
 } as const;
 
-async function attachItemsForAdmin(rows: {order: OrderRow; customerName: string | null; customerEmail: string | null}[]): Promise<AdminOrderView[]> {
+async function attachItemsForAdmin(rows: {order: OrderRow; rate: number | null; customerName: string | null; customerEmail: string | null}[]): Promise<AdminOrderView[]> {
   if (!rows.length) {
     return [];
   }
   const orderIds = rows.map((row) => row.order.id);
   const [itemsByOrder, serials] = await Promise.all([loadItems(orderIds), getOrderSerials(orderIds)]);
-  return rows.map(({order, customerName, customerEmail}) => ({
+  return rows.map(({order, rate, customerName, customerEmail}) => ({
     ...toOrderView(order, itemsByOrder.get(order.id) ?? []),
+    rate,
     confirmedByEmail: order.confirmedByEmail,
     confirmedAt: order.confirmedAt ? order.confirmedAt.toISOString() : null,
     cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : null,

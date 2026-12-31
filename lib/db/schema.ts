@@ -1315,3 +1315,11 @@ export const stockistFiles = pgTable(
     folderIdx: index("stockist_files_folder_idx").on(table.folderId)
   })
 ).enableRLS();
+
+// How many rupiah one US dollar was worth on each working day (the European Central Bank's daily
+// figures). A weekend or holiday uses the working day before it: see the idr_per_usd function in
+// migration 0046, and lib/rates.ts, which adds each new day.
+export const exchangeRates = pgTable("exchange_rates", {
+  day: date("day", {mode: "string"}).primaryKey(),
+  idrPerUsd: doublePrecision("idr_per_usd").notNull()
+}).enableRLS();

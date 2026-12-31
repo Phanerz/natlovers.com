@@ -1,17 +1,21 @@
 import {notFound} from "next/navigation";
+import {Money, RateNote} from "@/components/money";
 import {PaidSwitch, PressButton, PrintButton} from "@/components/stockist/forms";
 import {Attached, Notes} from "@/components/stockist/notes";
 import {DataTable, Facts, PageHead, Panel, Pill} from "@/components/stockist/ui";
+import {currentRate} from "@/lib/rates";
 import {getBill} from "@/lib/stockist/read";
-import {formatDay, formatMonth, rupiah} from "@/lib/stockist/shared";
+import {formatDay, formatMonth} from "@/lib/stockist/shared";
 import {signedOut} from "../../page-guard";
 
 export default async function BillPage({params}: {params: Promise<{id: string}>}) {
   if (await signedOut()) return null;
-  const bill = await getBill((await params).id);
+  const [bill, rate] = await Promise.all([getBill((await params).id), currentRate()]);
   if (!bill) notFound();
   const live = bill.status !== "cancelled";
   const unpaid = new Set(bill.lines.filter((line) => !line.paid).map((line) => line.saleId)).size;
+  // Each sale at the rate of its own day. A cancelled bill has no sales left, so it stays in rupiah.
+  const totalUsd = bill.lines.length && bill.lines.every((line) => line.rate) ? bill.lines.reduce((sum, line) => sum + Number(line.payoutIdr) / line.rate!, 0) : null;
   const orders = new Set(bill.lines.map((line) => line.saleId)).size;
   const paidOn = bill.lines.reduce<string | null>((last, line) => (line.paidOn && (!last || line.paidOn > last) ? line.paidOn : last), null);
   return (
@@ -42,13 +46,14 @@ export default async function BillPage({params}: {params: Promise<{id: string}>}
             {label: "Product", cell: (row) => <>{row.productName}{row.sku ? <span className="block break-all text-xs font-normal text-forest-500">{row.sku}</span> : null}</>},
             {label: "Date", nowrap: true, cell: (row) => formatDay(row.soldOn)},
             {label: "Order number", cell: (row) => row.orderNumber ?? ""},
-            {label: "Qty", right: true, cell: (row) => row.quantity},
-            {label: "Customer paid", right: true, cell: (row) => rupiah(Number(row.netIdr))},
-            {label: "Share", right: true, cell: (row) => (row.sharePct === null ? "" : `${row.sharePct}%`)},
-            {label: "Amount", right: true, cell: (row) => rupiah(Number(row.payoutIdr))}
+            {label: "Pieces", right: true, cell: (row) => row.quantity},
+            {label: "Retail sales", right: true, cell: (row) => <Money idr={Number(row.netIdr)} rate={row.rate} />},
+            {label: "Natlovers share", right: true, cell: (row) => (row.sharePct === null ? "" : `${row.sharePct}%`)},
+            {label: "Natlovers revenue", right: true, cell: (row) => <Money idr={Number(row.payoutIdr)} rate={row.rate} />}
           ]}
         />
-        <p className="border-t border-[#d4c5ab] pt-4 text-right text-sm text-forest-700">Total <span className="ml-2 text-2xl font-semibold text-forest-900">{rupiah(bill.amountIdr)}</span></p>
+        <p className="border-t border-[#d4c5ab] pt-4 text-right text-sm text-forest-700">Total <span className="ml-2 text-2xl font-semibold text-forest-900"><Money idr={bill.amountIdr} usd={totalUsd} /></span></p>
+        <RateNote rate={rate} />
       </Panel>
       <Attached kind="bill" id={bill.id} stockistId={bill.stockistId} />
       <Notes subject="bill" id={bill.id} />

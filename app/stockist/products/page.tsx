@@ -1,31 +1,35 @@
 import Link from "next/link";
+import {Money, RateNote} from "@/components/money";
 import {Filters} from "@/components/stockist/filters";
 import {ImportPanel} from "@/components/stockist/forms";
-import {DataTable, PageHead, Pager, Panel, Photo, Pill, RowLink, mainButton, to} from "@/components/stockist/ui";
+import {DataTable, PageHead, ListPanel, Pager, Photo, Pill, RowLink, mainButton, to} from "@/components/stockist/ui";
 import {searchProducts, type Params} from "@/lib/stockist/read";
-import {rupiah} from "@/lib/stockist/shared";
-import {signedOut} from "../page-guard";
+import {currentRate} from "@/lib/rates";
+import {listParams, signedOut} from "../page-guard";
 
 export default async function ProductsPage({searchParams}: {searchParams: Promise<Params>}) {
   if (await signedOut()) return null;
-  const params = await searchParams;
-  const {rows, total, page} = await searchProducts(params);
+  const params = await listParams(searchParams);
+  const [{rows, total, page}, rate] = await Promise.all([searchProducts(params), currentRate()]);
   return (
     <>
-      <PageHead title="Products" intro="Everything that can be sent to a stockist. Products added here are never shown on the website.">
+      <PageHead title="Products" intro="Products available to stockists. Products added here are not shown on the website.">
         <Link href={to("/stockist/products/new")} className={mainButton}>Add product</Link>
         <ImportPanel kind="products" />
       </PageHead>
-      <Filters
-        filters={[
-          {kind: "search", label: "Search name or code"},
-          {kind: "select", name: "state", label: "Show", options: [{value: "", label: "All products"}, {value: "website", label: "Also on the website"}, {value: "stockists", label: "Only for stockists"}, {value: "archived", label: "Archived"}]}
-        ]}
-      />
-      <Panel>
+      <ListPanel
+        filters={
+          <Filters
+            filters={[
+              {kind: "tabs", name: "state", label: "Show", options: [{value: "", label: "All"}, {value: "website", label: "On website"}, {value: "stockists", label: "Stockists only"}, {value: "archived", label: "Archived"}]},
+              {kind: "search", label: "Search name or code"}
+            ]}
+          />
+        }
+      >
         <DataTable
           rows={rows}
-          empty="No products match. Add one, or upload your list from Excel."
+          empty="No products found."
           columns={[
             {
               label: "Product",
@@ -37,12 +41,13 @@ export default async function ProductsPage({searchParams}: {searchParams: Promis
               )
             },
             {label: "Code", nowrap: true, cell: (row) => row.code},
-            {label: "Price in the shop", right: true, cell: (row) => rupiah(row.retailPriceIdr)},
-            {label: "We receive", right: true, cell: (row) => rupiah(row.vendorPriceIdr)}
+            {label: "Retail price", right: true, cell: (row) => <Money idr={row.retailPriceIdr} rate={rate} />},
+            {label: "Natlovers revenue", right: true, cell: (row) => <Money idr={row.vendorPriceIdr} rate={rate} />}
           ]}
         />
         <Pager path="/stockist/products" params={params} page={page} total={total} />
-      </Panel>
+        <RateNote rate={rate} prices />
+      </ListPanel>
     </>
   );
 }

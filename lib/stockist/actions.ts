@@ -11,13 +11,13 @@ import type {ImportResult} from "./write";
 export type Result<T> = {data: T; error?: undefined} | {error: string; data?: undefined};
 
 // Every change in the portal goes through here: admins only, and only messages written for them are shown.
-async function asAdmin<T>(label: string, work: (adminEmail: string) => Promise<T>): Promise<Result<T>> {
+async function asAdmin<T>(label: string, work: (adminEmail: string) => Promise<T>, show = true): Promise<Result<T>> {
   const email = (await getSession())?.user?.email;
   if (!email || !isAdminEmail(email)) return {error: "You are signed out. Refresh the page and sign in again."};
   try {
     const data = await work(email);
     // The updated page comes back in the same answer, so what is on screen is always what was saved.
-    refresh();
+    if (show) refresh();
     return {data};
   } catch (error) {
     if (error instanceof SaleInputError) return {error: error.message};
@@ -30,9 +30,11 @@ const done = async (work: Promise<void>): Promise<true> => {
   return true;
 };
 
+// The three with "false" are saved by controls that already show the change, so they only answer
+// "saved" and the page updates itself once afterwards (components/stockist/quick-save.ts).
 export const saveStockist = async (body: unknown) => asAdmin("Saving a stockist failed", () => write.saveStockist(body));
-export const setTerms = async (id: string, body: unknown) => asAdmin("Saving a stockist's terms failed", () => done(write.setTerms(String(id), body)));
-export const saveOrder = async (ids: string[]) => asAdmin("Saving the order of stockists failed", () => done(orderStockists(ids.map(String))));
+export const setTerms = async (id: string, body: unknown) => asAdmin("Saving a stockist's terms failed", () => done(write.setTerms(String(id), body)), false);
+export const saveOrder = async (ids: string[]) => asAdmin("Saving the order of stockists failed", () => done(orderStockists(ids.map(String))), false);
 export const saveProduct = async (body: unknown) => asAdmin("Saving a stockist product failed", () => write.saveProduct(body));
 export const setArchived = async (kind: "stockist" | "product", id: string, archived: boolean) =>
   asAdmin("Archiving failed", () => done(write.setArchived(kind === "product" ? "product" : "stockist", String(id), Boolean(archived))));
@@ -44,7 +46,7 @@ export const recordSale = async (body: unknown) => asAdmin("Recording a consignm
 export const voidSale = async (id: string) => asAdmin("Voiding a stockist sale failed", (email) => done(write.voidStockistSale(String(id), email)));
 export const createBill = async (stockistId: string, month: string) => asAdmin("Creating a bill failed", (email) => write.createBill({stockistId, month}, email));
 export const cancelBill = async (id: string) => asAdmin("Cancelling a bill failed", () => done(write.cancelBill(String(id))));
-export const setPaid = async (body: unknown) => asAdmin("Marking a payment failed", () => done(write.setPaid(body)));
+export const setPaid = async (body: unknown) => asAdmin("Marking a payment failed", () => done(write.setPaid(body)), false);
 export const addComment = async (body: unknown) => asAdmin("Adding a note failed", (email) => done(write.addComment(body, email)));
 export const createFolder = async (name: string, parentId: string | null) => asAdmin("Making a folder failed", () => write.createFolder({name, parentId}));
 export const renameItem = async (item: unknown, name: string) => asAdmin("Renaming a document failed", () => done(write.renameItem(item, name)));

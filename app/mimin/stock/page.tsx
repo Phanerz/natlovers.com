@@ -23,7 +23,7 @@ export default async function StockPage() {
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#eee4cd] text-forest-700">
           <Warehouse className="h-6 w-6" />
         </div>
-        <h2 className="font-display text-2xl text-forest-900">Inventory tracking isn&rsquo;t built yet</h2>
+        <h2 className="font-display text-2xl text-forest-900">Inventory Tracking Unavailable</h2>
         <p className="max-w-md text-sm leading-6 text-forest-600">
           Raw materials, finished stock, and consignment tracking don&rsquo;t have a database schema yet, so this page
           can&rsquo;t honestly show any numbers. Product listings and their Active/Inactive status are already live in{" "}

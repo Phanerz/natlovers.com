@@ -61,7 +61,7 @@ async function main() {
           // is not in the migration chain. Those gaps are skipped and reported; the atelier migration
           // (0040), the sales one (0043) and anything else must apply cleanly.
           const code = (error as {code?: string}).code;
-          if (entry.tag.startsWith("0040") || entry.tag === "0043_sales" || entry.tag === "0044_stockist_portal" || entry.tag === "0045_stockist_order_payments_folders" || (code !== "42P01" && code !== "42703")) throw error;
+          if (entry.tag.startsWith("0040") || entry.tag === "0043_sales" || entry.tag === "0044_stockist_portal" || entry.tag === "0045_stockist_order_payments_folders" || entry.tag === "0046_exchange_rates" || (code !== "42P01" && code !== "42703")) throw error;
           skipped.push(`${entry.tag}: ${(error as Error).message}`);
         }
       }

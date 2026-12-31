@@ -7,7 +7,7 @@ export default async function NewProductPage() {
   if (await signedOut()) return null;
   return (
     <>
-      <PageHead title="Add product" back={{href: "/stockist/products", label: "Products"}} />
+      <PageHead title="Add Product" back={{href: "/stockist/products", label: "Products"}} />
       <Panel><ProductForm catalogue={await catalogueOptions()} /></Panel>
     </>
   );

@@ -7,7 +7,7 @@ import type {AddonOrderLine} from "@/lib/addon-shared";
 import {orderStatusLabels} from "@/lib/order-status";
 import {DEFAULT_PAGE_SIZE, PageSize, PaginationBar} from "./pagination-bar";
 import {toWhatsAppLink} from "@/lib/contact";
-import {formatOrderTotal} from "@/lib/format";
+import {OrderTotal, useMoney, withRate} from "@/components/money";
 import {formatSerial} from "@/lib/sale-shared";
 import {Toast, ToastState} from "./toast";
 import {useConfirm} from "./use-confirm";
@@ -21,6 +21,7 @@ type AdminOrder = {
   totalIdr: number;
   currency?: string;
   totalUsdCents?: number | null;
+  rate?: number | null;
   createdAt: string;
   customerName: string | null;
   customerEmail: string | null;
@@ -64,10 +65,6 @@ function StatusBadge({status}: {status: string}) {
       {label}
     </span>
   );
-}
-
-function formatIdr(value: number) {
-  return `Rp${value.toLocaleString("en-GB")}`;
 }
 
 function formatDate(value: string) {
@@ -149,6 +146,7 @@ function TrackingForm({order, onSave, saving}: {order: AdminOrder; onSave: (cour
 }
 
 export function ManageOrdersPanel() {
+  const {format} = useMoney();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -360,7 +358,7 @@ export function ManageOrdersPanel() {
                             config={item.config}
                             addons={item.addons}
                             currency={order.currency}
-                            formatMoney={formatIdr}
+                            formatMoney={(idr) => format(withRate(idr, order.rate))}
                             className="text-forest-600"
                           />
                         </li>
@@ -369,8 +367,7 @@ export function ManageOrdersPanel() {
                   </td>
                   <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700">
                     <span>
-                      {formatOrderTotal(order)}
-                      {order.currency === "USD" ? <span className="ml-1.5 rounded-full bg-[#e8efe0] px-2 py-0.5 text-[10px] font-semibold text-forest-700">USD</span> : null}
+                      <OrderTotal order={order} />
                     </span>
                   </td>
                   <td data-label="Status" className="py-3 pr-3">

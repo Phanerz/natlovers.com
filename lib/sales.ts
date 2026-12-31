@@ -3,6 +3,7 @@ import {z} from "zod";
 import {bagMaterials, shopProductTypes, shopShapes, shopSizes} from "@/app/catalogue/shop-data";
 import type {ShopMaterial, ShopProductType, ShopShape, ShopSize} from "@/app/catalogue/shop-data";
 import {db, locations, orderItems, orders, products, saleCounter, saleDocuments, saleItems, sales, users} from "@/lib/db";
+import {rateOn} from "@/lib/rates";
 import type {Tx} from "@/lib/limits";
 import {buildSku, skuProblem} from "@/lib/product-sku";
 import {
@@ -412,10 +413,12 @@ function toDocumentView(row: {id: string; kind: string; fileName: string; conten
 async function toViews(rows: (typeof sales.$inferSelect)[]): Promise<SaleView[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
-  const [itemRows, documentRows] = await Promise.all([
+  const [rateRows, itemRows, documentRows] = await Promise.all([
+    db.select({id: sales.id, rate: rateOn(sales.soldOn)}).from(sales).where(inArray(sales.id, ids)),
     db.select().from(saleItems).where(inArray(saleItems.saleId, ids)).orderBy(asc(saleItems.position)),
     db.select(documentColumns).from(saleDocuments).where(inArray(saleDocuments.saleId, ids)).orderBy(asc(saleDocuments.createdAt))
   ]);
+  const rates = new Map(rateRows.map((row) => [row.id, row.rate]));
   return rows.map((row) => ({
     id: row.id,
     // Past sales brought into the stockist portal have no number, and are never read through here.
@@ -436,6 +439,7 @@ async function toViews(rows: (typeof sales.$inferSelect)[]): Promise<SaleView[]>
     currency: row.currency,
     totalIdr: row.totalIdr,
     totalUsdCents: row.totalUsdCents,
+    rate: rates.get(row.id) ?? null,
     recordedByEmail: row.recordedByEmail,
     voidedAt: row.voidedAt?.toISOString() ?? null,
     voidedByEmail: row.voidedByEmail,

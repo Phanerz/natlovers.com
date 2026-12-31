@@ -1,5 +1,5 @@
 import Image from "next/image";
-import {formatOrderTotal} from "@/lib/format";
+import {Money, OrderTotal} from "@/components/money";
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {ArrowLeft, Mail, MapPin, MessageCircle} from "lucide-react";
@@ -9,10 +9,6 @@ import {orderStatusLabels} from "@/lib/order-status";
 export const metadata = {
   robots: {index: false, follow: false}
 };
-
-function formatIdr(value: number) {
-  return `Rp${value.toLocaleString("en-GB")}`;
-}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
@@ -107,8 +103,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
         </div>
         <div className="rounded-xl border border-[#d4c5ab] bg-[#fffaf1] p-4">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest-500">Total Spent</p>
-          <p className="mt-1 font-display text-2xl text-forest-900">{formatIdr(customer.totalSpentIdr)}
-            {customer.totalSpentUsdCents > 0 ? <span className="ml-2 text-base text-forest-600">+ {formatOrderTotal({currency: "USD", totalIdr: 0, totalUsdCents: customer.totalSpentUsdCents})}</span> : null}</p>
+          <p className="mt-1 font-display text-2xl text-forest-900"><Money {...customer.totalSpent} /></p>
         </div>
         <div className="rounded-xl border border-[#d4c5ab] bg-[#fffaf1] p-4">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest-500">First Order</p>
@@ -149,7 +144,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
                       </td>
                       <td data-label="Date" className="py-3 pr-3 whitespace-nowrap text-forest-600">{formatDate(order.createdAt)}</td>
                       <td data-label="Items" className="py-3 pr-3 text-forest-700">{order.itemCount}</td>
-                      <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700">{formatOrderTotal(order)}</td>
+                      <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700"><OrderTotal order={order} /></td>
                       <td data-label="Status" className="py-3">
                         <StatusBadge status={order.status} />
                       </td>

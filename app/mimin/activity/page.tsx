@@ -22,7 +22,7 @@ export default async function ActivityPage() {
     <div className="space-y-6">
       <div>
         <p className="muted">Admin, {session?.user?.email ?? ""}</p>
-        <h1 className="mt-2 font-display text-3xl text-forest-900">Customer activity</h1>
+        <h1 className="mt-2 font-display text-3xl text-forest-900">Customer Activity</h1>
         <p className="mt-1 text-sm text-forest-700">What customers have lately ordered, put in their bag, or liked. It refreshes by itself.</p>
       </div>
 
@@ -36,7 +36,7 @@ export default async function ActivityPage() {
 
         <section className="card h-fit space-y-3 p-5 sm:p-6">
           <div>
-            <h2 className="font-display text-xl text-forest-900">Where new visitors come from</h2>
+            <h2 className="font-display text-xl text-forest-900">New Visitor Sources</h2>
             <p className="mt-1 text-sm text-forest-600">
               Last 30 days. Counted once per new device, only for visitors who allowed Analytics in the cookie notice. No names or identifiers are kept.
             </p>

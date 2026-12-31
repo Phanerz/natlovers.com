@@ -74,7 +74,7 @@ export function AtelierPanel({
       {setupError ? <p className="card p-4 text-sm text-[#8a4a1f]">{setupError}</p> : null}
 
       <section className="card space-y-4 p-6">
-        <h2 className="font-display text-xl text-forest-900">This month, {monthLabel}</h2>
+        <h2 className="font-display text-xl text-forest-900">Current Month: {monthLabel}</h2>
         <p className="text-sm text-forest-600">
           Counted: orders awaiting transfer that have not expired, paid orders and shipped orders. Cancelled and expired orders free
           their places. Only made-to-order pieces are counted: ready-to-ship products are limited by their stock instead. Calendar
@@ -137,7 +137,7 @@ export function AtelierPanel({
       </section>
 
       <section className="card space-y-3 p-6">
-        <h2 className="font-display text-xl text-forest-900">Changes to limits</h2>
+        <h2 className="font-display text-xl text-forest-900">Limit History</h2>
         {rows.length ? (
           <div className="overflow-x-auto">
             <table className="stack-table w-full text-left text-sm text-forest-800">

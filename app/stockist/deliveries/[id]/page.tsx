@@ -1,9 +1,10 @@
 import {notFound} from "next/navigation";
+import {Money} from "@/components/money";
 import {DeliveryForm, PressButton, PrintButton, ReceiveForm} from "@/components/stockist/forms";
 import {Attached, Notes} from "@/components/stockist/notes";
 import {DataTable, Facts, PageHead, Panel, StatePill} from "@/components/stockist/ui";
 import {getAllStock, getDelivery, productOptions, stockistOptions} from "@/lib/stockist/read";
-import {dealTypeLabels, formatDay, rupiah, type DealType} from "@/lib/stockist/shared";
+import {dealTypeLabels, formatDay, type DealType} from "@/lib/stockist/shared";
 import {signedOut} from "../../page-guard";
 
 // Deliveries and returns both open here.
@@ -41,14 +42,14 @@ export default async function DeliveryPage({params}: {params: Promise<{id: strin
           empty=""
           columns={[
             {label: "Product", cell: (row) => <>{row.name}<span className="block text-xs font-normal text-forest-500">{[row.code, row.variant].filter(Boolean).join(" · ")}</span></>},
-            ...(sells ? [{label: "Price each", right: true, cell: (row: (typeof delivery.items)[number]) => rupiah(row.unitPriceIdr)}] : []),
+            ...(sells ? [{label: "Price each", right: true, cell: (row: (typeof delivery.items)[number]) => <Money idr={row.unitPriceIdr} rate={delivery.rate} />}] : []),
             {label: isReturn ? "Sent back" : "Delivered", right: true, cell: (row) => row.quantity},
-            {label: "Received", right: true, cell: (row) => row.received ?? "–"},
-            ...(sells ? [] : [{label: "There now", right: true, cell: (row: (typeof delivery.items)[number]) => row.onHand}]),
-            {label: "Balance", right: true, cell: (row) => (row.received === null ? "–" : row.quantity - row.received)}
+            {label: "Arrived", right: true, cell: (row) => row.received ?? "–"},
+            ...(sells ? [] : [{label: "Stock at store", right: true, cell: (row: (typeof delivery.items)[number]) => row.onHand}]),
+            {label: "Missing", right: true, cell: (row) => (row.received === null ? "–" : row.quantity - row.received)}
           ]}
         />
-        {sells ? <p className="text-right text-sm text-forest-700">Total <span className="text-lg font-semibold text-forest-900">{rupiah(total)}</span></p> : null}
+        {sells ? <p className="text-right text-sm text-forest-700">Total <span className="text-lg font-semibold text-forest-900"><Money idr={total} rate={delivery.rate} /></span></p> : null}
         <div className="hidden grid-cols-2 gap-10 pt-16 text-sm text-forest-800 print:grid">
           <p className="border-t border-forest-700 pt-2">Sent by</p>
           <p className="border-t border-forest-700 pt-2">Received by</p>
@@ -56,7 +57,7 @@ export default async function DeliveryPage({params}: {params: Promise<{id: strin
       </Panel>
       {form ? (
         <div className="space-y-6 print:hidden">
-          <Panel title={isReturn ? "Mark the return as received" : "Mark the delivery as received"}>
+          <Panel title={isReturn ? "Confirm Return" : "Confirm Delivery"}>
             <ReceiveForm key={delivery.updatedAt.getTime()} id={delivery.id} isReturn={isReturn} sells={sells} items={delivery.items} />
           </Panel>
           <Panel title={isReturn ? "Change the return" : "Change the delivery"}><DeliveryForm key={delivery.updatedAt.getTime()} kind={isReturn ? "return" : "delivery"} stockists={form[0]} products={form[1]} stock={form[2]} delivery={delivery} /></Panel>

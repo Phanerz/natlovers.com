@@ -323,6 +323,13 @@
       "when": 1798699374651,
       "tag": "0045_stockist_order_payments_folders",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798703619184,
+      "tag": "0046_exchange_rates",
+      "breakpoints": true
     }
   ]
 }

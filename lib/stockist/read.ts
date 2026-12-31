@@ -1,7 +1,10 @@
 import {and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lte, or, sql, type SQL} from "drizzle-orm";
 import {db, locations, products, saleItems, sales, stockistBills, stockistComments, stockistDeliveries, stockistDeliveryItems, stockistFiles, stockistFolders, stockistProducts, stockists} from "@/lib/db";
+import type {Amount} from "@/lib/format";
+import {inBoth, rateOn} from "@/lib/rates";
 import {jakartaDate} from "@/lib/sale-shared";
-import {PAGE_SIZE, parseDay, type DeliveryKind} from "./shared";
+import {addWaiting, type OverviewRow, type Waiting} from "@/lib/stockist/overview";
+import {pageSize, parseDay, type DeliveryKind} from "./shared";
 import {stockMoves} from "./write";
 
 // Everything the stockist portal shows. Lists are filtered, added up and cut into pages by the
@@ -18,6 +21,8 @@ const search = (text: string, columns: Parameters<typeof ilike>[0][]): SQL | und
   and(...text.split(/\s+/).filter(Boolean).slice(0, 8).map((word) => or(...columns.map((column) => ilike(column, `%${word.replace(/[\\%_]/g, "\\$&")}%`)))));
 
 export type Page<T> = {rows: T[]; total: number; page: number};
+// Nothing added up is zero in both currencies; only a missing exchange rate leaves the dollars unknown.
+const summed = (idr: number, usd: number | null): Amount => ({idr, usd: usd ?? (idr ? null : 0)});
 
 // ---- Stockists and products ----
 
@@ -95,8 +100,9 @@ export async function searchProducts(params: Params) {
     search(one(params, "q"), [stockistProducts.name, stockistProducts.code, stockistProducts.variant])
   );
   const page = pageOf(params);
+  const size = pageSize(params.size);
   const [rows, [{value}]] = await Promise.all([
-    db.select({id: stockistProducts.id, code: stockistProducts.code, name: stockistProducts.name, variant: stockistProducts.variant, productSlug: stockistProducts.productSlug, retailPriceIdr: stockistProducts.retailPriceIdr, vendorPriceIdr: stockistProducts.vendorPriceIdr, photo}).from(stockistProducts).leftJoin(products, eq(products.slug, stockistProducts.productSlug)).where(where).orderBy(asc(stockistProducts.name), asc(stockistProducts.id)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
+    db.select({id: stockistProducts.id, code: stockistProducts.code, name: stockistProducts.name, variant: stockistProducts.variant, productSlug: stockistProducts.productSlug, retailPriceIdr: stockistProducts.retailPriceIdr, vendorPriceIdr: stockistProducts.vendorPriceIdr, photo}).from(stockistProducts).leftJoin(products, eq(products.slug, stockistProducts.productSlug)).where(where).orderBy(asc(stockistProducts.name), asc(stockistProducts.id)).limit(size).offset((page - 1) * size),
     db.select({value: count()}).from(stockistProducts).where(where)
   ]);
   return {rows, total: value, page};
@@ -126,6 +132,7 @@ export async function searchDeliveries(kind: DeliveryKind, params: Params) {
     search(one(params, "q"), [stockistDeliveries.reference, stockistDeliveries.internalReference, stockists.name])
   );
   const page = pageOf(params);
+  const size = pageSize(params.size);
   const [rows, [{value}]] = await Promise.all([
     db
       .select({
@@ -137,8 +144,8 @@ export async function searchDeliveries(kind: DeliveryKind, params: Params) {
       .innerJoin(stockists, eq(stockists.id, stockistDeliveries.stockistId))
       .where(where)
       .orderBy(desc(stockistDeliveries.deliveredOn), desc(stockistDeliveries.reference))
-      .limit(PAGE_SIZE)
-      .offset((page - 1) * PAGE_SIZE),
+      .limit(size)
+      .offset((page - 1) * size),
     db.select({value: count()}).from(stockistDeliveries).innerJoin(stockists, eq(stockists.id, stockistDeliveries.stockistId)).where(where)
   ]);
   return {rows, total: value, page};
@@ -146,7 +153,7 @@ export async function searchDeliveries(kind: DeliveryKind, params: Params) {
 
 export async function getDelivery(id: string) {
   const [row] = await db
-    .select({delivery: stockistDeliveries, stockist: stockists, saleSerial: sales.serial, saleStatus: sales.status})
+    .select({delivery: stockistDeliveries, rate: rateOn(stockistDeliveries.deliveredOn), stockist: stockists, saleSerial: sales.serial, saleStatus: sales.status})
     .from(stockistDeliveries)
     .innerJoin(stockists, eq(stockists.id, stockistDeliveries.stockistId))
     .leftJoin(sales, eq(sales.id, stockistDeliveries.saleId))
@@ -165,7 +172,7 @@ export async function getDelivery(id: string) {
     getStock(row.stockist.id)
   ]);
   const onHand = new Map(stock.map((item) => [item.productId, item.onHand]));
-  return {...row.delivery, stockist: row.stockist, saleSerial: row.saleSerial, saleStatus: row.saleStatus, items: items.map((item) => ({...item, onHand: onHand.get(item.productId) ?? 0}))};
+  return {...row.delivery, rate: row.rate, stockist: row.stockist, saleSerial: row.saleSerial, saleStatus: row.saleStatus, items: items.map((item) => ({...item, onHand: onHand.get(item.productId) ?? 0}))};
 }
 
 // ---- Sales report ----
@@ -199,7 +206,7 @@ const lineColumns = {
   id: saleItems.id, saleId: sales.id, serial: sales.serial, soldOn: sales.soldOn, orderNumber: sales.referenceNumber, sku: saleItems.sku, productName: saleItems.productName, stockistName: stockists.name,
   channel: sales.channel, status: sales.status, paid: sales.paid, paidOn: sales.paidOn, billId: sales.billId, billNumber: stockistBills.number, quantity: saleItems.quantity, priceIdr: saleItems.priceIdr,
   taxPct: saleItems.taxPct, discPct: saleItems.discPct, fixDiscIdr: saleItems.fixDiscIdr, partnerDiscPct: saleItems.partnerDiscPct, sharePct: saleItems.sharePct,
-  shareIdr: saleItems.shareIdr, partnerDiscIdr: saleItems.partnerDiscIdr, netIdr: lineNet, payoutIdr: linePayout,
+  shareIdr: saleItems.shareIdr, partnerDiscIdr: saleItems.partnerDiscIdr, netIdr: lineNet, payoutIdr: linePayout, rate: rateOn(sales.soldOn),
   photo: sql<string | null>`coalesce(${saleItems.imageUrl}, ${stockistProducts.images}[1], ${products.images}[1])`
 };
 const salesLines = (where: SQL | undefined) =>
@@ -218,54 +225,82 @@ export type SalesLine = Awaited<ReturnType<typeof salesLines>>[number];
 export async function searchSales(params: Params) {
   const where = salesWhere(params);
   const page = pageOf(params);
+  const size = pageSize(params.size);
   const [rows, [totals]] = await Promise.all([
-    salesLines(where).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
+    salesLines(where).limit(size).offset((page - 1) * size),
     db
       .select({
         lines: count(), orders: sql<number>`count(distinct ${sales.id})::int`, pieces: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::int`,
         gross: sql<number>`coalesce(sum(${saleItems.priceIdr}::bigint * ${saleItems.quantity}), 0)::float8`, net: sql<number>`coalesce(sum(${lineNet}), 0)::float8`,
-        unpaid: sql<number>`coalesce(sum(${linePayout}) filter (where not ${sales.paid}), 0)::float8`, payout: sql<number>`coalesce(sum(${linePayout}), 0)::float8`
+        unpaid: sql<number>`coalesce(sum(${linePayout}) filter (where not ${sales.paid}), 0)::float8`, payout: sql<number>`coalesce(sum(${linePayout}), 0)::float8`,
+        // In dollars every line is converted at its own day's rate first, and then added up.
+        netUsd: sql<number | null>`sum(${lineNet} / ${rateOn(sales.soldOn)})::float8`,
+        unpaidUsd: sql<number | null>`(sum(${linePayout} / ${rateOn(sales.soldOn)}) filter (where not ${sales.paid}))::float8`, payoutUsd: sql<number | null>`sum(${linePayout} / ${rateOn(sales.soldOn)})::float8`
       })
       .from(saleItems)
       .innerJoin(sales, eq(sales.id, saleItems.saleId))
       .innerJoin(stockists, eq(stockists.id, sales.stockistId))
       .where(where)
   ]);
-  return {rows, total: totals.lines, totals, page, ...salesPeriod(params)};
+  const {lines, orders, pieces, gross, net, netUsd, payout, payoutUsd, unpaid, unpaidUsd} = totals;
+  return {rows, total: lines, totals: {orders, pieces, gross, net: summed(net, netUsd), payout: summed(payout, payoutUsd), unpaid: summed(unpaid, unpaidUsd)}, page, ...salesPeriod(params)};
 }
 
 export const allSalesLines = (params: Params) => salesLines(salesWhere(params)).limit(50_000);
 
 // ---- Payments and bills ----
 
-export type Payment = {id: string; stockistId: string; stockistName: string; month: string; billId: string | null; billNumber: string | null; sales: number; pieces: number; amount: number; owed: number; unpaid: number; paidOn: string | null; billable: boolean};
+export type Payment = {id: string; stockistId: string; stockistName: string; month: string; billId: string | null; billNumber: string | null; sales: number; pieces: number; amount: Amount; unpaid: number; paidOn: string | null; billable: boolean};
 
 // What each stockist sold in each month, and whether the money for it has arrived. Past sales count
 // too. Sales added after a month's bill was made are a line of their own.
-export async function searchPayments(params: Params): Promise<Page<Payment> & {owed: number}> {
+export async function searchPayments(params: Params): Promise<Page<Payment> & {owed: Amount}> {
   const stockistId = one(params, "stockist");
   const paid = one(params, "paid");
   const page = pageOf(params);
-  const rows = await db.execute<{stockist_id: string; name: string; month: string; bill_id: string | null; number: string | null; sales: number; pieces: number; amount: number; owed: number; unpaid: number; paid_on: string | null; billable: boolean; found: number; owed_in_all: number}>(sql`
+  const size = pageSize(params.size);
+  const rows = await db.execute<{stockist_id: string; name: string; month: string; bill_id: string | null; number: string | null; sales: number; pieces: number; amount: number; amount_usd: number | null; unpaid: number; paid_on: string | null; billable: boolean; found: number; owed_in_all: number; owed_in_all_usd: number | null}>(sql`
     with months as (
       select s.stockist_id, st.name, to_char(s.sold_on, 'YYYY-MM') as month, s.bill_id, b.number, count(*)::int as sales,
         coalesce(sum((select sum(i.quantity) from sale_items i where i.sale_id = s.id)), 0)::int as pieces,
         sum(coalesce(s.payout_idr, s.total_idr))::float8 as amount, coalesce(sum(coalesce(s.payout_idr, s.total_idr)) filter (where not s.paid), 0)::float8 as owed,
+        sum(coalesce(s.payout_idr, s.total_idr) / idr_per_usd(s.sold_on))::float8 as amount_usd, (sum(coalesce(s.payout_idr, s.total_idr) / idr_per_usd(s.sold_on)) filter (where not s.paid))::float8 as owed_usd,
         (count(*) filter (where not s.paid))::int as unpaid, max(s.paid_on)::text as paid_on, bool_or(s.source <> 'import') as billable
       from sales s join stockists st on st.id = s.stockist_id left join stockist_bills b on b.id = s.bill_id
       where s.status = 'confirmed' ${stockistId ? sql`and s.stockist_id = ${stockistId}` : sql``}
       group by 1, 2, 3, 4, 5
     )
-    select *, count(*) over ()::int as found, sum(owed) over ()::float8 as owed_in_all from months
+    select *, count(*) over ()::int as found, sum(owed) over ()::float8 as owed_in_all, sum(owed_usd) over ()::float8 as owed_in_all_usd from months
     ${paid === "yes" ? sql`where unpaid = 0` : paid === "no" ? sql`where unpaid > 0` : sql``}
-    order by month desc, name, number limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}`);
+    order by month desc, name, number limit ${size} offset ${(page - 1) * size}`);
   return {
     rows: [...rows].map((row) => ({
       id: [row.stockist_id, row.month, row.bill_id].join("|"), stockistId: row.stockist_id, stockistName: row.name, month: row.month, billId: row.bill_id, billNumber: row.number,
-      sales: row.sales, pieces: row.pieces, amount: row.amount, owed: row.owed, unpaid: row.unpaid, paidOn: row.paid_on, billable: row.billable && !row.bill_id
+      sales: row.sales, pieces: row.pieces, amount: summed(row.amount, row.amount_usd), unpaid: row.unpaid, paidOn: row.paid_on, billable: row.billable && !row.bill_id
     })),
-    total: rows[0]?.found ?? 0, page, owed: rows[0]?.owed_in_all ?? 0
+    total: rows[0]?.found ?? 0, page, owed: summed(rows[0]?.owed_in_all ?? 0, rows[0]?.owed_in_all_usd ?? null)
   };
+}
+
+// All that was sold through stockists, and how much of it they still have to pay, whichever view is open.
+export async function paymentTotals(stockistId: string) {
+  const amount = sql`coalesce(${sales.payoutIdr}, ${sales.totalIdr})`;
+  const [row] = await db
+    .select({
+      idr: sql<number>`coalesce(sum(${amount}), 0)::float8`, usd: sql<number | null>`sum(${amount} / ${rateOn(sales.soldOn)})::float8`,
+      owed: sql<number>`coalesce(sum(${amount}) filter (where not ${sales.paid}), 0)::float8`, owedUsd: sql<number | null>`coalesce(sum(${amount} / ${rateOn(sales.soldOn)}) filter (where not ${sales.paid}), 0)::float8`,
+      orders: count(), open: sql<number>`(count(*) filter (where not ${sales.paid}))::int`
+    })
+    .from(sales)
+    .where(and(eq(sales.status, "confirmed"), isNotNull(sales.stockistId), stockistId ? eq(sales.stockistId, stockistId) : undefined));
+  const [all, unpaid] = [summed(row.idr, row.usd), summed(row.owed, row.owedUsd)];
+  return {all, unpaid, paid: {idr: all.idr - unpaid.idr, usd: all.usd === null || unpaid.usd === null ? null : all.usd - unpaid.usd}, orders: row.orders, open: row.open};
+}
+
+// The day of the first sale at a stockist: how far back the periods go.
+export async function firstSaleDay(): Promise<string> {
+  const [row] = await db.select({day: sql<string | null>`min(${sales.soldOn})::text`}).from(sales).where(and(eq(sales.status, "confirmed"), isNotNull(sales.stockistId)));
+  return row.day ?? jakartaDate();
 }
 
 export async function getBill(id: string) {
@@ -323,60 +358,46 @@ export async function getFile(id: string) {
   return row ?? null;
 }
 
-// ---- Year on year, every channel ----
+// ---- The sales overview, every channel ----
 
-export type YearCell = {sales: number; earned: number; pieces: number};
-const empty = (): YearCell => ({sales: 0, earned: 0, pieces: 0});
-const add = (a: YearCell, b: YearCell): YearCell => ({sales: a.sales + b.sales, earned: a.earned + b.earned, pieces: a.pieces + b.pieces});
-
-// The chosen year beside the one before it. While a year is still running, "before" stops at the
-// same day last year, so half a year is never measured against a full one.
-export async function getOverview(yearParam: string) {
+// Every confirmed sale, added up by month and outlet, and what still has to happen at each stockist.
+// The page works out the chosen year and outlet from this itself (see overview.ts).
+export async function getOverviewData() {
   const today = jakartaDate();
-  const thisYear = Number(today.slice(0, 4));
-  const year = /^\d{4}$/.test(yearParam) && Number(yearParam) >= 2000 && Number(yearParam) <= thisYear ? Number(yearParam) : thisYear;
-  const running = year === thisYear;
-  const cutoff = today.slice(5);
-  const [rows, years, drafts, [unpaid]] = await Promise.all([
-    db.execute<{y: number; m: number; channel: string; stockist: string | null; grp: string | null; counted: boolean; total: number; earned: number; pieces: number}>(sql`
-      select extract(year from s.sold_on)::int as y, extract(month from s.sold_on)::int as m, s.channel, coalesce(st.name, s.location_name) as stockist, st.group_name as grp,
-        ${running ? sql`to_char(s.sold_on, 'MM-DD') <= ${cutoff}` : sql`true`} as counted,
-        sum(s.total_idr)::float8 as total, sum(coalesce(s.payout_idr, s.total_idr))::float8 as earned, coalesce(sum((select sum(i.quantity) from sale_items i where i.sale_id = s.id)), 0)::int as pieces
+  const columns = {currency: sql`s.currency`, usdCents: sql`s.total_usd_cents`, rate: sql`idr_per_usd(s.sold_on)`};
+  const paid = inBoth({...columns, idr: sql`s.total_idr`});
+  const earned = inBoth({...columns, idr: sql`coalesce(s.payout_idr, s.total_idr)`});
+  const owed = sql`coalesce(${sales.payoutIdr}, ${sales.totalIdr})`;
+  const [rows, drafts, unpaid] = await Promise.all([
+    db.execute<{y: number; m: number; channel: string; stockist: string | null; place: string | null; grp: string | null; counted: boolean; paid: number; paid_usd: number | null; earned: number; earned_usd: number | null; pieces: number}>(sql`
+      select extract(year from s.sold_on)::int as y, extract(month from s.sold_on)::int as m, s.channel, s.stockist_id as stockist, coalesce(st.name, s.location_name) as place, st.group_name as grp,
+        to_char(s.sold_on, 'MM-DD') <= ${today.slice(5)} as counted,
+        sum(${paid.idr})::float8 as paid, sum(${paid.usd})::float8 as paid_usd, sum(${earned.idr})::float8 as earned, sum(${earned.usd})::float8 as earned_usd,
+        coalesce(sum((select sum(i.quantity) from sale_items i where i.sale_id = s.id)), 0)::int as pieces
       from sales s left join stockists st on st.id = s.stockist_id
-      where s.status = 'confirmed' and s.sold_on >= ${`${year - 1}-01-01`} and s.sold_on < ${`${year + 1}-01-01`}
-      group by 1, 2, 3, 4, 5, 6`),
-    db.execute<{y: number}>(sql`select distinct extract(year from sold_on)::int as y from sales where status = 'confirmed' order by 1 desc`),
-    db.select({kind: stockistDeliveries.kind, value: count()}).from(stockistDeliveries).where(eq(stockistDeliveries.status, "draft")).groupBy(stockistDeliveries.kind),
-    db.select({amount: sql<number>`coalesce(sum(coalesce(${sales.payoutIdr}, ${sales.totalIdr})), 0)::float8`, orders: count()}).from(sales).where(and(eq(sales.status, "confirmed"), isNotNull(sales.stockistId), eq(sales.paid, false)))
+      where s.status = 'confirmed'
+      group by 1, 2, 3, 4, 5, 6, 7`),
+    db
+      .select({stockistId: stockistDeliveries.stockistId, kind: stockistDeliveries.kind, value: count()})
+      .from(stockistDeliveries)
+      .where(eq(stockistDeliveries.status, "draft"))
+      .groupBy(stockistDeliveries.stockistId, stockistDeliveries.kind),
+    db
+      .select({stockistId: sales.stockistId, idr: sql<number>`coalesce(sum(${owed}), 0)::float8`, usd: sql<number | null>`sum(${owed} / ${rateOn(sales.soldOn)})::float8`, orders: count()})
+      .from(sales)
+      .where(and(eq(sales.status, "confirmed"), isNotNull(sales.stockistId), eq(sales.paid, false)))
+      .groupBy(sales.stockistId)
   ]);
-
-  const months = Array.from({length: 12}, () => ({now: empty(), before: empty()}));
-  const total = {now: empty(), before: empty()};
-  const channels = new Map<string, {now: YearCell; before: YearCell}>();
-  const places = new Map<string, {name: string; group: string | null; now: YearCell; before: YearCell}>();
-  for (const row of rows) {
-    const cell = {sales: row.total, earned: row.earned, pieces: row.pieces};
-    const side = row.y === year ? "now" : "before";
-    // The chart shows last year's whole months; the comparisons only what falls before today's date.
-    months[row.m - 1][side] = add(months[row.m - 1][side], cell);
-    if (side === "before" && !row.counted) continue;
-    total[side] = add(total[side], cell);
-    const channel = channels.get(row.channel) ?? {now: empty(), before: empty()};
-    channel[side] = add(channel[side], cell);
-    channels.set(row.channel, channel);
-    if (row.stockist && (row.channel === "consignment" || row.channel === "beli_putus")) {
-      const place = places.get(row.stockist) ?? {name: row.stockist, group: row.grp, now: empty(), before: empty()};
-      place[side] = add(place[side], cell);
-      places.set(row.stockist, place);
-    }
-  }
+  const waiting: Record<string, Waiting> = {};
+  const at = (stockistId: string) => (waiting[stockistId] ??= addWaiting([]));
+  for (const row of drafts) at(row.stockistId)[row.kind as DeliveryKind] += row.value;
+  for (const row of unpaid) at(row.stockistId!).unpaid = {amount: summed(row.idr, row.usd), orders: row.orders};
   return {
-    year, running, cutoff: today, months, total,
-    channels: ["consignment", "beli_putus", "direct", "website"].map((channel) => ({channel, ...(channels.get(channel) ?? {now: empty(), before: empty()})})),
-    places: [...places.values()].sort((a, b) => b.now.earned - a.now.earned || b.before.earned - a.before.earned),
-    years: [...new Set([thisYear, year, ...[...years].map((row) => row.y)])].sort((a, b) => b - a),
-    unpaid,
-    drafts: {delivery: drafts.find((row) => row.kind === "delivery")?.value ?? 0, return: drafts.find((row) => row.kind === "return")?.value ?? 0}
+    today,
+    waiting,
+    rows: [...rows].map((row): OverviewRow => ({
+      year: row.y, month: row.m, channel: row.channel, stockistId: row.stockist, place: row.channel === "consignment" || row.channel === "beli_putus" ? row.place : null, group: row.grp, counted: row.counted,
+      cell: {sales: summed(row.paid, row.paid_usd), earned: summed(row.earned, row.earned_usd), pieces: row.pieces}
+    }))
   };
 }
-export type Overview = Awaited<ReturnType<typeof getOverview>>;

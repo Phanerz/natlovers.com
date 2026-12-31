@@ -2,68 +2,39 @@
 
 import {useEffect, useRef, useState, type KeyboardEvent, type PointerEvent} from "react";
 import {GripVertical} from "lucide-react";
-import {saveOrder, setTerms, type Result} from "@/lib/stockist/actions";
+import {saveOrder, setTerms} from "@/lib/stockist/actions";
 import type {StockistRow} from "@/lib/stockist/read";
 import {dealTypeLabels, dealTypes, formatDay, type DealType} from "@/lib/stockist/shared";
+import {Dropdown} from "./glass";
+import {useQuickSave, type SaveState} from "./quick-save";
 import {Pill, RowLink} from "./ui";
-import {usePending} from "./use-pending";
 
 // The list of stockists: drag a row to change the order here and on the Outlets page, and set the
 // arrangement and the Natlovers share right in the row. Every change saves by itself.
 
-type State = {kind: "idle" | "saving" | "saved"} | {kind: "error"; message: string};
-
-// Saves the newest value, one save at a time, so a slow early save can never overwrite a later one.
-function useAutoSave<T>(work: (value: T) => Promise<Result<true>>, onError?: () => void) {
-  const [state, setState] = useState<State>({kind: "idle"});
-  const [, start] = usePending();
-  const waiting = useRef<{value: T} | null>(null);
-  const running = useRef(false);
-  function save(value: T) {
-    waiting.current = {value};
-    setState({kind: "saving"});
-    if (running.current) return;
-    running.current = true;
-    start(async () => {
-      let message: string | undefined;
-      while (waiting.current) {
-        const {value: next} = waiting.current;
-        waiting.current = null;
-        message = (await work(next).catch(() => ({error: "Not saved: could not reach the server. Please try again."}))).error;
-      }
-      running.current = false;
-      if (message) onError?.();
-      setState(message ? {kind: "error", message} : {kind: "saved"});
-    });
-  }
-  return {state, setState, save};
-}
-
-const Saved = ({state}: {state: State}) => (
+const Saved = ({state}: {state: SaveState}) => (
   <span role={state.kind === "error" ? "alert" : "status"} className={`block min-h-4 text-xs ${state.kind === "error" ? "font-medium text-[#a4402b]" : "text-[#3f7a4a]"}`}>
     {state.kind === "error" ? state.message : state.kind === "saving" ? "Saving..." : state.kind === "saved" ? "Saved" : ""}
   </span>
 );
 
-const control = "h-11 w-full min-w-0 rounded-lg border border-[#d4c5ab] bg-[#fffdf9] text-sm font-medium text-forest-900 outline-none focus:border-forest-400";
+const control = "glass-field h-11 w-full min-w-0 rounded-full text-sm font-medium text-forest-900 outline-none focus:border-forest-400";
 const small = "text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-500";
 
 function DealSelect({row}: {row: StockistRow}) {
   const [deal, setDeal] = useState(row.dealType);
-  const {state, save} = useAutoSave((dealType: string) => setTerms(row.id, {dealType}), () => setDeal(row.dealType));
+  const {state, save} = useQuickSave((dealType: string) => setTerms(row.id, {dealType}), () => setDeal(row.dealType));
   return (
     <div>
-      <select
-        aria-label={`Arrangement with ${row.name}`}
+      <Dropdown
+        label={`Arrangement with ${row.name}`}
         value={deal}
-        onChange={(event) => {
-          setDeal(event.target.value);
-          save(event.target.value);
+        options={dealTypes.map((type: DealType) => ({value: type, label: dealTypeLabels[type]}))}
+        onChange={(value) => {
+          setDeal(value);
+          save(value);
         }}
-        className={`${control} px-3`}
-      >
-        {dealTypes.map((type: DealType) => <option key={type} value={type}>{dealTypeLabels[type]}</option>)}
-      </select>
+      />
       <Saved state={state} />
     </div>
   );
@@ -74,7 +45,7 @@ function ShareInput({row}: {row: StockistRow}) {
   const [text, setText] = useState(shown(row.sharePct));
   const sent = useRef(shown(row.sharePct));
   const timer = useRef<number | undefined>(undefined);
-  const {state, setState, save} = useAutoSave((sharePct: number | null) => setTerms(row.id, {sharePct}), () => (sent.current = "?"));
+  const {state, setState, save} = useQuickSave((sharePct: number | null) => setTerms(row.id, {sharePct}), () => (sent.current = "?"));
   useEffect(() => () => window.clearTimeout(timer.current), []);
   function commit(value: string) {
     window.clearTimeout(timer.current);
@@ -98,15 +69,15 @@ function ShareInput({row}: {row: StockistRow}) {
             setText(typed);
             window.clearTimeout(timer.current);
             // Also saves on its own when the typing stops, so nothing depends on leaving the box.
-            timer.current = window.setTimeout(() => commit(typed), 900);
+            timer.current = window.setTimeout(() => commit(typed), 500);
           }}
           onBlur={() => commit(text)}
           onKeyDown={(event) => {
             if (event.key === "Enter") commit(text);
           }}
-          className={`${control} pl-3 pr-8 tabular-nums`}
+          className={`${control} pl-4 pr-9 tabular-nums`}
         />
-        <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-forest-500">%</span>
+        <span aria-hidden className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-forest-500">%</span>
       </span>
       <Saved state={state} />
     </div>
@@ -123,7 +94,7 @@ export function StockistList({rows, sortable}: {rows: StockistRow[]; sortable: b
   const pointer = useRef(0);
   const frame = useRef(0);
   const byId = new Map(rows.map((row) => [row.id, row]));
-  const {state, save} = useAutoSave(saveOrder, () => arrange(rows.map((row) => row.id)));
+  const {state, save} = useQuickSave(saveOrder, () => arrange(rows.map((row) => row.id)));
 
   function arrange(ids: string[]) {
     latest.current = ids;
@@ -223,7 +194,7 @@ export function StockistList({rows, sortable}: {rows: StockistRow[]; sortable: b
               <div className="col-span-2 min-w-0 lg:col-span-1">
                 <span className="flex flex-wrap items-center gap-x-2">
                   <RowLink href={`/stockist/locations/${id}`}>{row.name}</RowLink>
-                  {row.isActive ? (row.onMap ? null : <Pill tone="grey">Not on the map</Pill>) : <Pill tone="grey">Archived</Pill>}
+                  {row.isActive ? null : <Pill tone="grey">Archived</Pill>}
                 </span>
                 {row.address ? <span className="block text-xs text-forest-500">{row.address}</span> : null}
               </div>
@@ -231,7 +202,7 @@ export function StockistList({rows, sortable}: {rows: StockistRow[]; sortable: b
                 <div className="min-w-0"><span className={`${small} mb-1 block lg:hidden`}>Arrangement</span><DealSelect row={row} /></div>
                 <div className="min-w-0"><span className={`${small} mb-1 block lg:hidden`}>Natlovers share</span><ShareInput row={row} /></div>
                 <div className="lg:pt-3"><span className="text-forest-500 lg:hidden">Last delivery date </span>{row.lastDelivery ? formatDay(row.lastDelivery) : <span className="text-forest-500">None yet</span>}</div>
-                <div className="text-right lg:pt-3"><span className="text-forest-500 lg:hidden">Pieces there </span>{row.pieces}</div>
+                <div className="text-right lg:pt-3"><span className="text-forest-500 lg:hidden">Pieces held </span>{row.pieces}</div>
               </div>
             </li>
           );

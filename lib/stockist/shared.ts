@@ -7,7 +7,10 @@ export const dealTypeLabels: Record<DealType, string> = {consignment: "Consignme
 export type DeliveryKind = "delivery" | "return";
 
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const PAGE_SIZE = 25;
+// How many rows a list shows on one page: the first unless another is chosen, which is then remembered.
+export const PAGE_SIZES = [25, 50, 100, 200];
+export const PAGE_SIZE_COOKIE = "stockist-page-size";
+export const pageSize = (value: unknown): number => PAGE_SIZES.find((size) => String(size) === value) ?? PAGE_SIZES[0];
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 export const rupiah = (value: number): string => `${value < 0 ? "-" : ""}Rp${Math.abs(Math.round(value)).toLocaleString("en-GB")}`;

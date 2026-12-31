@@ -1,15 +1,16 @@
-import type {ReactNode} from "react";
+import type {CSSProperties, ReactNode} from "react";
 import type {Route} from "next";
 import Image from "next/image";
 import Link from "next/link";
 import {ChevronLeft, ChevronRight} from "lucide-react";
-import {PAGE_SIZE} from "@/lib/stockist/shared";
+import {pageSize} from "@/lib/stockist/shared";
 import type {Params} from "@/lib/stockist/read";
+import {PageSize} from "./filters";
 
 // The plain pieces every portal page is built from. No state here, so they are drawn on the server.
 
 export const quietButton =
-  "inline-flex items-center justify-center gap-1.5 rounded-full border border-[#d4c5ab] px-4 py-2.5 text-sm font-semibold text-forest-700 hover:border-forest-400 disabled:cursor-not-allowed disabled:opacity-50";
+  "glass-btn-secondary inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold text-forest-800 disabled:cursor-not-allowed disabled:opacity-50";
 export const mainButton = "glass-btn-primary inline-flex items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-60";
 export const fieldClass = "w-full rounded-lg border border-[#d4c5ab] bg-[#fffdf9] px-3.5 py-2.5 text-base text-forest-900 outline-none focus:border-forest-400";
 const smallLabel = "text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-500";
@@ -36,7 +37,7 @@ export function PageHead({title, intro, back, children}: {title: string; intro?:
   );
 }
 
-export function Panel({title, action, children}: {title?: string; action?: ReactNode; children: ReactNode}) {
+export function Panel({title, action, children}: {title?: ReactNode; action?: ReactNode; children: ReactNode}) {
   return (
     <section className="card min-w-0 space-y-4 p-4 sm:p-6">
       {title ? (
@@ -50,6 +51,33 @@ export function Panel({title, action, children}: {title?: string; action?: React
   );
 }
 
+// A list with its filters on top, as one piece.
+export function ListPanel({filters, children}: {filters: ReactNode; children: ReactNode}) {
+  return (
+    <section className="card min-w-0 !p-0">
+      <div className="border-b border-[#e7ddc6] p-4 sm:px-6 sm:py-5 print:hidden">{filters}</div>
+      <div className="list-body space-y-4 p-4 sm:px-6 sm:py-5">{children}</div>
+    </section>
+  );
+}
+
+// The main figures of a page, side by side in one strip.
+export function Figures({items}: {items: {label: string; value: ReactNode; note?: ReactNode}[]}) {
+  return (
+    <dl className={`card list-body !p-0 grid grid-cols-1 divide-[#e7ddc6] max-xl:divide-y sm:max-xl:grid-cols-2 sm:max-xl:[&>*:nth-child(even)]:border-l sm:max-xl:[&>*:nth-child(2)]:border-t-0 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:divide-x`}>
+      {items.map((item) => (
+        <div key={item.label} className="min-w-0 border-[#e7ddc6] px-4 py-3.5 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-4 sm:px-6 sm:py-5">
+          <dt className="text-sm text-forest-600">{item.label}</dt>
+          <dd className="max-sm:text-right sm:mt-1.5">
+            <span className="block whitespace-nowrap text-lg font-semibold tabular-nums text-forest-900 sm:text-xl">{item.value}</span>
+            {item.note ? <span className="block text-xs text-forest-500">{item.note}</span> : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 const tones = {
   green: "bg-[#dcead0] text-[#2f5b2b]",
   amber: "bg-[#f6ddc9] text-[#8a4a1f]",
@@ -57,16 +85,17 @@ const tones = {
   blue: "bg-[#dbe6f2] text-[#2a4a70]"
 };
 export function Pill({tone, children}: {tone: keyof typeof tones; children: ReactNode}) {
-  return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tones[tone]}`}>{children}</span>;
+  return <span className={`glass-chip inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tones[tone]}`}>{children}</span>;
 }
-export const StatePill = ({status}: {status: string}) => <Pill tone={status === "validated" ? "green" : "amber"}>{status === "validated" ? "Received" : "On the way"}</Pill>;
+export const StatePill = ({status}: {status: string}) => <Pill tone={status === "validated" ? "green" : "amber"}>{status === "validated" ? "Received" : "In transit"}</Pill>;
 export const DealPill = ({deal}: {deal: string}) => (deal === "beli_putus" ? <Pill tone="grey">Outright purchase</Pill> : <Pill tone="blue">Consignment</Pill>);
 
 export function Tabs({items}: {items: {href: string; label: string; active: boolean}[]}) {
   return (
-    <nav className="grid h-12 max-w-md auto-cols-fr grid-flow-col gap-0.5 rounded-full border border-[#d4c5ab] bg-[#fffdf9] p-1 print:hidden">
+    <nav style={{"--count": items.length, "--at": Math.max(0, items.findIndex((item) => item.active))} as CSSProperties} className="glass-switch max-w-md print:hidden">
+      <span aria-hidden className="glass-switch-thumb" />
       {items.map((item) => (
-        <Link key={item.href} href={to(item.href)} aria-current={item.active ? "page" : undefined} className={`grid place-items-center rounded-full text-sm font-semibold ${item.active ? "flat-nav-active text-sand-50" : "text-forest-700 hover:bg-[#eee7d8]"}`}>{item.label}</Link>
+        <Link key={item.href} href={to(item.href)} aria-current={item.active ? "page" : undefined}>{item.label}</Link>
       ))}
     </nav>
   );
@@ -74,19 +103,21 @@ export function Tabs({items}: {items: {href: string; label: string; active: bool
 
 export const Photo = ({src}: {src: string | null}) => (src ? <Image src={src} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg border border-[#e7ddc6] object-cover" /> : <span aria-hidden className="h-12 w-12 shrink-0 rounded-lg border border-[#e7ddc6] bg-[#eee7d8]" />);
 
-export type Column<T> = {label: string; cell: (row: T) => ReactNode; right?: boolean; nowrap?: boolean};
+// "wide" columns are left out on a phone where the table stays a table.
+export type Column<T> = {label: string; cell: (row: T) => ReactNode; right?: boolean; nowrap?: boolean; wide?: boolean};
 
 // A table on a wide screen, a stack of labelled rows on a phone. The first column is the row's title.
-export function DataTable<T extends {id: string}>({columns, rows, empty}: {columns: Column<T>[]; rows: T[]; empty: string}) {
+// With "keep" it stays a table on a phone too, for a few columns of figures.
+export function DataTable<T extends {id: string}>({columns, rows, empty, keep}: {columns: Column<T>[]; rows: T[]; empty: string; keep?: boolean}) {
   if (!rows.length) return <p className="py-3 text-sm text-forest-600">{empty}</p>;
   return (
     <div>
-      <div className="hidden overflow-x-auto sm:block print:block">
-        <table className="w-full text-left text-sm text-forest-900">
+      <div className={`overflow-x-auto print:block ${keep ? "" : "hidden sm:block"}`}>
+        <table className={`w-full text-left text-forest-900 ${keep ? "text-xs sm:text-sm" : "text-sm"}`}>
           <thead>
             <tr>
               {columns.map((column) => (
-                <th key={column.label} scope="col" className={`${smallLabel} pb-2 pr-4 last:pr-0 ${column.right ? "text-right" : ""}`}>
+                <th key={column.label} scope="col" className={`${smallLabel} pb-2 pr-4 last:pr-0 ${keep ? "max-sm:pr-2 max-sm:tracking-normal" : ""} ${column.wide ? "max-sm:hidden" : ""} ${column.right ? "text-right" : ""}`}>
                   {column.label}
                 </th>
               ))}
@@ -94,9 +125,9 @@ export function DataTable<T extends {id: string}>({columns, rows, empty}: {colum
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id} className="border-t border-[#e7ddc6] align-top">
+              <tr key={row.id} className="border-t border-[#e7ddc6] align-top transition-colors hover:bg-[rgba(140,124,84,0.07)]">
                 {columns.map((column) => (
-                  <td key={column.label} className={`py-3 pr-4 last:pr-0 ${column.right ? "whitespace-nowrap text-right tabular-nums" : ""} ${column.nowrap ? "whitespace-nowrap" : ""}`}>
+                  <td key={column.label} className={`py-3 pr-4 last:pr-0 ${keep ? "max-sm:pr-2" : ""} ${column.wide ? "max-sm:hidden" : ""} ${column.right ? "whitespace-nowrap text-right tabular-nums" : ""} ${column.nowrap ? "whitespace-nowrap" : ""}`}>
                     {column.cell(row)}
                   </td>
                 ))}
@@ -105,7 +136,7 @@ export function DataTable<T extends {id: string}>({columns, rows, empty}: {colum
           </tbody>
         </table>
       </div>
-      <ul className="sm:hidden print:hidden">
+      {keep ? null : <ul className="sm:hidden print:hidden">
         {rows.map((row) => (
           <li key={row.id} className="space-y-1.5 border-t border-[#e7ddc6] py-3.5 text-sm text-forest-900 first:border-t-0">
             <div className="font-semibold">{columns[0].cell(row)}</div>
@@ -120,7 +151,7 @@ export function DataTable<T extends {id: string}>({columns, rows, empty}: {colum
             })}
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   );
 }
@@ -132,20 +163,21 @@ export const RowLink = ({href, children}: {href: string; children: ReactNode}) =
 );
 
 export function Pager({path, params, page, total}: {path: string; params: Params; page: number; total: number}) {
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / pageSize(params.size)));
   const href = (next: number) => {
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries(params)) if (typeof value === "string" && value && name !== "page") query.set(name, value);
     if (next > 1) query.set("page", String(next));
     return to(query.size ? `${path}?${query}` : path);
   };
-  const arrow = "grid h-9 w-9 place-items-center rounded-full border border-[#d4c5ab] text-forest-700";
+  const arrow = "glass-icon-btn grid h-10 w-10 place-items-center rounded-full text-forest-700";
   if (!total) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ddc6] pt-4 text-xs text-forest-600">
-      <span>
-        {total.toLocaleString("en-GB")} in total
-      </span>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ddc6] pt-4 text-xs text-forest-600 print:hidden">
+      <div className="flex items-center gap-4">
+        <PageSize size={pageSize(params.size)} />
+        <span>{total.toLocaleString("en-GB")} in total</span>
+      </div>
       {pages > 1 ? (
         <nav aria-label="Pages" className="flex items-center gap-3">
           {page > 1 ? <Link href={href(Math.min(page - 1, pages))} aria-label="Previous page" className={arrow}><ChevronLeft className="h-4 w-4" /></Link> : <span className={`${arrow} opacity-40`}><ChevronLeft className="h-4 w-4" /></span>}
@@ -170,7 +202,7 @@ export function Facts({items}: {items: [string, ReactNode][]}) {
   );
 }
 
-export function Totals({items}: {items: [string, string][]}) {
+export function Totals({items}: {items: [string, ReactNode][]}) {
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
       {items.map(([label, value]) => (

@@ -1,6 +1,8 @@
+import {after} from "next/server";
 import {AdminSidebar} from "@/components/admin/admin-sidebar";
 import {AdminSignIn} from "@/components/admin/admin-sign-in";
 import {getSession, isAdminEmail} from "@/lib/auth";
+import {updateRates} from "@/lib/rates";
 
 export const metadata = {
   robots: {index: false, follow: false}
@@ -22,6 +24,9 @@ export default async function MiminLayout({children}: {children: React.ReactNode
       </main>
     );
   }
+
+  // Adds today's exchange rate once it is out, without keeping the page waiting.
+  after(updateRates);
 
   // Wider than the storefront's shared .shell (max-w-7xl)  -  the admin panel
   // benefits from using more of a wide monitor, unlike storefront copy/imagery

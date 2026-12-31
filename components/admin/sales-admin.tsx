@@ -4,7 +4,7 @@ import Link from "next/link";
 import type {Route} from "next";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {ChevronDown, FileText, Paperclip, Plus, Search, X} from "lucide-react";
-import {formatOrderTotal} from "@/lib/format";
+import {OrderTotal} from "@/components/money";
 import {
   MAX_DOCUMENTS_PER_SALE,
   formatSerial,
@@ -104,7 +104,7 @@ function SaleRow({
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-forest-900">
-          <span className={isVoid ? "line-through opacity-60" : ""}>{formatOrderTotal(sale)}</span>
+          <span className={`text-right ${isVoid ? "line-through opacity-60" : ""}`}><OrderTotal order={sale} /></span>
           <ChevronDown className={`h-4 w-4 text-forest-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
         </span>
       </button>
@@ -118,7 +118,7 @@ function SaleRow({
                   {item.productName} <span className="text-forest-500">×{item.quantity}</span>
                   <span className="block break-all text-xs font-semibold text-forest-700">{item.sku ?? `No. ${formatSerial(sale.serial)}`}</span>
                 </span>
-                <span className="text-forest-700">{sale.currency === "USD" ? formatOrderTotal({currency: "USD", totalIdr: 0, totalUsdCents: item.priceUsdCents}) : formatRupiah(item.priceIdr)} each</span>
+                <span className="text-forest-700"><OrderTotal order={{currency: sale.currency, totalIdr: item.priceIdr, totalUsdCents: item.priceUsdCents, rate: sale.rate}} /> each</span>
               </li>
             ))}
           </ul>

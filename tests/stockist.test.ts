@@ -39,7 +39,16 @@ test("prices, dates and pasted tables are read the way people write them", () =>
 });
 
 async function setup() {
-  return {...(await import("../lib/db")), ...(await import("../lib/sales")), ...(await import("../lib/stockist/write")), ...(await import("../lib/stockist/read")), ...(await import("../lib/stockist/places")), ...(await import("../lib/stockist/catalogue")), ...(await import("../lib/admin-locations")), ...(await import("../lib/locations")), ...(await import("drizzle-orm"))};
+  const {addWaiting, allYears, oneYear} = await import("../lib/stockist/overview");
+  const {getOverviewData} = await import("../lib/stockist/read");
+  const latest = Number(jakartaDate().slice(0, 4));
+  // The page works these out in the browser from one set of figures.
+  const overview = {
+    getOverview: async (year: string, stockistId = "") => oneYear((await getOverviewData()).rows, Number(year) || latest, latest, stockistId),
+    getAllYears: async (stockistId = "") => allYears((await getOverviewData()).rows, latest, stockistId),
+    getWaiting: async (stockistId = "") => { const {waiting} = await getOverviewData(); return addWaiting(stockistId ? (waiting[stockistId] ? [waiting[stockistId]] : []) : Object.values(waiting)); }
+  };
+  return {...overview, ...(await import("../lib/db")), ...(await import("../lib/sales")), ...(await import("../lib/stockist/write")), ...(await import("../lib/stockist/read")), ...(await import("../lib/stockist/places")), ...(await import("../lib/stockist/catalogue")), ...(await import("../lib/admin-locations")), ...(await import("../lib/locations")), ...(await import("drizzle-orm"))};
 }
 type T = Awaited<ReturnType<typeof setup>>;
 const key = () => crypto.randomUUID();
@@ -132,7 +141,7 @@ test("a sale is billed once, and a billed sale can't be voided", {skip}, async (
   const owed = async () => (await t.searchPayments({stockist: shop})).rows.find((row) => row.month === month)!;
   const waiting = await owed();
   assert.equal(waiting.sales, 2);
-  assert.equal(waiting.amount, 1_081_081 + 540_541);
+  assert.equal(waiting.amount.idr, 1_081_081 + 540_541);
   assert.equal(waiting.billable, true);
   const results = await Promise.allSettled([t.createBill({stockistId: shop, month}, admin), t.createBill({stockistId: shop, month}, admin)]);
   const made = results.filter((result) => result.status === "fulfilled");
@@ -153,7 +162,7 @@ test("a sale is billed once, and a billed sale can't be voided", {skip}, async (
   await t.setPaid({paid: true, of: {saleId: bill.lines[0].saleId}});
   assert.equal((await owed()).unpaid, 1);
   await assert.rejects(t.voidStockistSale(bill.lines[0].saleId, admin), /marked as paid/);
-  assert.equal((await t.searchSales({stockist: shop, paid: "no"})).totals.payout, (await owed()).owed);
+  assert.equal((await t.searchSales({stockist: shop, paid: "no"})).totals.payout.idr, (await t.searchPayments({stockist: shop})).owed.idr);
   await t.setPaid({paid: true, of: {stockistId: shop, month}});
   assert.equal((await owed()).unpaid, 0);
   assert.equal((await owed()).paidOn, jakartaDate());
@@ -196,12 +205,18 @@ test("a past report comes in once, takes no number, moves no stock and is not of
   assert.equal(past.length, 2);
   assert.ok(past.every((row) => !row.billable && row.unpaid === row.sales));
   // A past month can be marked as paid too.
+  const unmarked = await t.paymentTotals(past[0].stockistId);
   await t.setPaid({paid: true, of: {stockistId: past[0].stockistId, month: past[0].month}});
+  const marked = await t.paymentTotals(past[0].stockistId);
+  assert.deepEqual([marked.all.idr, marked.orders], [unmarked.all.idr, unmarked.orders]);
+  assert.equal(marked.unpaid.idr, unmarked.unpaid.idr - past[0].amount.idr);
+  assert.equal(marked.paid.idr + marked.unpaid.idr, marked.all.idr);
+  assert.ok((await t.firstSaleDay()) <= `${past[0].month}-31`);
   assert.equal((await t.searchPayments({paid: "yes"})).rows[0].id, past[0].id);
   await t.setPaid({paid: false, of: {stockistId: past[0].stockistId, month: past[0].month}});
   assert.ok((await t.getSalesPageData()).sales.every((sale) => sale.serial > 0));
   const found = await t.searchSales({from: `${lastYear}-01-01`, to: `${lastYear}-12-31`});
-  assert.equal(found.totals.payout, 213_514 + 1_405_405 + 498_198);
+  assert.equal(found.totals.payout.idr, 213_514 + 1_405_405 + 498_198);
   assert.equal(found.totals.orders, 2);
   assert.equal(found.totals.gross, 3_785_000);
   // Without a name row, Sarinah's own column order is understood.
@@ -217,15 +232,89 @@ test("the year on year page adds every channel and compares the same days", {ski
   const t = await setup();
   await t.createManualSale({idempotencyKey: key(), channel: "direct", soldOn: `${lastYear}-01-01`, buyerName: "Ibu", items: [{productSlug: "web-bag", quantity: 1, priceIdr: 100_000}]}, admin);
   const now = await t.getOverview("");
-  assert.equal(now.total.now.earned, 1_621_622);
+  assert.equal(now.total.now.earned.idr, 1_621_622);
   // Everything from last year above fell in the first days of January.
   const expected = [100_000, ...(jakartaDate().slice(5) >= "01-02" ? [1_618_919] : []), ...(jakartaDate().slice(5) >= "01-03" ? [498_198] : [])].reduce((a, b) => a + b, 0);
-  assert.equal(now.total.before.earned, expected);
+  assert.equal(now.total.before.earned.idr, expected);
   const before = await t.getOverview(String(lastYear));
-  assert.equal(before.total.now.earned, 100_000 + 1_618_919 + 498_198);
-  assert.equal(before.channels.find((row) => row.channel === "direct")!.now.earned, 100_000);
-  assert.equal(before.months[0].now.earned, before.total.now.earned);
-  assert.equal(before.places.reduce((sum, place) => sum + place.now.earned, 0), 1_618_919 + 498_198);
+  assert.equal(before.total.now.earned.idr, 100_000 + 1_618_919 + 498_198);
+  assert.equal(before.channels.find((row) => row.channel === "direct")!.now.earned.idr, 100_000);
+  assert.deepEqual(before.months[0].now.earned, before.total.now.earned);
+  assert.equal(before.places.reduce((sum, place) => sum + place.now.earned.idr, 0), 1_618_919 + 498_198);
+});
+
+test("all years add up, and one outlet shows only its own sales", {skip}, async () => {
+  const t = await setup();
+  const all = await t.getAllYears();
+  assert.deepEqual(all.years.map((row) => row.year), [lastYear, lastYear + 1]);
+  for (const row of all.years) assert.deepEqual(row.cell, (await t.getOverview(String(row.year))).total.now);
+  assert.deepEqual(all.years.at(-1)!.before, (await t.getOverview("")).total.before);
+  assert.equal(all.total.earned.idr, all.years.reduce((sum, row) => sum + row.cell.earned.idr, 0));
+  assert.equal(all.channels.reduce((sum, row) => sum + row.total.earned.idr, 0), all.total.earned.idr);
+  const places = await t.stockistOptions();
+  let sum = 0;
+  for (const place of places) {
+    const one = await t.getAllYears(place.id);
+    assert.equal(one.total.earned.idr, all.places.find((row) => row.name === place.name)?.total.earned.idr ?? 0);
+    assert.equal((await t.getOverview(String(lastYear), place.id)).total.now.earned.idr, one.years.find((row) => row.year === lastYear)?.cell.earned.idr ?? 0);
+    sum += one.total.earned.idr;
+  }
+  // The direct sale belongs to no outlet.
+  assert.equal(sum, all.total.earned.idr - 100_000);
+  assert.equal((await t.getWaiting(shop)).unpaid.amount.idr, (await t.searchPayments({stockist: shop})).owed.idr);
+});
+
+test("each sale turns into dollars at its own day's rate, and prices at the latest", {skip}, async () => {
+  const t = await setup();
+  const {currentRate, rateOn} = await import("../lib/rates");
+  assert.equal(await currentRate(), null);
+  assert.equal((await t.getAllYears()).total.earned.usd, null);
+  // 1 January has no rate of its own: it takes the one before. 3 January takes the one on the 2nd.
+  await t.db.insert(t.exchangeRates).values([{day: `${lastYear - 1}-12-30`, idrPerUsd: 10_000}, {day: `${lastYear}-01-02`, idrPerUsd: 20_000}, {day: `${lastYear}-06-01`, idrPerUsd: 16_000}]);
+  assert.equal(await currentRate(), 16_000);
+  const [{old}] = await t.db.select({old: rateOn(t.sql`date '1999-01-01'`)}).from(t.saleCounter);
+  assert.equal(old, 10_000);
+  const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 0.0001, `${a} is not ${b}`);
+  const past = (await t.getOverview(String(lastYear))).total.now.earned;
+  near(past.usd, 100_000 / 10_000 + (1_618_919 + 498_198) / 20_000);
+  assert.equal(past.idr, 100_000 + 1_618_919 + 498_198);
+  const now = (await t.getOverview("")).total.now.earned;
+  near(now.usd, now.idr / 16_000);
+  const found = await t.searchSales({from: `${lastYear}-01-01`, to: `${lastYear}-12-31`});
+  near(found.totals.payout.usd, (1_618_919 + 498_198) / 20_000);
+  assert.ok(found.rows.every((row) => row.rate === 20_000));
+  near((await t.searchPayments({})).owed.usd, (await t.getWaiting()).unpaid.amount.usd!);
+});
+
+test("a dollar order keeps its exact dollars, and counts in the rupiah totals at its day's rate", {skip}, async () => {
+  const t = await setup();
+  const {getDashboardStats, getSalesSeries, getBestSellingProducts, getRecentOrders} = await import("../lib/dashboard-stats");
+  const {getCustomerDetail} = await import("../lib/customers");
+  // Other test files leave paid orders behind, and best sellers count all of them.
+  await t.db.delete(t.orders);
+  const [user] = await t.db.insert(t.users).values({name: "Test", email: "buyer@example.test"}).returning();
+  const base = {userId: user.id, status: "paid", bankName: "-", accountName: "-", accountNumber: "-", shippingRecipientName: "x", shippingPhone: "1", shippingStreet: "x", shippingCity: "x", shippingProvince: "x", shippingPostalCode: "1", shippingCountry: "x"};
+  // 20:00 UTC on 1 January is already the 2nd in Jakarta, when a dollar was 20,000.
+  const [dollar, rupiah, third] = await t.db.insert(t.orders).values([
+    {...base, orderRef: "NAT-1", currency: "USD", totalIdr: 2_000_000, totalUsdCents: 14_500, createdAt: new Date(`${lastYear}-01-01T20:00:00Z`)},
+    {...base, orderRef: "NAT-2", currency: "IDR", totalIdr: 1_600_000, createdAt: new Date(`${lastYear}-07-01T05:00:00Z`)},
+    {...base, orderRef: "NAT-3", currency: "IDR", totalIdr: 800_000, createdAt: new Date(`${lastYear}-07-02T05:00:00Z`)}
+  ]).returning();
+  await t.db.insert(t.orderItems).values([
+    {orderId: dollar.id, productSlug: "web-bag", productName: "Web", priceIdr: 1_000_000, priceUsdCents: 7_250, quantity: 1},
+    {orderId: dollar.id, productSlug: "web-bag", productName: "Web", priceIdr: 1_000_000, priceUsdCents: 7_250, quantity: 1},
+    {orderId: rupiah.id, productSlug: "web-bag", productName: "Web", priceIdr: 1_600_000, quantity: 1},
+    {orderId: third.id, productSlug: "web-bag", productName: "Web", priceIdr: 800_000, quantity: 1}
+  ]);
+  const want = {idr: 145 * 20_000 + 2_400_000, usd: 145 + 150};
+  assert.deepEqual((await getDashboardStats("all")).totalRevenue, want);
+  const series = await getSalesSeries("all");
+  assert.equal(series.reduce((sum, point) => sum + point.revenue.idr, 0), want.idr);
+  assert.equal(series.reduce((sum, point) => sum + point.itemsSold, 0), 4);
+  assert.equal(series.reduce((sum, point) => sum + point.orders, 0), 3);
+  assert.deepEqual((await getBestSellingProducts(5))![0].revenue, want);
+  assert.deepEqual((await getRecentOrders(5)).map((order) => order.rate), [16_000, 16_000, 20_000]);
+  assert.deepEqual((await getCustomerDetail(user.id))!.totalSpent, want);
 });
 
 test("products come in from a table, files are checked by what they really are", {skip}, async () => {

@@ -1,8 +1,8 @@
 import {DeliveryList} from "@/components/stockist/delivery-pages";
 import type {Params} from "@/lib/stockist/read";
-import {signedOut} from "../page-guard";
+import {listParams, signedOut} from "../page-guard";
 
 export default async function ReturnsPage({searchParams}: {searchParams: Promise<Params>}) {
   if (await signedOut()) return null;
-  return <DeliveryList kind="return" params={await searchParams} />;
+  return <DeliveryList kind="return" params={await listParams(searchParams)} />;
 }

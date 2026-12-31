@@ -1,6 +1,8 @@
+import {after} from "next/server";
 import {AdminSignIn} from "@/components/admin/admin-sign-in";
 import {StockistNav} from "@/components/stockist/nav";
 import {getSession, isAdminEmail} from "@/lib/auth";
+import {updateRates} from "@/lib/rates";
 
 export const metadata = {title: "Stockist portal", robots: {index: false, follow: false}};
 
@@ -15,6 +17,9 @@ export default async function StockistLayout({children}: {children: React.ReactN
       </main>
     );
   }
+  // Adds today's exchange rate once it is out, without keeping the page waiting.
+  after(updateRates);
+
   return (
     <main className="admin-shell stockist-portal mx-auto w-full max-w-[1800px] px-4 py-6 sm:px-6 sm:py-16 lg:px-8">
       <div className="flex flex-col gap-6 lg:flex-row">

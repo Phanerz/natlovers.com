@@ -13,7 +13,7 @@ const currencyNames: Record<CurrencyCode, string> = {IDR: "Indonesian rupiah", U
 
 // How long the exit transition runs before the component actually unmounts
 //  -  must match the slowest of the panel/backdrop exit durations in globals.css (.pop-*).
-const EXIT_MS = 150;
+const EXIT_MS = 240;
 
 // Language and currency. Ivory paper in light mode, olive in dark mode (the .pop-* tokens), flat
 // and with no blur or gradients, so it opens instantly even on a modest phone. Every option is the

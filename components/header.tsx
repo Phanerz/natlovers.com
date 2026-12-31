@@ -85,9 +85,9 @@ export function Header() {
   const [accountOpen, setAccountOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   useClickOutside(accountMenuRef, () => setAccountOpen(false), accountOpen);
-  const {mounted: searchMounted, entered: searchEntered} = useDelayedMount(searchOpen);
+  const {mounted: searchMounted, entered: searchEntered} = useDelayedMount(searchOpen, 240);
   const {mounted: cabinetMounted, entered: cabinetEntered} = useDelayedMount(cabinetOpen);
-  const {mounted: mobileMounted, entered: mobileEntered} = useDelayedMount(mobileOpen);
+  const {mounted: mobileMounted, entered: mobileEntered} = useDelayedMount(mobileOpen, 240);
   useScrollLock(mobileMounted);
 
   // The bar stays put on every screen: it is the fixed top of each page.
@@ -697,7 +697,7 @@ export function Header() {
         <div
           data-scroll-lock
           onClick={() => setMobileOpen(false)}
-          className={`fixed inset-0 z-50 flex items-center justify-center bg-[rgba(8,18,11,0.55)] p-5 backdrop-blur-sm transition-opacity duration-200 lg:hidden ${
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-[rgba(8,18,11,0.55)] p-5 backdrop-blur-sm transition-opacity duration-300 lg:hidden ${
             mobileEntered ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >

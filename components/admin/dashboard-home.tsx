@@ -1,9 +1,11 @@
 "use client";
 
-import {formatOrderTotal} from "@/lib/format";
+import {OrderTotal, useMoney} from "@/components/money";
+import {GlassTabs} from "@/components/stockist/glass";
+import type {Amount} from "@/lib/format";
 import Link from "next/link";
 import type {Route} from "next";
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import {
   AlertTriangle,
   ArrowUp,
@@ -24,7 +26,7 @@ import {DateRangeKey} from "@/lib/dashboard-stats";
 import {orderStatusLabels} from "@/lib/order-status";
 import {KpiCard, countDelta, percentDelta} from "@/components/admin/kpi-card";
 
-type SalesSeriesPoint = {date: string; revenue: number; orders: number; itemsSold: number};
+type SalesSeriesPoint = {date: string; revenue: Amount; orders: number; itemsSold: number};
 type RecentOrder = {
   id: string;
   orderRef: string;
@@ -35,18 +37,19 @@ type RecentOrder = {
   createdAt: string;
   currency?: string;
   totalUsdCents?: number | null;
+  rate?: number | null;
 };
-type BestSellingProduct = {slug: string; name: string; unitsSold: number; revenue: number};
+type BestSellingProduct = {slug: string; name: string; unitsSold: number; revenue: Amount};
 
 type Stats = {
   range: DateRangeKey;
-  totalRevenue: number;
-  totalRevenuePrevious: number | null;
+  totalRevenue: Amount;
+  totalRevenuePrevious: Amount | null;
   totalOrders: number;
   totalOrdersPrevious: number | null;
   itemsSold: number;
-  averageOrderValue: number;
-  averageOrderValuePrevious: number | null;
+  averageOrderValue: Amount;
+  averageOrderValuePrevious: Amount | null;
   totalProducts: number;
   activeProducts: number;
   hiddenProducts: number;
@@ -67,10 +70,6 @@ const rangeLabels: Record<DateRangeKey, string> = {
   all: "All Time"
 };
 const rangeOrder: DateRangeKey[] = ["today", "7d", "month", "year", "all"];
-
-function formatIdr(value: number) {
-  return `Rp${value.toLocaleString("en-GB")}`;
-}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
@@ -147,26 +146,17 @@ const metricLabels: Record<"revenue" | "orders" | "itemsSold", string> = {
 
 function SalesOverviewChart({series}: {series: SalesSeriesPoint[]}) {
   const [metric, setMetric] = useState<"revenue" | "orders" | "itemsSold">("revenue");
-  const hasData = series.some((point) => point.revenue > 0 || point.orders > 0 || point.itemsSold > 0);
+  const {currency, pick, format} = useMoney();
+  // Kept between renders, so the chart only redraws when its figures or the currency change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const points = useMemo(() => series.map((point) => ({...point, revenue: pick(point.revenue), said: format(point.revenue)})), [series, currency]);
+  const hasData = series.some((point) => point.revenue.idr > 0 || point.orders > 0 || point.itemsSold > 0);
 
   return (
     <div className="card space-y-5 p-6 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-xl text-forest-900">Sales Overview</h2>
-        <div className="flex gap-1 rounded-full border border-[#d4c5ab] bg-[#fffdf9] p-1">
-          {(Object.keys(metricLabels) as Array<"revenue" | "orders" | "itemsSold">).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setMetric(key)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
-                metric === key ? "bg-forest-900 text-sand-50" : "text-forest-600 hover:bg-[#f0e7d4]"
-              }`}
-            >
-              {metricLabels[key]}
-            </button>
-          ))}
-        </div>
+        <GlassTabs label="Figure" className="w-full text-xs sm:w-80" value={metric} onChange={setMetric} options={(Object.keys(metricLabels) as Array<"revenue" | "orders" | "itemsSold">).map((key) => ({value: key, label: metricLabels[key]}))} />
       </div>
 
       {!hasData ? (
@@ -176,7 +166,7 @@ function SalesOverviewChart({series}: {series: SalesSeriesPoint[]}) {
       ) : (
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={series} margin={{top: 8, right: 8, left: 0, bottom: 0}}>
+            <AreaChart data={points} margin={{top: 8, right: 8, left: 0, bottom: 0}}>
               <defs>
                 <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#344332" stopOpacity={0.28} />
@@ -190,10 +180,10 @@ function SalesOverviewChart({series}: {series: SalesSeriesPoint[]}) {
                 tickLine={false}
                 axisLine={false}
                 width={metric === "revenue" ? 64 : 36}
-                tickFormatter={(value: number) => (metric === "revenue" ? `${Math.round(value / 1000)}k` : String(value))}
+                tickFormatter={(value: number) => (metric === "revenue" ? currency === "USD" ? `$${value.toLocaleString("en-GB")}` : `${Math.round(value / 1000).toLocaleString("en-GB")}k` : String(value))}
               />
               <Tooltip
-                formatter={(value) => (metric === "revenue" ? formatIdr(Number(value)) : Number(value))}
+                formatter={(value, _name, item) => (metric === "revenue" ? (item.payload as {said: string}).said : Number(value))}
                 contentStyle={{
                   borderRadius: 12,
                   border: "1px solid #d4c5ab",
@@ -330,7 +320,7 @@ function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
                     </Link>
                   </td>
                   <td data-label="Customer" className="py-3 pr-3 text-forest-700">{order.customerName ?? order.customerEmail ?? "-"}</td>
-                  <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700">{formatOrderTotal(order)}</td>
+                  <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700"><OrderTotal order={order} /></td>
                   <td data-label="Status" className="py-3 pr-3">
                     <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${statusBadgeStyles[order.status] ?? "bg-[#eee4cd] text-forest-700"}`}>
                       {orderStatusLabels[order.status] ?? order.status}
@@ -350,6 +340,7 @@ function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
 }
 
 function BestSellingProductsCard({products}: {products: BestSellingProduct[] | null}) {
+  const {format} = useMoney();
   return (
     <div className="card space-y-4 p-6 sm:p-8">
       <h2 className="font-display text-xl text-forest-900">Best Selling Products</h2>
@@ -369,7 +360,7 @@ function BestSellingProductsCard({products}: {products: BestSellingProduct[] | n
                 {product.name}
               </span>
               <span className="shrink-0 text-right text-xs text-forest-600">
-                <span className="font-semibold text-forest-900">{product.unitsSold}</span> sold · {formatIdr(product.revenue)}
+                <span className="font-semibold text-forest-900">{product.unitsSold}</span> sold · {format(product.revenue)}
               </span>
             </div>
           ))}
@@ -384,6 +375,9 @@ export function DashboardHome({userName, onNavigate}: {userName?: string | null;
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const greeting = useGreeting();
+  const {pick, format} = useMoney();
+  const nothing: Amount = {idr: 0, usd: 0};
+  const amountDelta = (now: Amount, before: Amount | null) => percentDelta(pick(now), before && pick(before));
 
   useEffect(() => {
     let cancelled = false;
@@ -413,7 +407,7 @@ export function DashboardHome({userName, onNavigate}: {userName?: string | null;
             {greeting}, {userName?.split(" ")[0] ?? "Admin"}
           </p>
           <h1 className="mt-1 font-display text-3xl text-forest-900">Dashboard</h1>
-          <p className="mt-1 text-sm text-forest-500">A live overview of your store&rsquo;s sales, orders, and inventory.</p>
+          <p className="mt-1 text-sm text-forest-500">Sales, orders and inventory.</p>
         </div>
         <RangePicker range={range} onChange={setRange} />
       </div>
@@ -425,8 +419,8 @@ export function DashboardHome({userName, onNavigate}: {userName?: string | null;
             icon={Wallet}
             iconTone="green"
             label="Total Revenue"
-            value={formatIdr(stats?.totalRevenue ?? 0)}
-            delta={stats ? percentDelta(stats.totalRevenue, stats.totalRevenuePrevious) : null}
+            value={format(stats?.totalRevenue ?? nothing)}
+            delta={stats ? amountDelta(stats.totalRevenue, stats.totalRevenuePrevious) : null}
             loading={loading}
           />
           <KpiCard
@@ -441,8 +435,8 @@ export function DashboardHome({userName, onNavigate}: {userName?: string | null;
           <KpiCard
             icon={ReceiptText}
             label="Average Order Value"
-            value={formatIdr(stats?.averageOrderValue ?? 0)}
-            delta={stats ? percentDelta(stats.averageOrderValue, stats.averageOrderValuePrevious) : null}
+            value={format(stats?.averageOrderValue ?? nothing)}
+            delta={stats ? amountDelta(stats.averageOrderValue, stats.averageOrderValuePrevious) : null}
             loading={loading}
           />
         </div>

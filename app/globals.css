@@ -1835,6 +1835,7 @@ button {
 .dark [class~="border-[#d4c5ab]"] { border-color: rgba(230,222,199,0.16); }  /* was H:38 S:32 L:75 n=64 */
 .dark [class~="border-[#e4d9c1]"] { border-color: rgba(230,222,199,0.16); }  /* was H:41 S:39 L:83 n=37 */
 .dark [class~="border-[#e7ddc6]"] { border-color: rgba(230,222,199,0.16); }  /* was H:42 S:41 L:84 n=17 */
+.dark [class~="divide-[#e7ddc6]"] > :not([hidden]) ~ :not([hidden]) { border-color: rgba(230,222,199,0.16); }
 .dark [class~="border-[#ddd5c4]"] { border-color: rgba(230,222,199,0.16); }  /* was H:41 S:27 L:82 n=14 */
 .dark [class~="border-[#e4dcc9]"] { border-color: rgba(230,222,199,0.16); }  /* was H:42 S:33 L:84 n=12 */
 .dark [class~="border-[#d9cfc0]"] { border-color: rgba(230,222,199,0.16); }  /* was H:36 S:25 L:80 n=11 */
@@ -5083,7 +5084,8 @@ html:has(.outlets-stage--page) {
    badge, themed for light and dark so no state loses its text. */
 .apill {
   border-color: #dccfb4;
-  background: #fffdf9;
+  background: linear-gradient(180deg, #fff, #fbf4e6);
+  box-shadow: inset 0 1px 1px #fff, inset 0 -4px 8px rgba(150, 126, 80, 0.08), 0 2px 6px -2px rgba(60, 46, 20, 0.14);
   color: #3f5238;
 }
 .apill:hover {
@@ -5093,9 +5095,9 @@ html:has(.outlets-stage--page) {
 .apill-on,
 .apill-on:hover {
   border-color: #1f2a1c;
-  background: #1f2a1c;
+  background: linear-gradient(180deg, #3b4f35, #1b2618);
   color: #fff8eb;
-  box-shadow: 0 1px 2px rgba(23, 32, 21, 0.25);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), inset 0 -5px 9px rgba(0, 0, 0, 0.22), 0 3px 8px -2px rgba(23, 32, 21, 0.35);
 }
 .apill-code {
   background: #efe7d3;
@@ -5107,8 +5109,9 @@ html:has(.outlets-stage--page) {
 }
 .dark .apill {
   border-color: rgba(243, 236, 217, 0.28);
-  background: #3a382f;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06));
   color: #ece5d0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22), 0 3px 8px -3px rgba(0, 0, 0, 0.45);
 }
 .dark .apill:hover {
   border-color: rgba(243, 236, 217, 0.5);
@@ -5118,9 +5121,9 @@ html:has(.outlets-stage--page) {
 .dark .apill-on,
 .dark .apill-on:hover {
   border-color: rgba(243, 236, 217, 0.3);
-  background: #131f15;
+  background: linear-gradient(180deg, #4b6a42, #22341e);
   color: #fff8eb;
-  box-shadow: none;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 4px 10px -3px rgba(0, 0, 0, 0.5);
 }
 .dark .apill-code {
   background: rgba(243, 236, 217, 0.18);
@@ -5751,13 +5754,6 @@ html:has(.outlets-stage--page) {
   box-shadow: 0 34px 70px -22px rgba(10, 22, 12, 0.65), inset 0 0 0 5px #fcf6e6, inset 0 0 0 6px rgba(171, 139, 70, 0.24);
   color: #23331f;
   text-align: center;
-  opacity: 0;
-  transform: translate3d(0, 16px, 0) scale(0.97);
-  transition: opacity 0.26s ease, transform 0.46s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.m-menu.is-in {
-  opacity: 1;
-  transform: none;
 }
 .m-menu__top {
   display: flex;
@@ -7910,7 +7906,7 @@ html.scroll-locked .home-main {
   padding: 1rem;
   background: var(--pop-overlay);
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.24s ease;
 }
 .pop-overlay.is-in {
   opacity: 1;
@@ -7924,13 +7920,6 @@ html.scroll-locked .home-main {
   background: var(--pop-bg);
   color: var(--pop-text);
   box-shadow: var(--pop-shadow);
-  opacity: 0;
-  transform: translateY(12px);
-  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.pop-panel.is-in {
-  opacity: 1;
-  transform: none;
 }
 .pop-panel:focus {
   outline: none;
@@ -8277,9 +8266,82 @@ html.scroll-locked .home-main {
     font-size: 1.5rem;
   }
 }
+/* How every pop-up of the menu bar opens: account, language and currency, search and the phone menu.
+   The card unrolls downwards from its top edge without changing size, and its contents settle in
+   line by line just behind it. Closing is one short, plain fade. The outer edge of the clip lies
+   well outside the card once open, so its shadow is never cut. */
+.account-pop,
+.pop-panel,
+.m-menu {
+  opacity: 0;
+  clip-path: inset(0 0 60% 0 round 20px);
+  transform: translate3d(0, -10px, 0);
+  transition: opacity 0.2s ease, transform 0.22s ease, clip-path 0s linear 0.24s;
+}
+.account-pop.is-in,
+.pop-panel.is-in,
+.m-menu.is-in {
+  opacity: 1;
+  clip-path: inset(-80px -80px -120px -80px round 20px);
+  transform: none;
+  transition: opacity 0.28s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1), clip-path 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pop-line,
+.pop-panel > :not(.pop-close, .pop-saved),
+.m-menu > * {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  transition: opacity 0.16s ease, transform 0s linear 0.24s, background-color 0.15s ease, color 0.15s ease;
+}
+.is-in .pop-line,
+.pop-panel.is-in > :not(.pop-close, .pop-saved),
+.m-menu.is-in > * {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.45s ease calc(0.07s + var(--line, 0) * 0.032s),
+    transform 0.6s cubic-bezier(0.16, 1, 0.3, 1) calc(0.07s + var(--line, 0) * 0.032s),
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.pop-panel > :nth-child(3),
+.m-menu > :nth-child(2) {
+  --line: 2;
+}
+.pop-panel > :nth-child(4),
+.m-menu > :nth-child(3) {
+  --line: 4;
+}
+.pop-panel > :nth-child(n + 5) {
+  --line: 6;
+}
+@media (max-width: 639px) {
+  /* On a phone this one is a sheet on the bottom edge, so it rises from there instead. */
+  .pop-panel {
+    clip-path: none;
+    transform: translate3d(0, 28%, 0);
+  }
+  .pop-panel.is-in {
+    clip-path: none;
+    transform: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .pop-overlay,
-  .pop-panel {
+  .account-pop,
+  .pop-panel,
+  .m-menu,
+  .account-pop.is-in,
+  .pop-panel.is-in,
+  .m-menu.is-in,
+  .pop-line,
+  .is-in .pop-line,
+  .pop-panel > :not(.pop-close, .pop-saved),
+  .pop-panel.is-in > :not(.pop-close, .pop-saved),
+  .m-menu > *,
+  .m-menu.is-in > * {
+    clip-path: none;
+    transform: none;
     transition: none;
   }
 }
@@ -9555,11 +9617,15 @@ html.scroll-locked .home-main {
    and a delivery note or bill printed as plain black on white, without the site around it. */
 .stockist-portal {
   --year-now: #2f7d3f;
-  --year-before: #c08a35;
+  --year-before: #d8bf8f;
+  --year-before-line: #a9812f;
+  --chart-surface: #fffbf4;
 }
 .dark .stockist-portal {
   --year-now: #58b06e;
-  --year-before: #a5672a;
+  --year-before: #6d5f3c;
+  --year-before-line: #b79a58;
+  --chart-surface: #26281e;
 }
 @media print {
   body:has(.stockist-portal) header,
@@ -9586,5 +9652,214 @@ html.scroll-locked .home-main {
   .stockist-portal .card {
     border: 0;
     padding: 0;
+  }
+}
+
+/* Liquid glass for every pill that holds a choice (components/stockist/glass.tsx): a shallow clear
+   track, and one raised drop of glass that slides under the chosen label. Built from the same light
+   as the menu bar's pills (.liquid-glass and .liquid-glass-active). No live blur, so a table with
+   fifty of them scrolls freely. --count is the number of choices, --at the chosen one. */
+.glass-switch,
+.glass-field {
+  border: 1px solid rgba(58, 68, 54, 0.15);
+  background: linear-gradient(180deg, rgba(58, 68, 54, 0.1), rgba(58, 68, 54, 0.04));
+  box-shadow: inset 0 1px 3px rgba(20, 30, 20, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.75);
+}
+.glass-field {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 250, 240, 0.62));
+  box-shadow: inset 0 1px 1px #fff, inset 0 -5px 10px rgba(150, 126, 80, 0.07), 0 3px 8px -3px rgba(60, 46, 20, 0.14);
+  transition: border-color 0.2s ease;
+}
+.glass-field:hover {
+  border-color: rgba(58, 68, 54, 0.3);
+}
+.glass-field:focus-visible,
+.glass-field:focus-within,
+.glass-field[aria-expanded="true"] {
+  border-color: rgba(84, 116, 76, 0.75);
+  outline: none;
+}
+.glass-switch {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  height: 2.75rem;
+  padding: 3px;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+}
+.glass-switch > button,
+.glass-switch > a {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  place-items: center;
+  padding: 0 0.35rem;
+  border-radius: 9999px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: #55644f;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.25s ease;
+}
+.glass-switch > :is(button, a):is(:hover, [aria-pressed="true"], [aria-current="page"]) {
+  color: #20301c;
+}
+.glass-switch > :is(button, a):focus-visible {
+  outline: 2px solid rgba(84, 116, 76, 0.85);
+  outline-offset: 1px;
+}
+.glass-switch-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--count));
+  border-radius: 9999px;
+  transform: translate3d(calc(var(--at) * 100%), 0, 0);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+.glass-switch-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 1px 9px auto;
+  height: 45%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.glass-switch-thumb,
+.glass-chosen {
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: linear-gradient(180deg, #fff, rgba(255, 250, 240, 0.74));
+  box-shadow:
+    inset 0 1px 1px #fff,
+    inset 0 -4px 8px rgba(140, 112, 60, 0.13),
+    0 0 0 0.5px rgba(58, 68, 54, 0.14),
+    0 3px 9px -1px rgba(30, 38, 22, 0.24);
+}
+.glass-chosen {
+  border-width: 0;
+}
+.glass-switch[data-tone="green"] .glass-switch-thumb {
+  border-color: rgba(240, 252, 234, 0.9);
+  background: linear-gradient(180deg, #e2f3d8, rgba(172, 212, 156, 0.85));
+}
+.glass-switch[data-tone="green"] > [aria-pressed="true"] {
+  color: #1f4a1b;
+}
+.glass-switch[data-tone="amber"] .glass-switch-thumb {
+  border-color: rgba(255, 245, 235, 0.9);
+  background: linear-gradient(180deg, #fdeadb, rgba(243, 204, 170, 0.85));
+}
+.glass-switch[data-tone="amber"] > [aria-pressed="true"] {
+  color: #7d3c12;
+}
+.glass-chip {
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7), inset 0 -2px 4px rgba(60, 46, 20, 0.07), 0 1px 2px rgba(60, 46, 20, 0.08);
+}
+.dark .glass-switch,
+.dark .glass-field {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.1));
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+}
+.dark .glass-field {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24), inset 0 -1px 8px rgba(255, 255, 255, 0.04), 0 4px 12px -4px rgba(0, 0, 0, 0.45);
+}
+.dark .glass-field:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.dark .glass-field:focus-visible,
+.dark .glass-field:focus-within,
+.dark .glass-field[aria-expanded="true"] {
+  border-color: rgba(168, 200, 152, 0.7);
+}
+.dark .glass-switch > :is(button, a) {
+  color: rgba(243, 236, 217, 0.72);
+}
+.dark .glass-switch > :is(button, a):is(:hover, [aria-pressed="true"], [aria-current="page"]) {
+  color: #fffaf0;
+}
+.dark .glass-switch-thumb,
+.dark .glass-chosen {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.13));
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.6),
+    inset 0 -5px 9px rgba(0, 0, 0, 0.14),
+    0 4px 12px -2px rgba(0, 0, 0, 0.5);
+}
+.dark .glass-chosen {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.09));
+}
+.dark .glass-switch-thumb::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
+}
+.dark .glass-switch[data-tone="green"] .glass-switch-thumb {
+  border-color: rgba(206, 240, 194, 0.42);
+  background: linear-gradient(180deg, rgba(132, 196, 118, 0.62), rgba(74, 128, 66, 0.55));
+}
+.dark .glass-switch[data-tone="green"] > [aria-pressed="true"] {
+  color: #f3fcee;
+}
+.dark .glass-switch[data-tone="amber"] .glass-switch-thumb {
+  border-color: rgba(255, 220, 188, 0.4);
+  background: linear-gradient(180deg, rgba(222, 150, 96, 0.6), rgba(146, 84, 40, 0.6));
+}
+.dark .glass-switch[data-tone="amber"] > [aria-pressed="true"] {
+  color: #fff4ea;
+}
+.dark .glass-chip {
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* The dropdown's list: opens the way the menu bar's pop-ups do. */
+.glass-menu {
+  border: 1px solid rgba(58, 68, 54, 0.14);
+  background: rgba(255, 252, 246, 0.94);
+  box-shadow: inset 0 1px 1px #fff, 0 22px 44px -18px rgba(30, 38, 22, 0.42), 0 3px 10px rgba(30, 38, 22, 0.08);
+  animation: glassMenu 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.glass-menu.is-above {
+  --from: inset(55% 0 0 0 round 16px);
+}
+.glass-menu-at {
+  background: rgba(140, 124, 84, 0.14);
+}
+.dark .glass-menu {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(47, 47, 36, 0.95);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 24px 48px -16px rgba(0, 0, 0, 0.7);
+}
+.dark .glass-menu-at {
+  background: rgba(255, 255, 255, 0.1);
+}
+@keyframes glassMenu {
+  from {
+    opacity: 0;
+    clip-path: var(--from, inset(0 0 55% 0 round 16px));
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-60px round 16px);
+  }
+}
+
+/* While a changed filter is loading, the figures and the list on screen are the old ones. */
+.list-body {
+  transition: opacity 0.2s ease;
+}
+.stockist-portal:has([data-loading]) .list-body {
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-switch-thumb,
+  .glass-menu {
+    animation: none;
+    transition: none;
   }
 }
