@@ -46,7 +46,7 @@ export function Filters({filters, periods}: {filters: Filter[]; periods?: {label
   const hasSearch = filters.some((filter) => filter.kind === "search");
   // With quick periods, the dates sit beside them. Otherwise they join the first row.
   const inFirstRow = selects.length + (periods ? 0 : dates.length);
-  const columns = {"--columns": `${hasSearch ? "minmax(0,1.6fr) " : ""}repeat(${inFirstRow}, minmax(0,1fr))`} as CSSProperties;
+  const columns = {"--columns": `${hasSearch ? "minmax(0,1.6fr) " : ""}${inFirstRow ? `repeat(${inFirstRow}, minmax(0,1fr))` : ""}`} as CSSProperties;
   const dateFields = dates.map((filter) => (
     <label key={filter.name} className={`${box} flex items-center gap-1.5 px-3.5 focus-within:border-forest-400`}>
       <span className="shrink-0 text-forest-500">{filter.label}</span>

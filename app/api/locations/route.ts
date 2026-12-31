@@ -10,7 +10,7 @@ export async function GET() {
   try {
     const locations = await getActiveLocations();
     return NextResponse.json(locations, {
-      headers: {"Cache-Control": "public, s-maxage=30, stale-while-revalidate=120"}
+      headers: {"Cache-Control": "public, s-maxage=5"}
     });
   } catch {
     return NextResponse.json({error: "Could not load locations."}, {status: 500});

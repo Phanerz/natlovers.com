@@ -8,7 +8,7 @@ export default async function NewSalePage({searchParams}: {searchParams: Promise
   const [params, stockists, products, stock] = await Promise.all([searchParams, stockistOptions(), productOptions(), getAllStock()]);
   return (
     <>
-      <PageHead title="Record a consignment sale" back={{href: "/stockist/sales", label: "Sales report"}} intro="For pieces a stockist sold from consignment. Beli putus is recorded by validating its delivery." />
+      <PageHead title="Record a sale" back={{href: "/stockist/sales", label: "Sales"}} intro="For consignment pieces a stockist sold. An outright purchase is recorded when its delivery is marked as received." />
       <Panel><ConsignmentSaleForm stockists={stockists} products={products} stock={stock} stockistId={one(params, "stockist")} /></Panel>
     </>
   );

@@ -316,6 +316,13 @@
       "when": 1798696243014,
       "tag": "0044_stockist_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798699374651,
+      "tag": "0045_stockist_order_payments_folders",
+      "breakpoints": true
     }
   ]
 }

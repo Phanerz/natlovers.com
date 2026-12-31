@@ -1,7 +1,7 @@
 import {notFound} from "next/navigation";
-import {PayForm, PressButton, PrintButton} from "@/components/stockist/forms";
+import {PaidSwitch, PressButton, PrintButton} from "@/components/stockist/forms";
 import {Attached, Notes} from "@/components/stockist/notes";
-import {BillPills, DataTable, Facts, PageHead, Panel} from "@/components/stockist/ui";
+import {DataTable, Facts, PageHead, Panel, Pill} from "@/components/stockist/ui";
 import {getBill} from "@/lib/stockist/read";
 import {formatDay, formatMonth, rupiah} from "@/lib/stockist/shared";
 import {signedOut} from "../../page-guard";
@@ -10,20 +10,21 @@ export default async function BillPage({params}: {params: Promise<{id: string}>}
   if (await signedOut()) return null;
   const bill = await getBill((await params).id);
   if (!bill) notFound();
-  const open = bill.status !== "cancelled" && !bill.paidOn;
+  const live = bill.status !== "cancelled";
+  const unpaid = new Set(bill.lines.filter((line) => !line.paid).map((line) => line.saleId)).size;
+  const orders = new Set(bill.lines.map((line) => line.saleId)).size;
+  const paidOn = bill.lines.reduce<string | null>((last, line) => (line.paidOn && (!last || line.paidOn > last) ? line.paidOn : last), null);
   return (
     <>
       <div className="hidden text-forest-900 print:block">
         <p className="font-display text-2xl">Natlovers by Anita Yan</p>
         {bill.studioAddress ? <p className="text-sm">{bill.studioAddress}</p> : null}
       </div>
-      <PageHead title={`Bill ${bill.number}`} back={{href: "/stockist/bills", label: "Bills"}} intro={<BillPills status={bill.status} paidOn={bill.paidOn} />}>
-        {bill.status === "draft" ? <PressButton tone="main" press={{do: "post", id: bill.id}}>Post bill</PressButton> : null}
+      <PageHead title={`Bill ${bill.number}`} back={{href: "/stockist/bills", label: "Payments"}} intro={live ? null : <Pill tone="grey">Cancelled</Pill>}>
+        {live ? <PaidSwitch of={{billId: bill.id}} paid={unpaid === 0 ? true : unpaid === orders ? false : null} about={`bill ${bill.number}`} /> : null}
         <PrintButton />
-        {bill.paidOn ? <PressButton press={{do: "unpay", id: bill.id}}>Mark as unpaid</PressButton> : null}
-        {open ? <PressButton press={{do: "cancel", id: bill.id}}>Cancel bill</PressButton> : null}
+        {live && unpaid === orders ? <PressButton press={{do: "cancel", id: bill.id}}>Cancel bill</PressButton> : null}
       </PageHead>
-      {bill.status === "posted" && !bill.paidOn ? <div className="print:hidden"><Panel title="Payment"><PayForm id={bill.id} /></Panel></div> : null}
       <Panel>
         <Facts
           items={[
@@ -31,7 +32,7 @@ export default async function BillPage({params}: {params: Promise<{id: string}>}
             ["Reference", bill.reference],
             ["Sales of", formatMonth(bill.period)],
             ["Bill date", formatDay(bill.billDate)],
-            ["Paid on", bill.paidOn ? formatDay(bill.paidOn) : null]
+            ["Paid", live && unpaid === 0 ? (paidOn ? formatDay(paidOn) : "Yes") : null]
           ]}
         />
         <DataTable
@@ -40,9 +41,9 @@ export default async function BillPage({params}: {params: Promise<{id: string}>}
           columns={[
             {label: "Product", cell: (row) => <>{row.productName}{row.sku ? <span className="block break-all text-xs font-normal text-forest-500">{row.sku}</span> : null}</>},
             {label: "Date", nowrap: true, cell: (row) => formatDay(row.soldOn)},
-            {label: "No. SO", cell: (row) => row.orderNumber ?? ""},
+            {label: "Order number", cell: (row) => row.orderNumber ?? ""},
             {label: "Qty", right: true, cell: (row) => row.quantity},
-            {label: "Net sales", right: true, cell: (row) => rupiah(Number(row.netIdr))},
+            {label: "Customer paid", right: true, cell: (row) => rupiah(Number(row.netIdr))},
             {label: "Share", right: true, cell: (row) => (row.sharePct === null ? "" : `${row.sharePct}%`)},
             {label: "Amount", right: true, cell: (row) => rupiah(Number(row.payoutIdr))}
           ]}

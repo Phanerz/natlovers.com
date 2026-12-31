@@ -28,7 +28,9 @@ const nextConfig: NextConfig = {
       {source: "/custom", destination: "/catalogue", permanent: false},
       {source: "/custom/:path*", destination: "/catalogue", permanent: false},
       {source: "/mimin/custom-requests", destination: "/mimin", permanent: false},
-      {source: "/mimin/custom-requests/:path*", destination: "/mimin", permanent: false}
+      {source: "/mimin/custom-requests/:path*", destination: "/mimin", permanent: false},
+      // The stockist portal belongs to the admin, but has pages of its own.
+      {source: "/mimin/stockist", destination: "/stockist", permanent: false}
     ];
   },
   images: {

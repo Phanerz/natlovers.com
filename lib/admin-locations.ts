@@ -1,8 +1,9 @@
-import {asc, eq, sql} from "drizzle-orm";
+import {asc, eq} from "drizzle-orm";
 import {z} from "zod";
 import {db, locations} from "@/lib/db";
 import {distanceKm} from "@/lib/distance";
 import type {LocationType} from "@/lib/location-constants";
+import {archivedPlaces, listFollowsMap, lockOrder, stockistFollowsPlace} from "@/lib/stockist/places";
 
 export type AdminLocation = {
   id: string;
@@ -16,6 +17,8 @@ export type AdminLocation = {
   contact: string | null;
   displayOrder: number;
   isActive: boolean;
+  // Its stockist is archived in the stockist portal, so visitors don't see it.
+  archived: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -29,12 +32,13 @@ const locationInputSchema = z.object({
   longitude: z.coerce.number().min(-180).max(180),
   hoursDisplay: z.string().trim().max(120).optional(),
   contact: z.string().trim().max(60).optional(),
-  isActive: z.coerce.boolean().optional()
+  // The form sends the words "true" and "false".
+  isActive: z.enum(["true", "false"]).transform((value) => value === "true").optional()
 });
 
 const locationUpdateSchema = locationInputSchema.partial();
 
-function toAdminLocation(row: typeof locations.$inferSelect): AdminLocation {
+function toAdminLocation(row: typeof locations.$inferSelect, archived = false): AdminLocation {
   return {
     id: row.id,
     name: row.name,
@@ -47,6 +51,7 @@ function toAdminLocation(row: typeof locations.$inferSelect): AdminLocation {
     contact: row.contact,
     displayOrder: row.displayOrder,
     isActive: row.isActive,
+    archived,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString()
   };
@@ -54,7 +59,8 @@ function toAdminLocation(row: typeof locations.$inferSelect): AdminLocation {
 
 export async function getAllLocationsForAdmin(): Promise<AdminLocation[]> {
   const rows = await db.select().from(locations).orderBy(asc(locations.displayOrder));
-  return rows.map(toAdminLocation);
+  const archived = await archivedPlaces(rows.map((row) => row.id));
+  return rows.map((row) => toAdminLocation(row, archived.has(row.id)));
 }
 
 export async function createLocation(formData: FormData): Promise<AdminLocation> {
@@ -70,31 +76,28 @@ export async function createLocation(formData: FormData): Promise<AdminLocation>
     isActive: formData.get("isActive") ?? undefined
   });
 
-  // New locations go to the end of the list  -  the admin reorders with the
-  // up/down controls afterward if it needs to sit somewhere else, same as
-  // how a new hero card starts at the bottom of its own ordered list.
-  const [{maxOrder}] = await db.select({maxOrder: sql<number>`coalesce(max(${locations.displayOrder}), -1)`}).from(locations);
-
-  const [row] = await db
-    .insert(locations)
-    .values({
-      name: parsed.name,
-      type: parsed.type,
-      addressLine1: parsed.addressLine1,
-      addressLine2: parsed.addressLine2 ?? null,
-      latitude: parsed.latitude,
-      longitude: parsed.longitude,
-      hoursDisplay: parsed.hoursDisplay ?? null,
-      contact: parsed.contact ?? null,
-      displayOrder: maxOrder + 1,
-      isActive: parsed.isActive ?? true
-    })
-    .returning();
-
-  // A new place takes its spot by distance from the studio, not the end of the list.
-  await sortLocationsByDistance();
-  const [placed] = await db.select().from(locations).where(eq(locations.id, row.id));
-  return toAdminLocation(placed ?? row);
+  return db.transaction(async (tx) => {
+    await lockOrder(tx);
+    const [row] = await tx
+      .insert(locations)
+      .values({
+        name: parsed.name,
+        type: parsed.type,
+        addressLine1: parsed.addressLine1,
+        addressLine2: parsed.addressLine2 ?? null,
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+        hoursDisplay: parsed.hoursDisplay ?? null,
+        contact: parsed.contact ?? null,
+        displayOrder: 100_000,
+        isActive: parsed.isActive ?? true
+      })
+      .returning();
+    // It joins the stockist portal's list too, and takes its spot by distance from the studio.
+    await stockistFollowsPlace(tx, row);
+    const [placed] = await tx.select().from(locations).where(eq(locations.id, row.id));
+    return toAdminLocation(placed);
+  });
 }
 
 export async function updateLocation(id: string, formData: FormData): Promise<AdminLocation> {
@@ -116,24 +119,27 @@ export async function updateLocation(id: string, formData: FormData): Promise<Ad
 
   const parsed = locationUpdateSchema.parse(raw);
 
-  const [row] = await db
-    .update(locations)
-    .set({
-      ...(parsed.name !== undefined ? {name: parsed.name} : {}),
-      ...(parsed.type !== undefined ? {type: parsed.type} : {}),
-      ...(parsed.addressLine1 !== undefined ? {addressLine1: parsed.addressLine1} : {}),
-      ...(formData.has("addressLine2") ? {addressLine2: parsed.addressLine2 ?? null} : {}),
-      ...(parsed.latitude !== undefined ? {latitude: parsed.latitude} : {}),
-      ...(parsed.longitude !== undefined ? {longitude: parsed.longitude} : {}),
-      ...(formData.has("hoursDisplay") ? {hoursDisplay: parsed.hoursDisplay ?? null} : {}),
-      ...(formData.has("contact") ? {contact: parsed.contact ?? null} : {}),
-      ...(parsed.isActive !== undefined ? {isActive: parsed.isActive} : {}),
-      updatedAt: new Date()
-    })
-    .where(eq(locations.id, id))
-    .returning();
-
-  return toAdminLocation(row);
+  return db.transaction(async (tx) => {
+    await lockOrder(tx);
+    const [row] = await tx
+      .update(locations)
+      .set({
+        ...(parsed.name !== undefined ? {name: parsed.name} : {}),
+        ...(parsed.type !== undefined ? {type: parsed.type} : {}),
+        ...(parsed.addressLine1 !== undefined ? {addressLine1: parsed.addressLine1} : {}),
+        ...(formData.has("addressLine2") ? {addressLine2: parsed.addressLine2 ?? null} : {}),
+        ...(parsed.latitude !== undefined ? {latitude: parsed.latitude} : {}),
+        ...(parsed.longitude !== undefined ? {longitude: parsed.longitude} : {}),
+        ...(formData.has("hoursDisplay") ? {hoursDisplay: parsed.hoursDisplay ?? null} : {}),
+        ...(formData.has("contact") ? {contact: parsed.contact ?? null} : {}),
+        ...(parsed.isActive !== undefined ? {isActive: parsed.isActive} : {}),
+        updatedAt: new Date()
+      })
+      .where(eq(locations.id, id))
+      .returning();
+    await stockistFollowsPlace(tx, row);
+    return toAdminLocation(row);
+  });
 }
 
 export async function setLocationActive(id: string, isActive: boolean): Promise<AdminLocation> {
@@ -145,10 +151,8 @@ export async function setLocationActive(id: string, isActive: boolean): Promise<
 }
 
 // Swaps this location's displayOrder with its neighbor in the given
-// direction  -  the up/down control instead of drag-reorder, since
-// drag-reorder's state-commit bug already bit the category pills earlier
-// this session. Two locations can never share a displayOrder afterward
-// because this only ever swaps two existing values.
+// direction, and the stockist portal's list follows. Two locations can never
+// share a displayOrder afterward because this only ever swaps two existing values.
 export async function moveLocation(id: string, direction: "up" | "down"): Promise<AdminLocation[]> {
   const rows = await db.select().from(locations).orderBy(asc(locations.displayOrder));
   const index = rows.findIndex((row) => row.id === id);
@@ -157,19 +161,20 @@ export async function moveLocation(id: string, direction: "up" | "down"): Promis
   }
   const swapIndex = direction === "up" ? index - 1 : index + 1;
   if (swapIndex < 0 || swapIndex >= rows.length) {
-    return rows.map(toAdminLocation);
+    return getAllLocationsForAdmin();
   }
 
   const current = rows[index];
   const swapWith = rows[swapIndex];
 
   await db.transaction(async (tx) => {
+    await lockOrder(tx);
     await tx.update(locations).set({displayOrder: swapWith.displayOrder, updatedAt: new Date()}).where(eq(locations.id, current.id));
     await tx.update(locations).set({displayOrder: current.displayOrder, updatedAt: new Date()}).where(eq(locations.id, swapWith.id));
+    await listFollowsMap(tx);
   });
 
-  const updated = await db.select().from(locations).orderBy(asc(locations.displayOrder));
-  return updated.map(toAdminLocation);
+  return getAllLocationsForAdmin();
 }
 
 // Puts every location in order of how near it is to the main studio, nearest first (the studio
@@ -187,11 +192,12 @@ export async function sortLocationsByDistance(): Promise<AdminLocation[]> {
       );
     });
     await db.transaction(async (tx) => {
+    await lockOrder(tx);
       for (let index = 0; index < ranked.length; index += 1) {
         await tx.update(locations).set({displayOrder: index + 1, updatedAt: new Date()}).where(eq(locations.id, ranked[index].id));
       }
+      await listFollowsMap(tx);
     });
   }
-  const updated = await db.select().from(locations).orderBy(asc(locations.displayOrder));
-  return updated.map(toAdminLocation);
+  return getAllLocationsForAdmin();
 }

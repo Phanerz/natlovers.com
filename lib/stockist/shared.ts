@@ -2,7 +2,7 @@
 
 export type DealType = "consignment" | "beli_putus";
 export const dealTypes: DealType[] = ["consignment", "beli_putus"];
-export const dealTypeLabels: Record<DealType, string> = {consignment: "Consignment", beli_putus: "Beli putus"};
+export const dealTypeLabels: Record<DealType, string> = {consignment: "Consignment", beli_putus: "Outright purchase"};
 
 export type DeliveryKind = "delivery" | "return";
 

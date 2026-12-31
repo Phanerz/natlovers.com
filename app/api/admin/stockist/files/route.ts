@@ -15,7 +15,7 @@ export function POST(request: Request) {
       const value = form?.get(name);
       return typeof value === "string" && value ? value : null;
     };
-    const id = await addFile({name: file.name, bytes: Buffer.from(await file.arrayBuffer())}, {stockistId: text("stockistId"), deliveryId: text("deliveryId"), billId: text("billId")}, adminEmail);
+    const id = await addFile({name: file.name, bytes: Buffer.from(await file.arrayBuffer())}, {stockistId: text("stockistId"), deliveryId: text("deliveryId"), billId: text("billId"), folderId: text("folderId")}, adminEmail);
     return NextResponse.json({id}, {status: 201});
   });
 }

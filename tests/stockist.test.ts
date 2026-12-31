@@ -39,11 +39,11 @@ test("prices, dates and pasted tables are read the way people write them", () =>
 });
 
 async function setup() {
-  return {...(await import("../lib/db")), ...(await import("../lib/sales")), ...(await import("../lib/stockist/write")), ...(await import("../lib/stockist/read")), ...(await import("drizzle-orm"))};
+  return {...(await import("../lib/db")), ...(await import("../lib/sales")), ...(await import("../lib/stockist/write")), ...(await import("../lib/stockist/read")), ...(await import("../lib/stockist/places")), ...(await import("../lib/stockist/catalogue")), ...(await import("../lib/admin-locations")), ...(await import("../lib/locations")), ...(await import("drizzle-orm"))};
 }
 type T = Awaited<ReturnType<typeof setup>>;
 const key = () => crypto.randomUUID();
-const stockist = {name: "Thamrin", groupName: "Sarinah", dealType: "consignment", sharePct: 60, taxPct: 11, deliveryDays: 2};
+const stockist = {name: "Thamrin", groupName: "Sarinah", dealType: "consignment", sharePct: 60, taxPct: 11};
 const product = (code: string, patch = {}) => ({code, name: `Bag ${code}`, images: [], retailPriceIdr: 1_000_000, vendorPriceIdr: 540_541, status: "validated", ...patch});
 let shop = "";
 let bagA = "";
@@ -69,7 +69,7 @@ test("only what was received is in stock, and it leaves the website's stock", {s
   await assert.rejects(t.saveStockist(stockist), /already a stockist/);
   await assert.rejects(t.saveProduct(product("A")), /already a product/);
   const draft = await t.saveProduct(product("C", {status: "draft"}));
-  await assert.rejects(send(t, [[draft, 1]]), /still a draft/);
+  await assert.rejects(send(t, [[draft, 1]]), /not ready to be sent/);
   await assert.rejects(send(t, [[bagA, 1], [bagA, 2]]), /two lines/);
 
   const id = await send(t, [[bagA, 5], [bagB, 3]]);
@@ -79,8 +79,8 @@ test("only what was received is in stock, and it leaves the website's stock", {s
   assert.equal(await held(t, bagA), 4);
   assert.equal(await held(t, bagB), 3);
   assert.equal(await webStock(t), 6);
-  await assert.rejects(t.deleteDelivery(id), /Only a draft/);
-  await assert.rejects(send(t, [[bagA, 1]], {id}), /already validated/);
+  await assert.rejects(t.deleteDelivery(id), /already marked as received/);
+  await assert.rejects(send(t, [[bagA, 1]], {id}), /already marked as received/);
 });
 
 test("a return can't bring back more than is there, and refills the website's stock", {skip}, async () => {
@@ -112,7 +112,7 @@ test("two people can't sell the same last piece, and a double click records one 
   await assert.rejects(sell(t, bagB, 1, {items: [{productId: bagB, quantity: 1, priceIdr: 1000, discPct: 0, fixDiscIdr: 2000, partnerDiscPct: 0}]}), /larger than the price/);
 });
 
-test("a beli putus delivery is a sale when it arrives, and voiding it gives the stock back", {skip}, async () => {
+test("an outright purchase is a sale when it arrives, and voiding it gives the stock back", {skip}, async () => {
   const t = await setup();
   const id = await send(t, [[bagA, 2]], {dealType: "beli_putus"});
   await receive(t, id);
@@ -129,9 +129,11 @@ test("a beli putus delivery is a sale when it arrives, and voiding it gives the 
 test("a sale is billed once, and a billed sale can't be voided", {skip}, async () => {
   const t = await setup();
   await sell(t, bagB, 1);
-  const waiting = (await t.unbilledMonths()).find((row) => row.stockistId === shop)!;
+  const owed = async () => (await t.searchPayments({stockist: shop})).rows.find((row) => row.month === month)!;
+  const waiting = await owed();
   assert.equal(waiting.sales, 2);
   assert.equal(waiting.amount, 1_081_081 + 540_541);
+  assert.equal(waiting.billable, true);
   const results = await Promise.allSettled([t.createBill({stockistId: shop, month}, admin), t.createBill({stockistId: shop, month}, admin)]);
   const made = results.filter((result) => result.status === "fulfilled");
   assert.equal(made.length, 1);
@@ -140,13 +142,25 @@ test("a sale is billed once, and a billed sale can't be voided", {skip}, async (
   assert.equal(bill.amountIdr, 1_621_622);
   assert.equal(bill.lines.reduce((sum, row) => sum + Number(row.payoutIdr), 0), bill.amountIdr);
   await assert.rejects(t.voidStockistSale(bill.lines[0].saleId, admin), /on a bill/);
-  await assert.rejects(t.changeBill(billId, "pay", jakartaDate()), /Post the bill/);
-  await t.changeBill(billId, "post", null);
-  await t.changeBill(billId, "pay", jakartaDate());
-  await assert.rejects(t.changeBill(billId, "cancel", null), /paid/);
-  await t.changeBill(billId, "unpay", null);
-  await t.changeBill(billId, "cancel", null);
-  assert.equal((await t.unbilledMonths()).find((row) => row.stockistId === shop)!.sales, 2);
+  await t.setPaid({paid: true, of: {billId}});
+  assert.equal((await owed()).unpaid, 0);
+  await assert.rejects(t.cancelBill(billId), /marked as paid/);
+  await t.setPaid({paid: false, of: {billId}});
+  await t.cancelBill(billId);
+  assert.equal((await owed()).billable, true);
+
+  // One order, then the whole month; both read back from the database.
+  await t.setPaid({paid: true, of: {saleId: bill.lines[0].saleId}});
+  assert.equal((await owed()).unpaid, 1);
+  await assert.rejects(t.voidStockistSale(bill.lines[0].saleId, admin), /marked as paid/);
+  assert.equal((await t.searchSales({stockist: shop, paid: "no"})).totals.payout, (await owed()).owed);
+  await t.setPaid({paid: true, of: {stockistId: shop, month}});
+  assert.equal((await owed()).unpaid, 0);
+  assert.equal((await owed()).paidOn, jakartaDate());
+  assert.equal((await t.searchPayments({paid: "no"})).total, 0);
+  await t.setPaid({paid: false, of: {stockistId: shop, month}});
+  assert.equal((await owed()).unpaid, 2);
+  assert.equal((await owed()).paidOn, null);
 });
 
 test("a count sets the stock to what is really there", {skip}, async () => {
@@ -178,7 +192,13 @@ test("a past report comes in once, takes no number, moves no stock and is not of
   assert.deepEqual(await t.importSales(report, options, admin), {added: 0, updated: 0, skipped: 2, errors: []});
   assert.equal((await t.db.select().from(t.saleCounter))[0].lastSerial, before.lastSerial);
   assert.equal(await held(t, bagB), stock);
-  assert.ok((await t.unbilledMonths()).every((row) => !row.month.startsWith(String(lastYear))));
+  const past = (await t.searchPayments({})).rows.filter((row) => row.month.startsWith(String(lastYear)));
+  assert.equal(past.length, 2);
+  assert.ok(past.every((row) => !row.billable && row.unpaid === row.sales));
+  // A past month can be marked as paid too.
+  await t.setPaid({paid: true, of: {stockistId: past[0].stockistId, month: past[0].month}});
+  assert.equal((await t.searchPayments({paid: "yes"})).rows[0].id, past[0].id);
+  await t.setPaid({paid: false, of: {stockistId: past[0].stockistId, month: past[0].month}});
   assert.ok((await t.getSalesPageData()).sales.every((sale) => sale.serial > 0));
   const found = await t.searchSales({from: `${lastYear}-01-01`, to: `${lastYear}-12-31`});
   assert.equal(found.totals.payout, 213_514 + 1_405_405 + 498_198);
@@ -217,7 +237,123 @@ test("products come in from a table, files are checked by what they really are",
   const id = await t.addFile({name: "nota.pdf", bytes: Buffer.from("%PDF-1.7 x")}, {stockistId: shop}, admin);
   assert.equal((await t.getFile(id))!.data.toString(), "%PDF-1.7 x");
   await assert.rejects(t.addFile({name: "a.xlsx", bytes: Buffer.from("<script>")}, {}, admin), /Upload a PDF/);
-  assert.equal((await t.searchFiles({q: "nota"})).total, 1);
+  assert.equal((await t.getDrive("", "nota"))!.files.length, 1);
+});
+
+test("the arrangement and the share set in the list are saved, each on its own", {skip}, async () => {
+  const t = await setup();
+  await t.setTerms(shop, {dealType: "beli_putus"});
+  await t.setTerms(shop, {sharePct: 62.5});
+  let row = (await t.getStockist(shop))!;
+  assert.deepEqual([row.dealType, row.sharePct], ["beli_putus", 62.5]);
+  await t.setTerms(shop, {sharePct: null});
+  row = (await t.getStockist(shop))!;
+  assert.deepEqual([row.dealType, row.sharePct, row.taxPct], ["beli_putus", null, 11]);
+  await assert.rejects(t.setTerms(shop, {sharePct: 101}));
+  await assert.rejects(t.setTerms(shop, {dealType: "gift"}));
+  await assert.rejects(t.setTerms("nobody", {sharePct: 5}), /no longer exists/);
+  await t.setTerms(shop, {dealType: "consignment", sharePct: 60});
+  assert.equal((await t.searchStockists({q: "thamrin"}))[0].lastDelivery, jakartaDate());
+});
+
+test("the list of stockists and the Outlets page stay in the same order, whichever side changes", {skip}, async () => {
+  const t = await setup();
+  await t.db.delete(t.locations);
+  await t.db.insert(t.locations).values({name: "Studio", type: "main_studio", addressLine1: "Home", latitude: 0, longitude: 0, displayOrder: 0});
+  const names = async () => (await t.getActiveLocations()).map((row) => row.name);
+  const listNames = async () => (await t.searchStockists({})).map((row) => row.name).filter((name) => name.startsWith("Shop"));
+  const add = (name: string, longitude: number, patch = {}) => t.saveStockist({...stockist, name, groupName: null, address: `${name} street`, onMap: true, latitude: 0, longitude, ...patch});
+  await assert.rejects(add("Shop X", 1, {address: null}), /Add the address/);
+  await assert.rejects(add("Shop X", 1, {latitude: null}), /place on the map/);
+  const far = await add("Shop far", 3);
+  const near = await add("Shop near", 1);
+  const middle = await add("Shop middle", 2);
+  assert.deepEqual(await names(), ["Studio", "Shop near", "Shop middle", "Shop far"]);
+  assert.deepEqual(await listNames(), ["Shop near", "Shop middle", "Shop far"]);
+
+  // Dragged: both follow, also when only some of the rows were on screen.
+  const all = (await t.searchStockists({})).map((row) => row.id);
+  await t.orderStockists([far, near, middle, ...all.filter((id) => ![far, near, middle].includes(id))]);
+  assert.deepEqual(await names(), ["Studio", "Shop far", "Shop near", "Shop middle"]);
+  await t.orderStockists([middle, far]);
+  assert.deepEqual(await names(), ["Studio", "Shop middle", "Shop near", "Shop far"]);
+  assert.deepEqual(await listNames(), ["Shop middle", "Shop near", "Shop far"]);
+  await assert.rejects(t.orderStockists([far, far]), /Refresh/);
+  await assert.rejects(t.orderStockists([far, "gone"]), /Refresh/);
+  await Promise.all([t.orderStockists([far, near, middle]), t.orderStockists([near, middle, far]), t.orderStockists([middle, far, near])]);
+  assert.deepEqual((await names()).slice(1), await listNames());
+
+  // From the admin's Outlets page: moving, adding, renaming.
+  await t.orderStockists([near, middle, far]);
+  const place = async (name: string) => (await t.getAllLocationsForAdmin()).find((row) => row.name === name)!;
+  await t.moveLocation((await place("Shop far")).id, "up");
+  assert.deepEqual(await listNames(), ["Shop near", "Shop far", "Shop middle"]);
+  const form = (values: Record<string, string>) => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries(values)) data.set(name, value);
+    return data;
+  };
+  await t.createLocation(form({name: "Shop admin", type: "stockist", addressLine1: "Road 1", latitude: "0", longitude: "1.5", isActive: "true"}));
+  // It goes in by distance; the order that was dragged stays as it was.
+  assert.deepEqual(await names(), ["Studio", "Shop near", "Shop admin", "Shop far", "Shop middle"]);
+  assert.deepEqual(await listNames(), ["Shop near", "Shop admin", "Shop far", "Shop middle"]);
+  await t.updateLocation((await place("Shop admin")).id, form({name: "Shop renamed", addressLine1: "Road 2", isActive: "false"}));
+  assert.equal((await t.searchStockists({q: "renamed"}))[0].address, "Road 2");
+  assert.ok(!(await names()).includes("Shop renamed"));
+  await t.sortLocationsByDistance();
+  assert.deepEqual(await listNames(), ["Shop near", "Shop renamed", "Shop middle", "Shop far"]);
+
+  // A change to the stockist shows on the map; unticked or archived takes it off, and back.
+  await add("Shop nearest", 1, {id: near, address: "New street"});
+  const [shown] = (await t.getActiveLocations()).filter((row) => row.name === "Shop nearest");
+  assert.equal(shown.addressLine1, "New street");
+  await add("Shop nearest", 1, {id: near, address: "New street", onMap: false});
+  assert.deepEqual(await names(), ["Studio", "Shop middle", "Shop far"]);
+  await add("Shop nearest", 1, {id: near, address: "New street"});
+  await t.setArchived("stockist", middle, true);
+  assert.deepEqual(await names(), ["Studio", "Shop nearest", "Shop far"]);
+  assert.equal((await place("Shop middle")).archived, true);
+  await t.setArchived("stockist", middle, false);
+  assert.deepEqual(await names(), ["Studio", "Shop nearest", "Shop middle", "Shop far"]);
+});
+
+test("documents can be put in folders, and nothing gets lost", {skip}, async () => {
+  const t = await setup();
+  const top = (await t.getDrive("", ""))!;
+  // The paper added to a stockist earlier is in a folder with its name.
+  const shopFolder = top.folders.find((folder) => folder.name === "Thamrin")!;
+  assert.equal(shopFolder.items, 1);
+  const taxes = await t.createFolder({name: "Taxes", parentId: null});
+  await assert.rejects(t.createFolder({name: "taxes", parentId: null}), /already a folder/);
+  const inner = await t.createFolder({name: "2026", parentId: taxes});
+  const file = await t.addFile({name: "slip.pdf", bytes: Buffer.from("%PDF-1.7 y")}, {folderId: inner}, admin);
+  assert.deepEqual((await t.getDrive(inner, ""))!.path.map((folder) => folder.name), ["Taxes", "2026"]);
+  await assert.rejects(t.moveItem({kind: "folder", id: taxes}, inner), /into itself/);
+  await assert.rejects(t.moveItem({kind: "folder", id: taxes}, taxes), /into itself/);
+  await assert.rejects(t.deleteFolder(inner), /not empty/);
+  await t.renameItem({kind: "file", id: file}, "Paid slip");
+  await t.moveItem({kind: "file", id: file}, null);
+  assert.deepEqual((await t.getDrive("", ""))!.files.map((row) => row.fileName), ["Paid slip.pdf"]);
+  await t.renameItem({kind: "folder", id: inner}, "2027");
+  await t.moveItem({kind: "folder", id: inner}, shopFolder.id);
+  await t.deleteFolder(taxes);
+  assert.deepEqual((await t.getDrive(shopFolder.id, ""))!.folders.map((folder) => folder.name), ["2027"]);
+  assert.equal((await t.getDrive("", "slip"))!.files[0].place, "Documents");
+  assert.equal(await t.getDrive("gone", ""), null);
+  await assert.rejects(t.addFile({name: "x.pdf", bytes: Buffer.from("%PDF-1.7 z")}, {folderId: "gone"}, admin), /no longer exists/);
+});
+
+test("catalogue products appear here, but products added here never reach the catalogue", {skip}, async () => {
+  const t = await setup();
+  await t.db.insert(t.products).values({slug: "new-web-bag", name: "New web bag", priceIdr: 2_450_000, productType: "Bags", productCode: "NAT-BG-NEWB-1481-XXXX", stock: 1});
+  assert.equal(await t.addCatalogueProducts(["new-web-bag"]), 1);
+  assert.equal(await t.addCatalogueProducts(["new-web-bag"]), 0);
+  const [linked] = (await t.searchProducts({q: "NAT-BG-NEWB-1481", state: "website"})).rows;
+  assert.deepEqual([linked.code, linked.productSlug, linked.vendorPriceIdr], ["NAT-BG-NEWB-1481", "new-web-bag", 1_324_324]);
+  const before = (await t.db.select().from(t.products)).length;
+  await t.saveProduct(product("ONLY-HERE"));
+  assert.equal((await t.db.select().from(t.products)).length, before);
+  assert.equal((await t.searchProducts({q: "ONLY-HERE", state: "stockists"})).total, 1);
 });
 
 after(async () => {

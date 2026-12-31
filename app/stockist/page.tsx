@@ -24,10 +24,9 @@ export default async function OverviewPage({searchParams}: {searchParams: Promis
   const groups = [...new Set(stockists.flatMap((stockist) => stockist.groupName ?? []))];
   const compared = running ? `1 Jan to ${formatDay(data.cutoff).replace(/ \d{4}$/, "")}, both years` : "Both full years";
   const waiting = [
-    {label: "Ready to bill", value: data.unbilled.months, note: data.unbilled.months ? rupiah(data.unbilled.amount) : "All billed", href: "/stockist/bills"},
-    {label: "Bills not paid", value: data.unpaid.bills, note: data.unpaid.bills ? rupiah(data.unpaid.amount) : "All paid", href: "/stockist/bills?state=open"},
-    {label: "Draft deliveries", value: data.drafts.delivery, note: "Not yet received", href: "/stockist/deliveries?state=draft"},
-    {label: "Draft returns", value: data.drafts.return, note: "Not yet counted", href: "/stockist/returns?state=draft"}
+    {label: "Not paid to us yet", value: rupiah(data.unpaid.amount), note: data.unpaid.orders ? `${data.unpaid.orders} ${data.unpaid.orders === 1 ? "order" : "orders"}` : "All paid", href: "/stockist/bills?paid=no"},
+    {label: "Deliveries on the way", value: data.drafts.delivery, note: "Not marked as received", href: "/stockist/deliveries?state=draft"},
+    {label: "Returns on the way", value: data.drafts.return, note: "Not marked as received", href: "/stockist/returns?state=draft"}
   ];
   const yearColumns = <T extends {now: {sales: number; earned: number; pieces: number}; before: {sales: number; earned: number; pieces: number}}>() => [
     {label: String(year), right: true, cell: (row: T) => rupiah(pick(row.now))},
@@ -50,7 +49,7 @@ export default async function OverviewPage({searchParams}: {searchParams: Promis
       <Panel>
         <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
           <div>
-            <p className="text-sm text-forest-600">{net ? "Net sales" : "Natlovers receives"} in {year}</p>
+            <p className="text-sm text-forest-600">{net ? "Customers paid" : "We receive"} in {year}</p>
             <p className="mt-1 text-4xl font-semibold tracking-tight text-forest-900">{rupiah(pick(data.total.now))}</p>
           </div>
           <div className="text-sm text-forest-700">
@@ -60,7 +59,7 @@ export default async function OverviewPage({searchParams}: {searchParams: Promis
         </div>
         <YearChart year={year} months={data.months.map((month) => ({now: pick(month.now), before: pick(month.before)}))} />
       </Panel>
-      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <ul className="grid gap-3 sm:grid-cols-3">
         {waiting.map((item) => (
           <li key={item.label}>
             <Link href={to(item.href)} prefetch={false} className="block h-full rounded-xl border border-[#d4c5ab] bg-[#fffaf1] p-4 hover:border-forest-400">

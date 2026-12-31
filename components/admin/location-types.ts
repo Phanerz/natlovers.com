@@ -12,6 +12,7 @@ export type AdminLocation = {
   contact: string | null;
   displayOrder: number;
   isActive: boolean;
+  archived: boolean;
   createdAt: string;
   updatedAt: string;
 };

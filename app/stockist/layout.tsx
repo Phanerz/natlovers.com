@@ -4,7 +4,7 @@ import {getSession, isAdminEmail} from "@/lib/auth";
 
 export const metadata = {title: "Stockist portal", robots: {index: false, follow: false}};
 
-// Internal for now: only the shop's own admins get in. Each page and action checks again
+// Only the shop's own admins get in; stockists have no accounts. Each page and action checks again
 // (see page-guard.ts and lib/stockist/actions.ts), because a layout alone does not protect them.
 export default async function StockistLayout({children}: {children: React.ReactNode}) {
   const email = (await getSession())?.user?.email;

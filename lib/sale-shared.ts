@@ -8,7 +8,7 @@ export const manualSaleChannels: ManualSaleChannel[] = ["direct", "beli_putus", 
 export const saleChannelLabels: Record<SaleChannel, string> = {
   website: "Website",
   direct: "Direct sale",
-  beli_putus: "Beli putus",
+  beli_putus: "Outright purchase",
   consignment: "Consignment"
 };
 

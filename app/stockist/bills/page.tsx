@@ -1,49 +1,48 @@
 import {Filters} from "@/components/stockist/filters";
-import {PressButton} from "@/components/stockist/forms";
-import {BillPills, DataTable, PageHead, Pager, Panel, RowLink} from "@/components/stockist/ui";
-import {searchBills, stockistOptions, unbilledMonths, type Params} from "@/lib/stockist/read";
+import {PaidSwitch, PressButton} from "@/components/stockist/forms";
+import {DataTable, PageHead, Pager, Panel, RowLink} from "@/components/stockist/ui";
+import {searchPayments, stockistOptions, type Params} from "@/lib/stockist/read";
 import {formatDay, formatMonth, rupiah} from "@/lib/stockist/shared";
 import {signedOut} from "../page-guard";
 
-export default async function BillsPage({searchParams}: {searchParams: Promise<Params>}) {
+const lastDay = (month: string) => `${month}-${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate()}`;
+
+export default async function PaymentsPage({searchParams}: {searchParams: Promise<Params>}) {
   if (await signedOut()) return null;
   const params = await searchParams;
-  const [{rows, total, amount, page}, waiting, stockists] = await Promise.all([searchBills(params), unbilledMonths(), stockistOptions()]);
+  const [{rows, total, owed, page}, stockists] = await Promise.all([searchPayments(params), stockistOptions()]);
   return (
     <>
-      <PageHead title="Bills" intro="One bill for each stockist and month, made from its recorded sales." />
-      <Panel title="Ready to bill">
-        <DataTable
-          rows={waiting.map((row) => ({...row, id: `${row.stockistId}-${row.month}`}))}
-          empty="Every recorded sale is on a bill."
-          columns={[
-            {label: "Stockist", cell: (row) => row.stockistName},
-            {label: "Month", nowrap: true, cell: (row) => formatMonth(`${row.month}-01`)},
-            {label: "Sales", right: true, cell: (row) => row.sales},
-            {label: "Amount", right: true, cell: (row) => rupiah(row.amount)},
-            {label: "Bill", right: true, cell: (row) => <PressButton press={{do: "create-bill", stockistId: row.stockistId, month: row.month}}>Create bill</PressButton>}
-          ]}
-        />
-      </Panel>
+      <PageHead title="Payments" intro="What each stockist sold in a month, and whether the money has arrived. To mark a single order, open the month." />
       <Filters
         filters={[
-          {kind: "search", label: "Search number or reference"},
-          {kind: "select", name: "state", label: "State", options: [{value: "", label: "All states"}, {value: "draft", label: "Draft"}, {value: "posted", label: "Posted"}, {value: "open", label: "Open"}, {value: "paid", label: "Paid"}, {value: "cancelled", label: "Cancelled"}]},
           {kind: "select", name: "stockist", label: "Stockist", options: [{value: "", label: "All stockists"}, ...stockists.map((row) => ({value: row.id, label: row.name}))]},
-          {kind: "date", name: "from", label: "From"},
-          {kind: "date", name: "to", label: "To"}
+          {kind: "select", name: "paid", label: "Payment", options: [{value: "", label: "Paid and not paid"}, {value: "no", label: "Not paid"}, {value: "yes", label: "Paid"}]}
         ]}
       />
-      <Panel title="All bills" action={total ? <span className="text-sm text-forest-600">{rupiah(amount)} in total</span> : null}>
+      <Panel title={owed ? `${rupiah(owed)} not paid yet` : total ? "Everything here is paid" : undefined}>
         <DataTable
           rows={rows}
-          empty="No bills match."
+          empty="Nothing matches."
           columns={[
-            {label: "Number", nowrap: true, cell: (row) => <RowLink href={`/stockist/bills/${row.id}`}>{row.number}</RowLink>},
-            {label: "Bill date", nowrap: true, cell: (row) => formatDay(row.billDate)},
-            {label: "Reference", cell: (row) => row.reference},
-            {label: "Amount", right: true, cell: (row) => rupiah(row.amountIdr)},
-            {label: "Status", cell: (row) => <BillPills status={row.status} paidOn={row.paidOn} />}
+            {label: "Month", nowrap: true, cell: (row) => <RowLink href={`/stockist/sales?stockist=${row.stockistId}&from=${row.month}-01&to=${lastDay(row.month)}`}>{formatMonth(row.month)}</RowLink>},
+            {label: "Stockist", cell: (row) => row.stockistName},
+            {label: "Orders", right: true, cell: (row) => row.sales},
+            {label: "We receive", right: true, cell: (row) => <span className="font-semibold">{rupiah(row.amount)}</span>},
+            {
+              label: "Payment",
+              cell: (row) => (
+                <>
+                  <PaidSwitch of={row.billId ? {billId: row.billId} : {stockistId: row.stockistId, month: row.month}} paid={row.unpaid === 0 ? true : row.unpaid === row.sales ? false : null} about={`${row.stockistName}, ${formatMonth(row.month)}`} />
+                  {row.unpaid === 0 ? (row.paidOn ? <span className="block text-xs text-forest-500">Marked {formatDay(row.paidOn)}</span> : null) : row.unpaid < row.sales ? <span className="block text-xs text-forest-500">{row.unpaid} of {row.sales} orders not paid</span> : null}
+                </>
+              )
+            },
+            {
+              label: "Bill",
+              nowrap: true,
+              cell: (row) => (row.billId ? <RowLink href={`/stockist/bills/${row.billId}`}>{row.billNumber}</RowLink> : row.billable ? <PressButton press={{do: "create-bill", stockistId: row.stockistId, month: row.month}}>Make a bill</PressButton> : "")
+            }
           ]}
         />
         <Pager path="/stockist/bills" params={params} page={page} total={total} />

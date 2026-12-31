@@ -944,7 +944,7 @@ export const siteVisits = pgTable(
 
 // ---------------------------------------------------------------------------
 // Sales: every confirmed sale, from the website or logged by hand (a direct sale, or bags sent to
-// a hotel as beli putus or consignment). Each one takes the next serial number, which replaces the
+// a hotel as an outright purchase or on consignment). Each one takes the next serial number, which replaces the
 // "XXXX" at the end of the SKU of everything in it. See lib/sales.ts.
 // ---------------------------------------------------------------------------
 
@@ -998,12 +998,15 @@ export const sales = pgTable(
     totalUsdCents: integer("total_usd_cents"),
     recordedByEmail: text("recorded_by_email").notNull(),
     // The stockist portal only (lib/stockist): who sold it, how the record came about (manual,
-    // delivery = a beli putus delivery received, import = a past sale), what Natlovers earns from it,
+    // delivery = an outright purchase received, import = a past sale), what Natlovers earns from it,
     // and the bill it is on. A sale without earnings of its own is worth its full total.
     source: text("source").notNull().default("manual"),
     stockistId: text("stockist_id").references((): AnyPgColumn => stockists.id, {onDelete: "restrict"}),
     payoutIdr: integer("payout_idr"),
     billId: text("bill_id").references((): AnyPgColumn => stockistBills.id, {onDelete: "set null"}),
+    // Whether the stockist's money for it has arrived. The day can be unknown for a past sale.
+    paid: boolean("paid").notNull().default(false),
+    paidOn: date("paid_on", {mode: "string"}),
     // Tells a past sale apart, so bringing in the same report twice adds nothing.
     importKey: text("import_key").unique(),
     voidedAt: timestamp("voided_at"),
@@ -1101,6 +1104,8 @@ const idColumn = () =>
 export const stockists = pgTable("stockists", {
   id: idColumn(),
   name: text("name").notNull().unique(),
+  // What their own sales report calls them, when that differs: "Thamrin" for Sarinah Thamrin Jakarta.
+  reportName: text("report_name").unique(),
   // The company a store belongs to, e.g. every Sarinah branch.
   groupName: text("group_name"),
   // consignment or beli_putus: what a new delivery to them starts as.
@@ -1112,8 +1117,11 @@ export const stockists = pgTable("stockists", {
   contactName: text("contact_name"),
   phone: text("phone"),
   email: text("email"),
+  // Not used any more: the list shows the last delivery date instead.
   deliveryDays: integer("delivery_days").notNull().default(0),
   notes: text("notes"),
+  // Its place in the list. The Outlets page follows the same order (lib/stockist/places.ts).
+  displayOrder: integer("display_order").notNull().default(0),
   // The same place on the public Outlets map, if it is there.
   locationId: text("location_id")
     .unique()
@@ -1164,7 +1172,7 @@ export const stockistDeliveries = pgTable(
     note: text("note"),
     // draft or validated. Stock moves only when it is validated.
     status: text("status").notNull().default("draft"),
-    // The sale a received beli putus delivery made.
+    // The sale a received outright purchase made.
     saleId: text("sale_id").references(() => sales.id, {onDelete: "set null"}),
     idempotencyKey: text("idempotency_key").unique(),
     createdByEmail: text("created_by_email").notNull(),
@@ -1192,7 +1200,7 @@ export const stockistDeliveryItems = pgTable(
     quantity: integer("quantity").notNull(),
     // Counted on arrival. Null while the delivery is a draft.
     received: integer("received"),
-    // What the stockist pays per piece. Only used for beli putus.
+    // What the stockist pays per piece. Only used for outright purchases.
     unitPriceIdr: integer("unit_price_idr").notNull(),
     position: integer("position").notNull().default(0)
   },
@@ -1237,9 +1245,9 @@ export const stockistBills = pgTable(
     reference: text("reference").notNull(),
     billDate: date("bill_date", {mode: "string"}).notNull(),
     amountIdr: integer("amount_idr").notNull(),
-    // draft, posted or cancelled.
-    status: text("status").notNull().default("draft"),
-    // Set when the money arrived: the bill is paid.
+    // posted or cancelled. It is paid when every sale on it is paid.
+    status: text("status").notNull().default("posted"),
+    // Not used any more: sales.paid says what is paid.
     paidOn: date("paid_on", {mode: "string"}),
     createdByEmail: text("created_by_email").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1266,6 +1274,25 @@ export const stockistComments = pgTable(
   })
 ).enableRLS();
 
+// Folders for the documents. Deleting one is refused while anything is still in it.
+export const stockistFolders = pgTable(
+  "stockist_folders",
+  {
+    id: idColumn(),
+    name: text("name").notNull(),
+    // Null: at the top.
+    parentId: text("parent_id").references((): AnyPgColumn => stockistFolders.id, {onDelete: "restrict"}),
+    // The folder that papers added to this stockist's deliveries and bills land in.
+    stockistId: text("stockist_id")
+      .unique()
+      .references(() => stockists.id, {onDelete: "set null"}),
+    createdAt: timestamp("created_at").notNull().defaultNow()
+  },
+  (table) => ({
+    parentIdx: index("stockist_folders_parent_idx").on(table.parentId)
+  })
+).enableRLS();
+
 // Uploaded papers and tables. Private, like sale_documents: only an admin route serves them.
 export const stockistFiles = pgTable(
   "stockist_files",
@@ -1274,6 +1301,8 @@ export const stockistFiles = pgTable(
     stockistId: text("stockist_id").references(() => stockists.id, {onDelete: "set null"}),
     deliveryId: text("delivery_id").references(() => stockistDeliveries.id, {onDelete: "set null"}),
     billId: text("bill_id").references(() => stockistBills.id, {onDelete: "set null"}),
+    // Null: at the top.
+    folderId: text("folder_id").references(() => stockistFolders.id, {onDelete: "restrict"}),
     fileName: text("file_name").notNull(),
     contentType: text("content_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
@@ -1282,6 +1311,7 @@ export const stockistFiles = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow()
   },
   (table) => ({
-    createdIdx: index("stockist_files_created_idx").on(table.createdAt)
+    createdIdx: index("stockist_files_created_idx").on(table.createdAt),
+    folderIdx: index("stockist_files_folder_idx").on(table.folderId)
   })
 ).enableRLS();

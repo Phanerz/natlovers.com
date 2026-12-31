@@ -142,7 +142,7 @@ export function OutletsAdmin() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-forest-600">Order here controls the order shown on the public Outlets page.</p>
+        <p className="text-sm text-forest-600">This is the order on the public Outlets page and in the stockist portal. A change on either side shows on both.</p>
         {!formOpen ? (
           <button
             type="button"

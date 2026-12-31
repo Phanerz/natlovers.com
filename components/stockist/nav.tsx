@@ -3,15 +3,14 @@
 import Link from "next/link";
 import {usePathname} from "next/navigation";
 import {useEffect, useRef} from "react";
-import {ArrowLeft, FileText, FolderOpen, LayoutDashboard, PackageCheck, ReceiptText, ShoppingBag, Store, Undo2} from "lucide-react";
+import {ArrowLeft, FileText, FolderOpen, LayoutDashboard, PackageCheck, ReceiptText, ShoppingBag, Store} from "lucide-react";
 import {to} from "./ui";
 
 const items = [
   {href: "/stockist", label: "Overview", icon: LayoutDashboard},
-  {href: "/stockist/sales", label: "Sales report", icon: ReceiptText},
-  {href: "/stockist/bills", label: "Bills", icon: FileText},
+  {href: "/stockist/sales", label: "Sales", icon: ReceiptText},
+  {href: "/stockist/bills", label: "Payments", icon: FileText},
   {href: "/stockist/deliveries", label: "Deliveries", icon: PackageCheck},
-  {href: "/stockist/returns", label: "Returns", icon: Undo2},
   {href: "/stockist/locations", label: "Stockists", icon: Store},
   {href: "/stockist/products", label: "Products", icon: ShoppingBag},
   {href: "/stockist/documents", label: "Documents", icon: FolderOpen}
@@ -31,7 +30,7 @@ export function StockistNav() {
       <p className="hidden px-3 pb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-forest-700 lg:block">Stockist portal</p>
       <nav ref={row} aria-label="Stockist portal" className="relative flex gap-1 overflow-x-auto lg:flex-col lg:gap-0.5">
         {items.map(({href, label, icon: Icon}) => {
-          const active = href === "/stockist" ? pathname === href : pathname.startsWith(href);
+          const active = href === "/stockist" ? pathname === href : pathname.startsWith(href) || (href === "/stockist/deliveries" && pathname.startsWith("/stockist/returns"));
           return (
             <Link
               key={href}

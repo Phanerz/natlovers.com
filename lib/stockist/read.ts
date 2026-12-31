@@ -1,5 +1,5 @@
-import {and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lte, ne, or, sql, type SQL} from "drizzle-orm";
-import {db, locations, products, saleItems, sales, stockistBills, stockistComments, stockistDeliveries, stockistDeliveryItems, stockistFiles, stockistProducts, stockists} from "@/lib/db";
+import {and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lte, or, sql, type SQL} from "drizzle-orm";
+import {db, locations, products, saleItems, sales, stockistBills, stockistComments, stockistDeliveries, stockistDeliveryItems, stockistFiles, stockistFolders, stockistProducts, stockists} from "@/lib/db";
 import {jakartaDate} from "@/lib/sale-shared";
 import {PAGE_SIZE, parseDay, type DeliveryKind} from "./shared";
 import {stockMoves} from "./write";
@@ -21,7 +21,6 @@ export type Page<T> = {rows: T[]; total: number; page: number};
 
 // ---- Stockists and products ----
 
-export const listStockists = () => db.select().from(stockists).orderBy(asc(stockists.name));
 export const stockistOptions = () =>
   db
     .select({id: stockists.id, name: stockists.name, groupName: stockists.groupName, dealType: stockists.dealType, sharePct: stockists.sharePct, taxPct: stockists.taxPct, isActive: stockists.isActive})
@@ -30,23 +29,32 @@ export const stockistOptions = () =>
 export type StockistOption = Awaited<ReturnType<typeof stockistOptions>>[number];
 
 export async function getStockist(id: string) {
-  const [row] = await db.select().from(stockists).where(eq(stockists.id, id));
-  return row ?? null;
+  const [row] = await db.select({stockist: stockists, place: {isActive: locations.isActive, latitude: locations.latitude, longitude: locations.longitude}}).from(stockists).leftJoin(locations, eq(locations.id, stockists.locationId)).where(eq(stockists.id, id));
+  return row ? {...row.stockist, onMap: row.place?.isActive ?? false, latitude: row.place?.latitude ?? null, longitude: row.place?.longitude ?? null} : null;
 }
 
+// In the order they were dragged into, which is also the order on the Outlets page.
 export async function searchStockists(params: Params) {
-  const state = one(params, "state") || "active";
   const where = and(
-    state === "all" ? undefined : eq(stockists.isActive, state !== "archived"),
+    eq(stockists.isActive, one(params, "state") !== "archived"),
     search(one(params, "q"), [stockists.name, stockists.address, stockists.groupName])
   );
   const [rows, stock] = await Promise.all([
-    db.select().from(stockists).where(where).orderBy(asc(stockists.name)),
+    db
+      .select({
+        id: stockists.id, name: stockists.name, groupName: stockists.groupName, address: stockists.address, dealType: stockists.dealType, sharePct: stockists.sharePct, isActive: stockists.isActive, onMap: locations.isActive,
+        lastDelivery: sql<string | null>`(select max(d.delivered_on)::text from stockist_deliveries d where d.stockist_id = ${stockists.id} and d.kind = 'delivery' and d.status = 'validated')`
+      })
+      .from(stockists)
+      .leftJoin(locations, eq(locations.id, stockists.locationId))
+      .where(where)
+      .orderBy(asc(stockists.displayOrder), asc(stockists.name)),
     db.execute<{stockist_id: string; pieces: number}>(sql`select stockist_id, sum(moved)::int as pieces from ${stockMoves} moves group by stockist_id`)
   ]);
   const held = new Map([...stock].map((row) => [row.stockist_id, row.pieces]));
-  return rows.map((row) => ({...row, pieces: held.get(row.id) ?? 0}));
+  return rows.map((row) => ({...row, onMap: row.onMap ?? false, pieces: held.get(row.id) ?? 0}));
 }
+export type StockistRow = Awaited<ReturnType<typeof searchStockists>>[number];
 
 export type StockRow = {productId: string; code: string; name: string; onHand: number; retailPriceIdr: number};
 export async function getStock(stockistId: string): Promise<StockRow[]> {
@@ -75,17 +83,20 @@ export const productOptions = () =>
     .orderBy(asc(stockistProducts.name));
 export type ProductOption = Awaited<ReturnType<typeof productOptions>>[number];
 
-export async function searchProducts(params: Params): Promise<Page<typeof stockistProducts.$inferSelect>> {
-  const state = one(params, "state") || "active";
+// A product without photos of its own shows the one from the website.
+const photo = sql<string | null>`coalesce(${stockistProducts.images}[1], ${products.images}[1])`;
+
+export async function searchProducts(params: Params) {
+  const state = one(params, "state");
   const where = and(
-    state === "archived" ? eq(stockistProducts.isActive, false) : eq(stockistProducts.isActive, true),
-    state === "draft" || state === "validated" ? eq(stockistProducts.status, state) : undefined,
+    eq(stockistProducts.isActive, state !== "archived"),
+    state === "website" ? isNotNull(stockistProducts.productSlug) : undefined,
+    state === "stockists" ? isNull(stockistProducts.productSlug) : undefined,
     search(one(params, "q"), [stockistProducts.name, stockistProducts.code, stockistProducts.variant])
   );
-  const sort = {code: asc(stockistProducts.code), price: desc(stockistProducts.retailPriceIdr), newest: desc(stockistProducts.createdAt)}[one(params, "sort")] ?? asc(stockistProducts.name);
   const page = pageOf(params);
   const [rows, [{value}]] = await Promise.all([
-    db.select().from(stockistProducts).where(where).orderBy(sort, asc(stockistProducts.id)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
+    db.select({id: stockistProducts.id, code: stockistProducts.code, name: stockistProducts.name, variant: stockistProducts.variant, productSlug: stockistProducts.productSlug, retailPriceIdr: stockistProducts.retailPriceIdr, vendorPriceIdr: stockistProducts.vendorPriceIdr, photo}).from(stockistProducts).leftJoin(products, eq(products.slug, stockistProducts.productSlug)).where(where).orderBy(asc(stockistProducts.name), asc(stockistProducts.id)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
     db.select({value: count()}).from(stockistProducts).where(where)
   ]);
   return {rows, total: value, page};
@@ -114,7 +125,6 @@ export async function searchDeliveries(kind: DeliveryKind, params: Params) {
     stockistId ? eq(stockistDeliveries.stockistId, stockistId) : undefined,
     search(one(params, "q"), [stockistDeliveries.reference, stockistDeliveries.internalReference, stockists.name])
   );
-  const sort = {location: asc(stockists.name), internal: asc(stockistDeliveries.internalReference), reference: asc(stockistDeliveries.reference)}[one(params, "sort")] ?? desc(stockistDeliveries.deliveredOn);
   const page = pageOf(params);
   const [rows, [{value}]] = await Promise.all([
     db
@@ -126,7 +136,7 @@ export async function searchDeliveries(kind: DeliveryKind, params: Params) {
       .from(stockistDeliveries)
       .innerJoin(stockists, eq(stockists.id, stockistDeliveries.stockistId))
       .where(where)
-      .orderBy(sort, desc(stockistDeliveries.reference))
+      .orderBy(desc(stockistDeliveries.deliveredOn), desc(stockistDeliveries.reference))
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
     db.select({value: count()}).from(stockistDeliveries).innerJoin(stockists, eq(stockists.id, stockistDeliveries.stockistId)).where(where)
@@ -172,16 +182,14 @@ const linePayout = sql<number>`coalesce(${saleItems.payoutIdr}, ${saleItems.pric
 
 function salesWhere(params: Params) {
   const {from, to} = salesPeriod(params);
-  const channel = one(params, "channel");
-  const group = one(params, "group");
+  const paid = one(params, "paid");
   const stockistId = one(params, "stockist");
   return and(
     isNotNull(sales.stockistId),
-    eq(sales.status, one(params, "state") === "void" ? "void" : "confirmed"),
+    eq(sales.status, "confirmed"),
     gte(sales.soldOn, from),
     lte(sales.soldOn, to),
-    channel === "consignment" || channel === "beli_putus" ? eq(sales.channel, channel) : undefined,
-    group ? eq(stockists.groupName, group) : undefined,
+    paid === "yes" || paid === "no" ? eq(sales.paid, paid === "yes") : undefined,
     stockistId ? eq(sales.stockistId, stockistId) : undefined,
     search(one(params, "q"), [saleItems.productName, saleItems.sku, sales.referenceNumber, stockists.name])
   );
@@ -189,9 +197,10 @@ function salesWhere(params: Params) {
 
 const lineColumns = {
   id: saleItems.id, saleId: sales.id, serial: sales.serial, soldOn: sales.soldOn, orderNumber: sales.referenceNumber, sku: saleItems.sku, productName: saleItems.productName, stockistName: stockists.name,
-  channel: sales.channel, status: sales.status, source: sales.source, billId: sales.billId, billNumber: stockistBills.number, quantity: saleItems.quantity, priceIdr: saleItems.priceIdr,
+  channel: sales.channel, status: sales.status, paid: sales.paid, paidOn: sales.paidOn, billId: sales.billId, billNumber: stockistBills.number, quantity: saleItems.quantity, priceIdr: saleItems.priceIdr,
   taxPct: saleItems.taxPct, discPct: saleItems.discPct, fixDiscIdr: saleItems.fixDiscIdr, partnerDiscPct: saleItems.partnerDiscPct, sharePct: saleItems.sharePct,
-  shareIdr: saleItems.shareIdr, partnerDiscIdr: saleItems.partnerDiscIdr, netIdr: lineNet, payoutIdr: linePayout
+  shareIdr: saleItems.shareIdr, partnerDiscIdr: saleItems.partnerDiscIdr, netIdr: lineNet, payoutIdr: linePayout,
+  photo: sql<string | null>`coalesce(${saleItems.imageUrl}, ${stockistProducts.images}[1], ${products.images}[1])`
 };
 const salesLines = (where: SQL | undefined) =>
   db
@@ -200,6 +209,8 @@ const salesLines = (where: SQL | undefined) =>
     .innerJoin(sales, eq(sales.id, saleItems.saleId))
     .innerJoin(stockists, eq(stockists.id, sales.stockistId))
     .leftJoin(stockistBills, eq(stockistBills.id, sales.billId))
+    .leftJoin(stockistProducts, eq(stockistProducts.id, saleItems.stockistProductId))
+    .leftJoin(products, eq(products.slug, stockistProducts.productSlug))
     .where(where)
     .orderBy(desc(sales.soldOn), desc(sales.createdAt), asc(sales.id), asc(saleItems.position));
 export type SalesLine = Awaited<ReturnType<typeof salesLines>>[number];
@@ -213,8 +224,7 @@ export async function searchSales(params: Params) {
       .select({
         lines: count(), orders: sql<number>`count(distinct ${sales.id})::int`, pieces: sql<number>`coalesce(sum(${saleItems.quantity}), 0)::int`,
         gross: sql<number>`coalesce(sum(${saleItems.priceIdr}::bigint * ${saleItems.quantity}), 0)::float8`, net: sql<number>`coalesce(sum(${lineNet}), 0)::float8`,
-        share: sql<number>`coalesce(sum(coalesce(${saleItems.shareIdr}, ${saleItems.priceIdr} * ${saleItems.quantity})), 0)::float8`,
-        partnerDisc: sql<number>`coalesce(sum(${saleItems.partnerDiscIdr}), 0)::float8`, payout: sql<number>`coalesce(sum(${linePayout}), 0)::float8`
+        unpaid: sql<number>`coalesce(sum(${linePayout}) filter (where not ${sales.paid}), 0)::float8`, payout: sql<number>`coalesce(sum(${linePayout}), 0)::float8`
       })
       .from(saleItems)
       .innerJoin(sales, eq(sales.id, saleItems.saleId))
@@ -226,40 +236,36 @@ export async function searchSales(params: Params) {
 
 export const allSalesLines = (params: Params) => salesLines(salesWhere(params)).limit(50_000);
 
-// ---- Bills ----
+// ---- Payments and bills ----
 
-export async function searchBills(params: Params) {
-  const state = one(params, "state");
-  const from = parseDay(one(params, "from"));
-  const to = parseDay(one(params, "to"));
+export type Payment = {id: string; stockistId: string; stockistName: string; month: string; billId: string | null; billNumber: string | null; sales: number; pieces: number; amount: number; owed: number; unpaid: number; paidOn: string | null; billable: boolean};
+
+// What each stockist sold in each month, and whether the money for it has arrived. Past sales count
+// too. Sales added after a month's bill was made are a line of their own.
+export async function searchPayments(params: Params): Promise<Page<Payment> & {owed: number}> {
   const stockistId = one(params, "stockist");
-  const where = and(
-    state === "draft" || state === "posted" || state === "cancelled" ? eq(stockistBills.status, state) : undefined,
-    state === "open" ? and(ne(stockistBills.status, "cancelled"), isNull(stockistBills.paidOn)) : undefined,
-    state === "paid" ? isNotNull(stockistBills.paidOn) : undefined,
-    from ? gte(stockistBills.billDate, from) : undefined,
-    to ? lte(stockistBills.billDate, to) : undefined,
-    stockistId ? eq(stockistBills.stockistId, stockistId) : undefined,
-    search(one(params, "q"), [stockistBills.number, stockistBills.reference])
-  );
+  const paid = one(params, "paid");
   const page = pageOf(params);
-  const [rows, [totals]] = await Promise.all([
-    db.select().from(stockistBills).where(where).orderBy(desc(stockistBills.billDate), desc(stockistBills.number)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
-    db.select({value: count(), amount: sql<number>`coalesce(sum(${stockistBills.amountIdr}) filter (where ${stockistBills.status} <> 'cancelled'), 0)::float8`}).from(stockistBills).where(where)
-  ]);
-  return {rows, total: totals.value, amount: totals.amount, page};
-}
-
-// Months with sales that are not on a bill yet.
-export async function unbilledMonths() {
-  const month = sql<string>`to_char(${sales.soldOn}, 'YYYY-MM')`;
-  return db
-    .select({stockistId: stockists.id, stockistName: stockists.name, month, sales: count(), amount: sql<number>`sum(coalesce(${sales.payoutIdr}, ${sales.totalIdr}))::float8`})
-    .from(sales)
-    .innerJoin(stockists, eq(stockists.id, sales.stockistId))
-    .where(and(eq(sales.status, "confirmed"), ne(sales.source, "import"), isNull(sales.billId)))
-    .groupBy(stockists.id, stockists.name, month)
-    .orderBy(asc(month), asc(stockists.name));
+  const rows = await db.execute<{stockist_id: string; name: string; month: string; bill_id: string | null; number: string | null; sales: number; pieces: number; amount: number; owed: number; unpaid: number; paid_on: string | null; billable: boolean; found: number; owed_in_all: number}>(sql`
+    with months as (
+      select s.stockist_id, st.name, to_char(s.sold_on, 'YYYY-MM') as month, s.bill_id, b.number, count(*)::int as sales,
+        coalesce(sum((select sum(i.quantity) from sale_items i where i.sale_id = s.id)), 0)::int as pieces,
+        sum(coalesce(s.payout_idr, s.total_idr))::float8 as amount, coalesce(sum(coalesce(s.payout_idr, s.total_idr)) filter (where not s.paid), 0)::float8 as owed,
+        (count(*) filter (where not s.paid))::int as unpaid, max(s.paid_on)::text as paid_on, bool_or(s.source <> 'import') as billable
+      from sales s join stockists st on st.id = s.stockist_id left join stockist_bills b on b.id = s.bill_id
+      where s.status = 'confirmed' ${stockistId ? sql`and s.stockist_id = ${stockistId}` : sql``}
+      group by 1, 2, 3, 4, 5
+    )
+    select *, count(*) over ()::int as found, sum(owed) over ()::float8 as owed_in_all from months
+    ${paid === "yes" ? sql`where unpaid = 0` : paid === "no" ? sql`where unpaid > 0` : sql``}
+    order by month desc, name, number limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}`);
+  return {
+    rows: [...rows].map((row) => ({
+      id: [row.stockist_id, row.month, row.bill_id].join("|"), stockistId: row.stockist_id, stockistName: row.name, month: row.month, billId: row.bill_id, billNumber: row.number,
+      sales: row.sales, pieces: row.pieces, amount: row.amount, owed: row.owed, unpaid: row.unpaid, paidOn: row.paid_on, billable: row.billable && !row.bill_id
+    })),
+    total: rows[0]?.found ?? 0, page, owed: rows[0]?.owed_in_all ?? 0
+  };
 }
 
 export async function getBill(id: string) {
@@ -277,30 +283,40 @@ export async function getBill(id: string) {
 export const getComments = (subject: string, subjectId: string) =>
   db.select().from(stockistComments).where(and(eq(stockistComments.subject, subject), eq(stockistComments.subjectId, subjectId))).orderBy(asc(stockistComments.createdAt));
 
-const fileColumns = {
-  id: stockistFiles.id, fileName: stockistFiles.fileName, contentType: stockistFiles.contentType, sizeBytes: stockistFiles.sizeBytes, uploadedByEmail: stockistFiles.uploadedByEmail,
-  createdAt: stockistFiles.createdAt, stockistName: stockists.name, deliveryId: stockistFiles.deliveryId, billId: stockistFiles.billId
-};
-const files = (where: SQL | undefined) => db.select(fileColumns).from(stockistFiles).leftJoin(stockists, eq(stockists.id, stockistFiles.stockistId)).where(where).orderBy(desc(stockistFiles.createdAt));
+const fileColumns = {id: stockistFiles.id, fileName: stockistFiles.fileName, contentType: stockistFiles.contentType, sizeBytes: stockistFiles.sizeBytes, createdAt: stockistFiles.createdAt, folderId: stockistFiles.folderId};
+const files = (where: SQL | undefined) => db.select(fileColumns).from(stockistFiles).where(where).orderBy(asc(sql`lower(${stockistFiles.fileName})`), asc(stockistFiles.id));
 export type FileRow = Awaited<ReturnType<typeof files>>[number];
 export const getFilesFor = (kind: "delivery" | "bill", id: string) => files(eq(kind === "bill" ? stockistFiles.billId : stockistFiles.deliveryId, id));
 
-function filesWhere(params: Params) {
-  const from = parseDay(one(params, "from"));
-  const to = parseDay(one(params, "to"));
-  // Dates are days in Jakarta; the times are kept in UTC.
-  const day = sql`(${stockistFiles.createdAt} + interval '7 hours')::date`;
-  return and(from ? sql`${day} >= ${from}` : undefined, to ? sql`${day} <= ${to}` : undefined, search(one(params, "q"), [stockistFiles.fileName, stockists.name]));
+export type Folder = {id: string; name: string; parentId: string | null; items: number};
+export type Drive = {path: Folder[]; folders: Folder[]; files: (FileRow & {place: string | null})[]; all: Folder[]; more: boolean};
+const MOST_FILES = 500;
+
+// What is in one folder, or everything whose name matches a search.
+export async function getDrive(folderId: string, search_: string): Promise<Drive | null> {
+  const inside = await db
+    .select({
+      id: stockistFolders.id, name: stockistFolders.name, parentId: stockistFolders.parentId,
+      // Written out, because drizzle leaves the table name off here and "id" would mean the inner table's.
+      items: sql<number>`((select count(*) from stockist_files f where f.folder_id = stockist_folders.id) + (select count(*) from stockist_folders c where c.parent_id = stockist_folders.id))::int`
+    })
+    .from(stockistFolders)
+    .orderBy(asc(sql`lower(${stockistFolders.name})`));
+  const byId = new Map(inside.map((folder) => [folder.id, folder]));
+  if (folderId && !byId.has(folderId)) return null;
+  const path: Folder[] = [];
+  for (let at = byId.get(folderId); at; at = at.parentId ? byId.get(at.parentId) : undefined) path.unshift(at);
+  const words = search_.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = await files(words.length ? search(search_, [stockistFiles.fileName]) : folderId ? eq(stockistFiles.folderId, folderId) : isNull(stockistFiles.folderId)).limit(MOST_FILES + 1);
+  return {
+    path,
+    folders: inside.filter((folder) => (words.length ? words.every((word) => folder.name.toLowerCase().includes(word)) : folder.parentId === (folderId || null))),
+    // A search looks everywhere, so each result says where it is.
+    files: rows.slice(0, MOST_FILES).map((file) => ({...file, place: words.length ? (file.folderId ? (byId.get(file.folderId)?.name ?? null) : "Documents") : null})),
+    all: inside,
+    more: rows.length > MOST_FILES
+  };
 }
-export async function searchFiles(params: Params): Promise<Page<FileRow>> {
-  const page = pageOf(params);
-  const [rows, [{value}]] = await Promise.all([
-    files(filesWhere(params)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
-    db.select({value: count()}).from(stockistFiles).leftJoin(stockists, eq(stockists.id, stockistFiles.stockistId)).where(filesWhere(params))
-  ]);
-  return {rows, total: value, page};
-}
-export const allFiles = (params: Params) => files(filesWhere(params)).limit(50_000);
 
 export async function getFile(id: string) {
   const [row] = await db.select().from(stockistFiles).where(eq(stockistFiles.id, id));
@@ -321,7 +337,7 @@ export async function getOverview(yearParam: string) {
   const year = /^\d{4}$/.test(yearParam) && Number(yearParam) >= 2000 && Number(yearParam) <= thisYear ? Number(yearParam) : thisYear;
   const running = year === thisYear;
   const cutoff = today.slice(5);
-  const [rows, years, waiting, drafts, [bills]] = await Promise.all([
+  const [rows, years, drafts, [unpaid]] = await Promise.all([
     db.execute<{y: number; m: number; channel: string; stockist: string | null; grp: string | null; counted: boolean; total: number; earned: number; pieces: number}>(sql`
       select extract(year from s.sold_on)::int as y, extract(month from s.sold_on)::int as m, s.channel, coalesce(st.name, s.location_name) as stockist, st.group_name as grp,
         ${running ? sql`to_char(s.sold_on, 'MM-DD') <= ${cutoff}` : sql`true`} as counted,
@@ -330,9 +346,8 @@ export async function getOverview(yearParam: string) {
       where s.status = 'confirmed' and s.sold_on >= ${`${year - 1}-01-01`} and s.sold_on < ${`${year + 1}-01-01`}
       group by 1, 2, 3, 4, 5, 6`),
     db.execute<{y: number}>(sql`select distinct extract(year from sold_on)::int as y from sales where status = 'confirmed' order by 1 desc`),
-    unbilledMonths(),
     db.select({kind: stockistDeliveries.kind, value: count()}).from(stockistDeliveries).where(eq(stockistDeliveries.status, "draft")).groupBy(stockistDeliveries.kind),
-    db.select({value: count(), amount: sql<number>`coalesce(sum(${stockistBills.amountIdr}), 0)::float8`}).from(stockistBills).where(and(eq(stockistBills.status, "posted"), isNull(stockistBills.paidOn)))
+    db.select({amount: sql<number>`coalesce(sum(coalesce(${sales.payoutIdr}, ${sales.totalIdr})), 0)::float8`, orders: count()}).from(sales).where(and(eq(sales.status, "confirmed"), isNotNull(sales.stockistId), eq(sales.paid, false)))
   ]);
 
   const months = Array.from({length: 12}, () => ({now: empty(), before: empty()}));
@@ -360,8 +375,7 @@ export async function getOverview(yearParam: string) {
     channels: ["consignment", "beli_putus", "direct", "website"].map((channel) => ({channel, ...(channels.get(channel) ?? {now: empty(), before: empty()})})),
     places: [...places.values()].sort((a, b) => b.now.earned - a.now.earned || b.before.earned - a.before.earned),
     years: [...new Set([thisYear, year, ...[...years].map((row) => row.y)])].sort((a, b) => b - a),
-    unbilled: {months: waiting.length, amount: waiting.reduce((sum, row) => sum + row.amount, 0)},
-    unpaid: {bills: bills.value, amount: bills.amount},
+    unpaid,
     drafts: {delivery: drafts.find((row) => row.kind === "delivery")?.value ?? 0, return: drafts.find((row) => row.kind === "return")?.value ?? 0}
   };
 }

@@ -62,9 +62,9 @@ function Row({
           <span className="rounded-full bg-[#e3e8d4] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#3a4526]">
             {location.type === "main_studio" ? "Main Studio" : "Stockist"}
           </span>
-          {!location.isActive ? (
+          {location.archived || !location.isActive ? (
             <span className="rounded-full bg-[#e6e0d8] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-forest-500">
-              Inactive
+              {location.archived ? "Archived stockist" : "Inactive"}
             </span>
           ) : null}
         </div>

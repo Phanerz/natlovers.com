@@ -3,11 +3,11 @@ import {searchDeliveries, stockistOptions, getAllStock, productOptions, type Par
 import {formatDay, type DeliveryKind} from "@/lib/stockist/shared";
 import {Filters} from "./filters";
 import {DeliveryForm} from "./forms";
-import {DataTable, DealPill, PageHead, Pager, Panel, RowLink, StatePill, mainButton, to} from "./ui";
+import {DataTable, DealPill, PageHead, Pager, Panel, RowLink, StatePill, Tabs, mainButton, to} from "./ui";
 
 const words = {
-  delivery: {title: "Deliveries", one: "New delivery", path: "/stockist/deliveries", intro: "What Natlovers sent. A delivery changes the stock once it is validated with the pieces received."},
-  return: {title: "Returns", one: "New return", path: "/stockist/returns", intro: "What came back from a stockist. A return changes the stock once it is validated with the pieces received."}
+  delivery: {title: "Deliveries", one: "New delivery", path: "/stockist/deliveries", intro: "What Natlovers sent. The stock changes once a delivery is marked as received."},
+  return: {title: "Returns", one: "New return", path: "/stockist/returns", intro: "What came back from a stockist. The stock changes once a return is marked as received."}
 };
 
 export async function DeliveryList({kind, params}: {kind: DeliveryKind; params: Params}) {
@@ -16,12 +16,12 @@ export async function DeliveryList({kind, params}: {kind: DeliveryKind; params: 
   return (
     <>
       <PageHead title={word.title} intro={word.intro}><Link href={to(`${word.path}/new`)} className={mainButton}>{word.one}</Link></PageHead>
+      <Tabs items={(["delivery", "return"] as const).map((item) => ({href: words[item].path, label: words[item].title, active: item === kind}))} />
       <Filters
         filters={[
-          {kind: "search", label: "Search reference or stockist"},
-          {kind: "select", name: "state", label: "Status", options: [{value: "", label: "All statuses"}, {value: "draft", label: "Draft"}, {value: "validated", label: "Validated"}]},
-          {kind: "select", name: "stockist", label: "Stockist", options: [{value: "", label: "All stockists"}, ...stockists.map((row) => ({value: row.id, label: row.name}))]},
-          {kind: "select", name: "sort", label: "Sort", options: [{value: "", label: "Newest"}, {value: "reference", label: "Reference"}, {value: "internal", label: "Internal reference"}, {value: "location", label: "Stockist"}]}
+          {kind: "search", label: "Search number or stockist"},
+          {kind: "select", name: "state", label: "Status", options: [{value: "", label: "All"}, {value: "draft", label: "On the way"}, {value: "validated", label: "Received"}]},
+          {kind: "select", name: "stockist", label: "Stockist", options: [{value: "", label: "All stockists"}, ...stockists.map((row) => ({value: row.id, label: row.name}))]}
         ]}
       />
       <Panel>
@@ -29,10 +29,9 @@ export async function DeliveryList({kind, params}: {kind: DeliveryKind; params: 
           rows={rows}
           empty={`No ${word.title.toLowerCase()} match.`}
           columns={[
-            {label: "Reference", nowrap: true, cell: (row) => <RowLink href={`/stockist/deliveries/${row.id}`}>{row.reference}</RowLink>},
+            {label: "Number", nowrap: true, cell: (row) => <><RowLink href={`/stockist/deliveries/${row.id}`}>{row.reference}</RowLink>{row.internalReference ? <span className="block text-xs font-normal text-forest-500">{row.internalReference}</span> : null}</>},
             {label: "Date", nowrap: true, cell: (row) => formatDay(row.deliveredOn)},
             {label: "Stockist", cell: (row) => row.stockistName},
-            {label: "Internal reference", cell: (row) => row.internalReference ?? ""},
             ...(kind === "delivery" ? [{label: "Arrangement", cell: (row: (typeof rows)[number]) => <DealPill deal={row.dealType} />}] : []),
             {label: "Pieces", right: true, cell: (row) => row.pieces},
             {label: "Status", cell: (row) => <StatePill status={row.status} />}

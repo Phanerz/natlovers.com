@@ -22,7 +22,7 @@ export default async function DeliveryPage({params}: {params: Promise<{id: strin
       <p className="hidden font-display text-2xl text-forest-900 print:block">Natlovers by Anita Yan</p>
       <PageHead title={`${isReturn ? "Return" : "Delivery"} ${delivery.reference}`} back={list} intro={<StatePill status={delivery.status} />}>
         <PrintButton />
-        {draft ? <PressButton press={{do: "delete-delivery", id: delivery.id, back: list.href}}>Delete draft</PressButton> : null}
+        {draft ? <PressButton press={{do: "delete-delivery", id: delivery.id, back: list.href}}>Delete</PressButton> : null}
       </PageHead>
       <Panel>
         <Facts
@@ -30,9 +30,9 @@ export default async function DeliveryPage({params}: {params: Promise<{id: strin
             [isReturn ? "Coming back from" : "Sent to", [delivery.stockist.name, delivery.stockist.address].filter(Boolean).join("\n")],
             ["Date", formatDay(delivery.deliveredOn)],
             ["Arrangement", isReturn ? null : dealTypeLabels[delivery.dealType as DealType]],
-            ["Internal reference", delivery.internalReference],
+            ["Your own number", delivery.internalReference],
             ["Sale number", delivery.saleSerial ? `${delivery.saleSerial}${delivery.saleStatus === "void" ? " (void)" : ""}` : null],
-            ["Validated by", delivery.validatedByEmail],
+            ["Marked by", delivery.validatedByEmail],
             ["Note", delivery.note]
           ]}
         />
@@ -56,10 +56,10 @@ export default async function DeliveryPage({params}: {params: Promise<{id: strin
       </Panel>
       {form ? (
         <div className="space-y-6 print:hidden">
-          <Panel title={isReturn ? "Validate the return" : "Validate the delivery"}>
+          <Panel title={isReturn ? "Mark the return as received" : "Mark the delivery as received"}>
             <ReceiveForm key={delivery.updatedAt.getTime()} id={delivery.id} isReturn={isReturn} sells={sells} items={delivery.items} />
           </Panel>
-          <Panel title="Edit the draft"><DeliveryForm key={delivery.updatedAt.getTime()} kind={isReturn ? "return" : "delivery"} stockists={form[0]} products={form[1]} stock={form[2]} delivery={delivery} /></Panel>
+          <Panel title={isReturn ? "Change the return" : "Change the delivery"}><DeliveryForm key={delivery.updatedAt.getTime()} kind={isReturn ? "return" : "delivery"} stockists={form[0]} products={form[1]} stock={form[2]} delivery={delivery} /></Panel>
         </div>
       ) : null}
       <Attached kind="delivery" id={delivery.id} stockistId={delivery.stockistId} />

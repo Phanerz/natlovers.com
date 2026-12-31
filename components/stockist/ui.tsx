@@ -1,5 +1,6 @@
 import type {ReactNode} from "react";
 import type {Route} from "next";
+import Image from "next/image";
 import Link from "next/link";
 import {ChevronLeft, ChevronRight} from "lucide-react";
 import {PAGE_SIZE} from "@/lib/stockist/shared";
@@ -58,17 +59,20 @@ const tones = {
 export function Pill({tone, children}: {tone: keyof typeof tones; children: ReactNode}) {
   return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tones[tone]}`}>{children}</span>;
 }
-export const StatePill = ({status}: {status: string}) => <Pill tone={status === "validated" ? "green" : "amber"}>{status === "validated" ? "Validated" : "Draft"}</Pill>;
-export const DealPill = ({deal}: {deal: string}) => (deal === "beli_putus" ? <Pill tone="grey">Beli putus</Pill> : <Pill tone="blue">Consignment</Pill>);
-export function BillPills({status, paidOn}: {status: string; paidOn: string | null}) {
-  if (status === "cancelled") return <Pill tone="grey">Cancelled</Pill>;
+export const StatePill = ({status}: {status: string}) => <Pill tone={status === "validated" ? "green" : "amber"}>{status === "validated" ? "Received" : "On the way"}</Pill>;
+export const DealPill = ({deal}: {deal: string}) => (deal === "beli_putus" ? <Pill tone="grey">Outright purchase</Pill> : <Pill tone="blue">Consignment</Pill>);
+
+export function Tabs({items}: {items: {href: string; label: string; active: boolean}[]}) {
   return (
-    <span className="inline-flex flex-wrap gap-1">
-      <Pill tone={status === "posted" ? "blue" : "amber"}>{status === "posted" ? "Posted" : "Draft"}</Pill>
-      <Pill tone={paidOn ? "green" : "amber"}>{paidOn ? "Paid" : "Open"}</Pill>
-    </span>
+    <nav className="grid h-12 max-w-md auto-cols-fr grid-flow-col gap-0.5 rounded-full border border-[#d4c5ab] bg-[#fffdf9] p-1 print:hidden">
+      {items.map((item) => (
+        <Link key={item.href} href={to(item.href)} aria-current={item.active ? "page" : undefined} className={`grid place-items-center rounded-full text-sm font-semibold ${item.active ? "flat-nav-active text-sand-50" : "text-forest-700 hover:bg-[#eee7d8]"}`}>{item.label}</Link>
+      ))}
+    </nav>
   );
 }
+
+export const Photo = ({src}: {src: string | null}) => (src ? <Image src={src} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg border border-[#e7ddc6] object-cover" /> : <span aria-hidden className="h-12 w-12 shrink-0 rounded-lg border border-[#e7ddc6] bg-[#eee7d8]" />);
 
 export type Column<T> = {label: string; cell: (row: T) => ReactNode; right?: boolean; nowrap?: boolean};
 
@@ -168,7 +172,7 @@ export function Facts({items}: {items: [string, ReactNode][]}) {
 
 export function Totals({items}: {items: [string, string][]}) {
   return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 xl:grid-cols-7">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
       {items.map(([label, value]) => (
         <div key={label} className="min-w-0">
           <dt className="text-xs text-forest-600">{label}</dt>

@@ -332,7 +332,8 @@ export async function voidManualSale(id: string, adminEmail: string): Promise<Sa
     if (!sale) throw new SaleNotFoundError();
     if (sale.channel === "website") throw new SaleInputError("A website sale follows its order and can't be voided here.");
     if (sale.status === "void") return;
-    if (sale.billId) throw new SaleInputError("This sale is on a bill. Cancel the bill first, then void the sale.");
+    if (sale.billId) throw new SaleInputError("This sale is on a bill. Cancel the bill first, then the sale.");
+    if (sale.paid) throw new SaleInputError("This sale is marked as paid. Mark it as not paid first.");
     const lines = await tx.select().from(saleItems).where(eq(saleItems.saleId, id));
     await lockProducts(tx, lines.flatMap((line) => (line.productSlug ? [line.productSlug] : [])));
     for (const line of lines) {

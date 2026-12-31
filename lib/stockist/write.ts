@@ -1,12 +1,13 @@
-import {and, asc, eq, gte, inArray, isNull, lt, ne, sql} from "drizzle-orm";
+import {and, asc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql} from "drizzle-orm";
 import {z} from "zod";
 import {
   db, products, saleItems, sales, stockistBills, stockistComments, stockistCounters, stockistDeliveries, stockistDeliveryItems,
-  stockistFiles, stockistProducts, stockistStockCounts, stockists
+  stockistFiles, stockistFolders, stockistProducts, stockistStockCounts, stockists
 } from "@/lib/db";
 import type {Tx} from "@/lib/limits";
 import {documentType, jakartaDate, saleSku} from "@/lib/sale-shared";
 import {SaleInputError, isUniqueViolation, lockProducts, optionalText, parse, soldOnSchema, takeSerial, takeStock, voidManualSale} from "@/lib/sales";
+import {lockOrder, placeNewStockist, putOnMap} from "./places";
 import {MAX_FILE_BYTES, formatMonth, lineAmounts, parseDay, parsePercent, parseRupiah, parseTable, suggestedVendorPrice} from "./shared";
 
 // Everything that changes the stockist portal. Each function checks its own input, and anything that
@@ -17,7 +18,7 @@ const requiredText = (label: string, max: number) => z.string({message: `${label
 const money = (label: string) => z.number({message: `Enter ${label}.`}).int("Prices are whole rupiah.").min(0, "A price can't be below zero.").max(1_000_000_000, "That price is too high.");
 const pieces = z.number({message: "Enter how many pieces."}).int("Quantities are whole numbers.").min(1, "Each product needs at least 1 piece.").max(9999, "At most 9,999 pieces per line.");
 const percentage = (label: string) => z.number({message: `Enter ${label}.`}).min(0, `${label} can't be below 0%.`).max(100, `${label} can't be over 100%.`);
-const dealSchema = z.enum(["consignment", "beli_putus"], {message: "Choose consignment or beli putus."});
+const dealSchema = z.enum(["consignment", "beli_putus"], {message: "Choose consignment or outright purchase."});
 const daySchema = z.string().refine((value) => parseDay(value) === value && value >= "2000-01-01", "Pick a real date.");
 
 // Runs a write that must have a unique name or code, and says so plainly when it does not.
@@ -46,7 +47,7 @@ async function lockStockist(tx: Tx, id: string) {
 }
 
 // Pieces at a stockist: received on consignment, less returned, less sold, plus or minus what counts
-// corrected. Beli putus pieces belong to the stockist, and past sales brought in from a report left
+// corrected. Pieces bought outright belong to the stockist, and past sales brought in from a report left
 // before these records began, so neither is counted.
 export const stockMoves = sql`(
   select d.stockist_id, i.product_id, case when d.kind = 'return' then -i.received else i.received end as moved
@@ -81,6 +82,7 @@ function noRepeats(ids: string[]) {
 const stockistSchema = z.object({
   id: z.string().nullish(),
   name: requiredText("A name", 120),
+  reportName: optionalText(120),
   groupName: optionalText(120),
   dealType: dealSchema,
   sharePct: percentage("the Natlovers share").nullable(),
@@ -89,19 +91,37 @@ const stockistSchema = z.object({
   contactName: optionalText(120),
   phone: optionalText(60),
   email: optionalText(160),
-  deliveryDays: z.number({message: "Enter the delivery time in days."}).int("Delivery time is in whole days.").min(0).max(365, "Delivery time can be up to 365 days."),
-  notes: optionalText(2000)
+  notes: optionalText(2000),
+  // Its place on the public Outlets page.
+  onMap: z.boolean().default(false),
+  latitude: z.number().min(-90).max(90).nullish(),
+  longitude: z.number().min(-180).max(180).nullish()
 });
 
 export async function saveStockist(body: unknown): Promise<string> {
-  const {id, ...values} = parse(stockistSchema, body);
-  return unique("There is already a stockist with that name.", async () => {
-    const [row] = id
-      ? await db.update(stockists).set({...values, updatedAt: new Date()}).where(eq(stockists.id, id)).returning({id: stockists.id})
-      : await db.insert(stockists).values(values).returning({id: stockists.id});
-    if (!row) throw new SaleInputError("That stockist no longer exists.");
-    return row.id;
-  });
+  const {id, onMap, latitude, longitude, ...values} = parse(stockistSchema, body);
+  return unique("There is already a stockist with that name.", () =>
+    db.transaction(async (tx) => {
+      await lockOrder(tx);
+      const before = id ? await lockStockist(tx, id) : null;
+      const [row] = before
+        ? await tx.update(stockists).set({...values, updatedAt: new Date()}).where(eq(stockists.id, before.id)).returning()
+        : await tx.insert(stockists).values({...values, displayOrder: LAST}).returning();
+      await putOnMap(tx, row, before, {onMap, latitude: latitude ?? null, longitude: longitude ?? null});
+      // One that is new to the list or to the map takes its spot by distance; the rest keep theirs.
+      if (!before || (onMap && !before.locationId)) await placeNewStockist(tx, row.id);
+      return row.id;
+    })
+  );
+}
+// Behind every numbered place, until the list is numbered again.
+const LAST = 100_000;
+
+// The two things that can be set straight from the list of stockists.
+export async function setTerms(id: string, body: unknown): Promise<void> {
+  const values = parse(z.object({dealType: dealSchema.optional(), sharePct: percentage("The Natlovers share").nullable().optional()}), body);
+  const rows = await db.update(stockists).set({...values, updatedAt: new Date()}).where(eq(stockists.id, id)).returning({id: stockists.id});
+  if (!rows.length) throw new SaleInputError("That stockist no longer exists.");
 }
 
 const productSchema = z.object({
@@ -114,7 +134,7 @@ const productSchema = z.object({
   images: z.array(z.string().url().startsWith("https://")).max(8, "Up to 8 photos per product."),
   retailPriceIdr: money("the retail price"),
   vendorPriceIdr: money("the vendor price"),
-  status: z.enum(["draft", "validated"])
+  status: z.enum(["draft", "validated"]).default("validated")
 });
 
 export async function saveProduct(body: unknown): Promise<string> {
@@ -152,7 +172,7 @@ const deliverySchema = z.object({
 export async function saveDelivery(body: unknown, adminEmail: string): Promise<string> {
   const {id, idempotencyKey, items, ...input} = parse(deliverySchema, body);
   noRepeats(items.map((item) => item.productId));
-  // Beli putus pieces are the stockist's own, so only consignment pieces come back.
+  // Pieces bought outright are the stockist's own, so only consignment pieces come back.
   const values = {...input, dealType: input.kind === "return" ? ("consignment" as const) : input.dealType};
   const existing = async () => (await db.select({id: stockistDeliveries.id}).from(stockistDeliveries).where(eq(stockistDeliveries.idempotencyKey, idempotencyKey)))[0]?.id ?? null;
   const already = id ? null : await existing();
@@ -164,13 +184,13 @@ export async function saveDelivery(body: unknown, adminEmail: string): Promise<s
       for (const item of items) {
         const product = found.get(item.productId);
         if (!product) throw new SaleInputError("One of the products no longer exists. Choose it again.");
-        if (product.status !== "validated") throw new SaleInputError(`${product.name} is still a draft. Validate it on the Products page first.`);
+        if (product.status !== "validated") throw new SaleInputError(`${product.name} is not ready to be sent. Open it on the Products page and save it first.`);
       }
       let deliveryId = id;
       if (deliveryId) {
         const [current] = await tx.select().from(stockistDeliveries).where(eq(stockistDeliveries.id, deliveryId)).for("update");
         if (!current || current.kind !== values.kind) throw new SaleInputError("That delivery no longer exists.");
-        if (current.status !== "draft") throw new SaleInputError("This one is already validated and can't be changed.");
+        if (current.status !== "draft") throw new SaleInputError("This one is already marked as received, so it can't be changed.");
         await tx.update(stockistDeliveries).set({...values, updatedAt: new Date()}).where(eq(stockistDeliveries.id, deliveryId));
         await tx.delete(stockistDeliveryItems).where(eq(stockistDeliveryItems.deliveryId, deliveryId));
       } else {
@@ -193,13 +213,13 @@ export async function saveDelivery(body: unknown, adminEmail: string): Promise<s
 
 export async function deleteDelivery(id: string): Promise<void> {
   const rows = await db.delete(stockistDeliveries).where(and(eq(stockistDeliveries.id, id), eq(stockistDeliveries.status, "draft"))).returning({id: stockistDeliveries.id});
-  if (!rows.length) throw new SaleInputError("Only a draft can be deleted.");
+  if (!rows.length) throw new SaleInputError("This one is already marked as received, so it can't be deleted.");
 }
 
 const receivedSchema = z.array(z.object({itemId: z.string(), received: z.number({message: "Enter how many arrived."}).int("Quantities are whole numbers.").min(0, "Pieces can't be below zero.")}));
 
 // The pieces arrived and were counted: from here they are in the stockist's stock (or back out of it),
-// and a beli putus delivery becomes a sale. Pressing it twice does nothing the second time.
+// and an outright purchase becomes a sale. Pressing it twice does nothing the second time.
 export async function validateDelivery(id: string, body: unknown, adminEmail: string): Promise<void> {
   const counts = new Map(parse(receivedSchema, body).map((row) => [row.itemId, row.received]));
   await db.transaction(async (tx) => {
@@ -220,7 +240,7 @@ export async function validateDelivery(id: string, body: unknown, adminEmail: st
       if (received > item.quantity) throw new SaleInputError(`${product.name}: ${received} received, but only ${item.quantity} sent.`);
       return {...item, received, product};
     });
-    if (!lines.some((line) => line.received > 0)) throw new SaleInputError("Nothing was received. Delete the draft instead.");
+    if (!lines.some((line) => line.received > 0)) throw new SaleInputError("Nothing was received. Delete it instead.");
 
     const catalogue = await lockProducts(tx, lines.flatMap((line) => (line.product.productSlug ? [line.product.productSlug] : [])));
     const isReturn = delivery.kind === "return";
@@ -375,17 +395,18 @@ export async function voidStockistSale(id: string, adminEmail: string): Promise<
 }
 
 // ---------------------------------------------------------------------------
-// Bills: one stockist, one month
+// Payments and bills: one stockist, one month
 // ---------------------------------------------------------------------------
 
+const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose the month.");
 const nextMonth = (period: string): string => {
   const [year, month] = period.split("-").map(Number);
   return month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
 };
 
-// Puts every sale of that month that is not on a bill yet onto a new draft bill.
+// Puts every sale of that month that is not on a bill yet onto a new bill.
 export async function createBill(body: unknown, adminEmail: string): Promise<string> {
-  const {stockistId, month} = parse(z.object({stockistId: requiredText("A stockist", 100), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose the month.")}), body);
+  const {stockistId, month} = parse(z.object({stockistId: requiredText("A stockist", 100), month: monthSchema}), body);
   const period = `${month}-01`;
   return db.transaction(async (tx) => {
     const stockist = await lockStockist(tx, stockistId);
@@ -394,13 +415,13 @@ export async function createBill(body: unknown, adminEmail: string): Promise<str
       .from(sales)
       .where(and(eq(sales.stockistId, stockistId), eq(sales.status, "confirmed"), ne(sales.source, "import"), isNull(sales.billId), gte(sales.soldOn, period), lt(sales.soldOn, nextMonth(period))))
       .for("update");
-    if (!rows.length) throw new SaleInputError(`${stockist.name} has no unbilled sales in ${formatMonth(period)}.`);
+    if (!rows.length) throw new SaleInputError(`${stockist.name} has no sales without a bill in ${formatMonth(period)}.`);
     const billDate = jakartaDate();
     const number = `NB${billDate.slice(2, 4)}${billDate.slice(5, 7)}${String(await nextNumber(tx, "bill")).padStart(5, "0")}`;
     const [bill] = await tx
       .insert(stockistBills)
       .values({
-        number, stockistId, period, billDate, reference: `Omset ${stockist.name} ${formatMonth(period)}`,
+        number, stockistId, period, billDate, status: "posted", reference: `${stockist.name}, ${formatMonth(period)}`,
         amountIdr: rows.reduce((sum, row) => sum + (row.payoutIdr ?? row.totalIdr), 0), createdByEmail: adminEmail
       })
       .returning({id: stockistBills.id});
@@ -409,27 +430,36 @@ export async function createBill(body: unknown, adminEmail: string): Promise<str
   });
 }
 
-export async function changeBill(id: string, action: unknown, paidOn: unknown): Promise<void> {
-  const step = parse(z.enum(["post", "pay", "unpay", "cancel"]), action);
+export async function cancelBill(id: string): Promise<void> {
   await db.transaction(async (tx) => {
     const [bill] = await tx.select().from(stockistBills).where(eq(stockistBills.id, id)).for("update");
     if (!bill) throw new SaleInputError("That bill no longer exists.");
-    if (bill.status === "cancelled") throw new SaleInputError("This bill was cancelled.");
-    const set = (values: Partial<typeof stockistBills.$inferInsert>) => tx.update(stockistBills).set({...values, updatedAt: new Date()}).where(eq(stockistBills.id, id));
-    if (step === "post") await set({status: "posted"});
-    if (step === "pay") {
-      if (bill.status !== "posted") throw new SaleInputError("Post the bill before marking it as paid.");
-      const day = parse(daySchema, paidOn);
-      if (day > jakartaDate()) throw new SaleInputError("The payment date can't be in the future.");
-      await set({paidOn: day});
-    }
-    if (step === "unpay") await set({paidOn: null});
-    if (step === "cancel") {
-      if (bill.paidOn) throw new SaleInputError("This bill is paid. Mark it as unpaid before cancelling it.");
-      await set({status: "cancelled"});
-      await tx.update(sales).set({billId: null, updatedAt: new Date()}).where(eq(sales.billId, id));
-    }
+    const onIt = await tx.select({paid: sales.paid}).from(sales).where(eq(sales.billId, id)).for("update");
+    if (onIt.some((sale) => sale.paid)) throw new SaleInputError("This bill is marked as paid. Mark it as not paid first.");
+    await tx.update(stockistBills).set({status: "cancelled", updatedAt: new Date()}).where(eq(stockistBills.id, id));
+    await tx.update(sales).set({billId: null, updatedAt: new Date()}).where(eq(sales.billId, id));
   });
+}
+
+// Marks one order, one bill, or everything a stockist sold in a month that is not on a bill, as paid
+// or not. Every sale carries its own mark, so a month, a bill and an order can never disagree.
+export async function setPaid(body: unknown): Promise<void> {
+  const {paid, of} = parse(
+    z.object({
+      paid: z.boolean(),
+      of: z.union([z.object({saleId: z.string().min(1)}).strict(), z.object({billId: z.string().min(1)}).strict(), z.object({stockistId: z.string().min(1), month: monthSchema}).strict()])
+    }),
+    body
+  );
+  const which =
+    "saleId" in of ? eq(sales.id, of.saleId)
+    : "billId" in of ? eq(sales.billId, of.billId)
+    : and(eq(sales.stockistId, of.stockistId), isNull(sales.billId), gte(sales.soldOn, `${of.month}-01`), lt(sales.soldOn, nextMonth(`${of.month}-01`)));
+  // What is already marked keeps the day it was marked on.
+  await db
+    .update(sales)
+    .set({paid, paidOn: paid ? jakartaDate() : null, updatedAt: new Date()})
+    .where(and(which, isNotNull(sales.stockistId), eq(sales.status, "confirmed"), ne(sales.paid, paid)));
 }
 
 // ---------------------------------------------------------------------------
@@ -452,17 +482,112 @@ function fileType(name: string, bytes: Buffer): string | null {
   return null;
 }
 
-export async function addFile(file: {name: string; bytes: Buffer}, link: {stockistId?: string | null; deliveryId?: string | null; billId?: string | null}, adminEmail: string): Promise<string> {
+export async function addFile(file: {name: string; bytes: Buffer}, link: {stockistId?: string | null; deliveryId?: string | null; billId?: string | null; folderId?: string | null}, adminEmail: string): Promise<string> {
   if (!file.bytes.length) throw new SaleInputError("That file is empty.");
   if (file.bytes.length > MAX_FILE_BYTES) throw new SaleInputError("That file is over 4 MB.");
   const contentType = fileType(file.name, file.bytes);
   if (!contentType) throw new SaleInputError("Upload a PDF, an Excel or CSV table, or a JPG, PNG or WEBP picture.");
   const fileName = file.name.replace(/[\u0000-\u001f\u007f/\\]/g, "").trim().slice(-150) || "document";
-  const [row] = await db
-    .insert(stockistFiles)
-    .values({stockistId: link.stockistId || null, deliveryId: link.deliveryId || null, billId: link.billId || null, fileName, contentType, sizeBytes: file.bytes.length, data: file.bytes, uploadedByEmail: adminEmail})
-    .returning({id: stockistFiles.id});
-  return row.id;
+  return db.transaction(async (tx) => {
+    const folderId = link.stockistId ? await stockistFolder(tx, link.stockistId) : link.folderId || null;
+    if (folderId) await folderById(tx, folderId);
+    const [row] = await tx
+      .insert(stockistFiles)
+      .values({stockistId: link.stockistId || null, deliveryId: link.deliveryId || null, billId: link.billId || null, folderId, fileName, contentType, sizeBytes: file.bytes.length, data: file.bytes, uploadedByEmail: adminEmail})
+      .returning({id: stockistFiles.id});
+    return row.id;
+  });
+}
+
+// Papers added to a stockist's delivery or bill land in a folder with that stockist's name.
+async function stockistFolder(tx: Tx, stockistId: string): Promise<string> {
+  const stockist = await lockStockist(tx, stockistId);
+  const [known] = await tx.select({id: stockistFolders.id}).from(stockistFolders).where(eq(stockistFolders.stockistId, stockistId));
+  if (known) return known.id;
+  const [made] = await tx.insert(stockistFolders).values({name: stockist.name, stockistId}).returning({id: stockistFolders.id});
+  return made.id;
+}
+
+async function folderById(tx: Tx, id: string) {
+  const [row] = await tx.select().from(stockistFolders).where(eq(stockistFolders.id, id)).for("update");
+  if (!row) throw new SaleInputError("That folder no longer exists. Refresh the page.");
+  return row;
+}
+
+// One change to the folders at a time, so two can't end up inside each other.
+const lockFolders = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('stockist-folders'))`);
+const folderName = requiredText("A folder name", 100);
+
+export async function createFolder(body: unknown): Promise<string> {
+  const {name, parentId} = parse(z.object({name: folderName, parentId: z.string().nullable()}), body);
+  return db.transaction(async (tx) => {
+    await lockFolders(tx);
+    if (parentId) await folderById(tx, parentId);
+    await freeName(tx, name, parentId, null);
+    const [row] = await tx.insert(stockistFolders).values({name, parentId}).returning({id: stockistFolders.id});
+    return row.id;
+  });
+}
+
+async function freeName(tx: Tx, name: string, parentId: string | null, own: string | null) {
+  const [taken] = await tx
+    .select({id: stockistFolders.id})
+    .from(stockistFolders)
+    .where(and(sql`lower(${stockistFolders.name}) = lower(${name})`, parentId ? eq(stockistFolders.parentId, parentId) : isNull(stockistFolders.parentId), own ? ne(stockistFolders.id, own) : undefined));
+  if (taken) throw new SaleInputError(`There is already a folder called ${name} here.`);
+}
+
+const itemSchema = z.object({kind: z.enum(["folder", "file"]), id: z.string().min(1)});
+
+export async function renameItem(item: unknown, newName: unknown): Promise<void> {
+  const {kind, id} = parse(itemSchema, item);
+  await db.transaction(async (tx) => {
+    await lockFolders(tx);
+    if (kind === "folder") {
+      const name = parse(folderName, newName);
+      const folder = await folderById(tx, id);
+      await freeName(tx, name, folder.parentId, id);
+      await tx.update(stockistFolders).set({name}).where(eq(stockistFolders.id, id));
+      return;
+    }
+    const typed = parse(requiredText("A name", 140), newName).replace(/[\u0000-\u001f\u007f/\\]/g, "");
+    const [file] = await tx.select({fileName: stockistFiles.fileName}).from(stockistFiles).where(eq(stockistFiles.id, id)).for("update");
+    if (!file) throw new SaleInputError("That document no longer exists.");
+    // The ending (.pdf, .xlsx) says how to open it, so it stays.
+    const ending = file.fileName.match(/\.[a-z0-9]{1,5}$/i)?.[0] ?? "";
+    await tx.update(stockistFiles).set({fileName: typed.toLowerCase().endsWith(ending.toLowerCase()) ? typed : `${typed}${ending}`}).where(eq(stockistFiles.id, id));
+  });
+}
+
+export async function moveItem(item: unknown, target: unknown): Promise<void> {
+  const {kind, id} = parse(itemSchema, item);
+  const folderId = parse(z.string().min(1).nullable(), target);
+  await db.transaction(async (tx) => {
+    await lockFolders(tx);
+    if (folderId) await folderById(tx, folderId);
+    if (kind === "file") {
+      const rows = await tx.update(stockistFiles).set({folderId}).where(eq(stockistFiles.id, id)).returning({id: stockistFiles.id});
+      if (!rows.length) throw new SaleInputError("That document no longer exists.");
+      return;
+    }
+    const folder = await folderById(tx, id);
+    for (let at = folderId; at; at = (await folderById(tx, at)).parentId) {
+      if (at === id) throw new SaleInputError("A folder can't be moved into itself.");
+    }
+    await freeName(tx, folder.name, folderId, id);
+    await tx.update(stockistFolders).set({parentId: folderId}).where(eq(stockistFolders.id, id));
+  });
+}
+
+export async function deleteFolder(id: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockFolders(tx);
+    await folderById(tx, id);
+    const [file] = await tx.select({id: stockistFiles.id}).from(stockistFiles).where(eq(stockistFiles.folderId, id)).limit(1);
+    const [folder] = await tx.select({id: stockistFolders.id}).from(stockistFolders).where(eq(stockistFolders.parentId, id)).limit(1);
+    if (file || folder) throw new SaleInputError("This folder is not empty. Move or delete what is inside first.");
+    await tx.delete(stockistFolders).where(eq(stockistFolders.id, id));
+  });
 }
 
 export async function deleteFile(id: string): Promise<void> {
@@ -560,7 +685,8 @@ export async function importSales(text: string, options: {createStockists: boole
   const result: ImportResult = {added: 0, updated: 0, skipped: 0, errors: []};
 
   const known = await db.select().from(stockists);
-  const byName = new Map(known.map((row) => [key(row.name), row]));
+  // Their own report may call them something shorter ("Thamrin").
+  const byName = new Map([...known.map((row) => [key(row.name), row] as const), ...known.flatMap((row) => (row.reportName ? [[key(row.reportName), row] as const] : []))]);
   const missing = new Map<string, {name: string; share: number | null; tax: number}>();
   const lines: PastLine[] = [];
   body.forEach((cells, index) => {
@@ -609,7 +735,7 @@ export async function importSales(text: string, options: {createStockists: boole
     for (const [id, row] of missing) {
       const [made] = await tx
         .insert(stockists)
-        .values({name: row.name.slice(0, 120), groupName: options.groupName?.trim().slice(0, 120) || null, sharePct: row.share, taxPct: row.tax})
+        .values({name: row.name.slice(0, 120), groupName: options.groupName?.trim().slice(0, 120) || null, sharePct: row.share, taxPct: row.tax, displayOrder: sql`(select coalesce(max(display_order), 0) + 1 from stockists)`})
         .onConflictDoUpdate({target: stockists.name, set: {updatedAt: new Date()}})
         .returning();
       byName.set(id, made);

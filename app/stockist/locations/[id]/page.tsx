@@ -27,7 +27,7 @@ export default async function StockistPage({params}: {params: Promise<{id: strin
           columns={[
             {label: "Product", cell: (row) => <RowLink href={`/stockist/products/${row.productId}`}>{row.name}</RowLink>},
             {label: "Code", nowrap: true, cell: (row) => row.code},
-            {label: "Retail price", right: true, cell: (row) => rupiah(row.retailPriceIdr)},
+            {label: "Price in the shop", right: true, cell: (row) => rupiah(row.retailPriceIdr)},
             {label: "Pieces", right: true, cell: (row) => row.onHand}
           ]}
         />

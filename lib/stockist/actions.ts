@@ -4,6 +4,7 @@ import {refresh} from "next/cache";
 import {getSession, isAdminEmail} from "@/lib/auth";
 import {logFailure} from "@/lib/safe-log";
 import {SaleInputError} from "@/lib/sales";
+import {orderStockists} from "./places";
 import * as write from "./write";
 import type {ImportResult} from "./write";
 
@@ -30,6 +31,8 @@ const done = async (work: Promise<void>): Promise<true> => {
 };
 
 export const saveStockist = async (body: unknown) => asAdmin("Saving a stockist failed", () => write.saveStockist(body));
+export const setTerms = async (id: string, body: unknown) => asAdmin("Saving a stockist's terms failed", () => done(write.setTerms(String(id), body)));
+export const saveOrder = async (ids: string[]) => asAdmin("Saving the order of stockists failed", () => done(orderStockists(ids.map(String))));
 export const saveProduct = async (body: unknown) => asAdmin("Saving a stockist product failed", () => write.saveProduct(body));
 export const setArchived = async (kind: "stockist" | "product", id: string, archived: boolean) =>
   asAdmin("Archiving failed", () => done(write.setArchived(kind === "product" ? "product" : "stockist", String(id), Boolean(archived))));
@@ -40,8 +43,13 @@ export const countStock = async (body: unknown) => asAdmin("Saving a stock count
 export const recordSale = async (body: unknown) => asAdmin("Recording a consignment sale failed", (email) => write.recordConsignmentSale(body, email));
 export const voidSale = async (id: string) => asAdmin("Voiding a stockist sale failed", (email) => done(write.voidStockistSale(String(id), email)));
 export const createBill = async (stockistId: string, month: string) => asAdmin("Creating a bill failed", (email) => write.createBill({stockistId, month}, email));
-export const changeBill = async (id: string, action: string, paidOn?: string) => asAdmin("Changing a bill failed", () => done(write.changeBill(String(id), action, paidOn)));
+export const cancelBill = async (id: string) => asAdmin("Cancelling a bill failed", () => done(write.cancelBill(String(id))));
+export const setPaid = async (body: unknown) => asAdmin("Marking a payment failed", () => done(write.setPaid(body)));
 export const addComment = async (body: unknown) => asAdmin("Adding a note failed", (email) => done(write.addComment(body, email)));
+export const createFolder = async (name: string, parentId: string | null) => asAdmin("Making a folder failed", () => write.createFolder({name, parentId}));
+export const renameItem = async (item: unknown, name: string) => asAdmin("Renaming a document failed", () => done(write.renameItem(item, name)));
+export const moveItem = async (item: unknown, folderId: string | null) => asAdmin("Moving a document failed", () => done(write.moveItem(item, folderId)));
+export const deleteFolder = async (id: string) => asAdmin("Deleting a folder failed", () => done(write.deleteFolder(String(id))));
 export const deleteFile = async (id: string) => asAdmin("Deleting a document failed", () => done(write.deleteFile(String(id))));
 export const importTable = async (kind: "products" | "sales", text: string, options: {createStockists: boolean; groupName: string}): Promise<Result<ImportResult>> =>
   asAdmin("Bringing in a table failed", (email) =>

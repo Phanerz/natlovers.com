@@ -4,6 +4,8 @@ import {z} from "zod";
 import {AdminBodyShape, assertBodyShapeExists, getBodyShapeById} from "@/lib/admin-body-shapes";
 import {db, bodyShapes, products} from "@/lib/db";
 import {sanitizeDescriptionHtml} from "@/lib/sanitize-html";
+import {logFailure} from "@/lib/safe-log";
+import {addCatalogueProducts} from "@/lib/stockist/catalogue";
 import {invalidateTtlCache} from "@/lib/ttl-cache";
 import {resolveBagSize} from "@/lib/size-standard";
 import {hasCustomisation, ProductOptions, productOptionsSchema} from "@/lib/product-options";
@@ -689,6 +691,8 @@ export async function createProduct(formData: FormData): Promise<AdminProduct> {
     })
     .returning();
 
+  // The stockist portal can send it out too. The product itself is saved either way.
+  await addCatalogueProducts([row.slug]).catch((error) => logFailure("Adding a new product to the stockist portal failed", error));
   invalidateTtlCache("dashboard-stats");
   return toAdminProduct(row, await getBodyShapeById(row.bodyShapeId));
 }
