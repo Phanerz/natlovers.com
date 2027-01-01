@@ -29,7 +29,8 @@ export async function GET(request: NextRequest) {
   try {
     const scope = new URL(request.url).searchParams.get("scope");
     const wantsAll = scope === "all" && (await requireAdmin());
-    const products = wantsAll ? await getAllProductsForAdmin() : await getAllProducts();
+    // What a piece costs to make is for the admin only.
+    const products = wantsAll ? await getAllProductsForAdmin() : (await getAllProducts()).map((product) => ({...product, costPriceIdr: null}));
     // The public list is served from the edge for a few seconds, so a catalogue visit rarely waits on the
     // database. An admin edit shows within about fifteen seconds; the admin's own view is never cached.
     return NextResponse.json(products, {headers: {"Cache-Control": wantsAll ? "no-store" : "public, s-maxage=15, stale-while-revalidate=120"}});

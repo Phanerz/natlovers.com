@@ -148,3 +148,10 @@ export const authOptions: NextAuthOptions = {
 // share one query instead of two, halving the auth-related load this
 // connection pool sees on every single admin page view.
 export const getSession = cache(() => getServerSession(authOptions));
+
+// True when an admin page may not read anything. Every page under /mimin and /stockist starts with
+// `if (await signedOut()) return null;`. The layout shows the sign-in form, but it does not protect a page:
+// Next.js runs the page anyway and sends its data to whoever asks for it directly.
+export async function signedOut(): Promise<boolean> {
+  return !isAdminEmail((await getSession())?.user?.email);
+}

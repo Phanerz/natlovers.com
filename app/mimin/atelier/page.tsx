@@ -6,11 +6,13 @@ import {limitChanges, db} from "@/lib/db";
 import {jakartaMonth, monthName} from "@/lib/atelier-limits";
 import {getLimits, getMonthlyUsage} from "@/lib/limits";
 import {waitingListCount} from "@/lib/waiting-list";
+import {signedOut} from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 // Auth is already gated by app/mimin/layout.tsx.
 export default async function AtelierPage() {
+  if (await signedOut()) return null;
   const now = new Date();
   let setupError: string | null = null;
   let limits = await getLimits();

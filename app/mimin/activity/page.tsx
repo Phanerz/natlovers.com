@@ -1,6 +1,7 @@
 import {PageHead} from "@/components/stockist/ui";
 import {ActivityFeed} from "@/components/admin/activity-feed";
 import {getVisitorCountries} from "@/lib/activity";
+import {signedOut} from "@/lib/auth";
 
 // Auth is already gated by app/mimin/layout.tsx.
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ function countryName(code: string) {
 }
 
 export default async function ActivityPage() {
+  if (await signedOut()) return null;
   const countries = await getVisitorCountries();
   const total = countries.reduce((sum, row) => sum + row.visits, 0);
 

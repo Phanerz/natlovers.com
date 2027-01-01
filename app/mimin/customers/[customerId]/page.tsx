@@ -7,6 +7,7 @@ import {ChevronLeft, Mail, MapPin, MessageCircle} from "lucide-react";
 import {toWhatsAppLink} from "@/lib/contact";
 import {getCustomerDetail} from "@/lib/customers";
 import {orderStatusLabels} from "@/lib/order-status";
+import {signedOut} from "@/lib/auth";
 
 export const metadata = {
   robots: {index: false, follow: false}
@@ -36,6 +37,7 @@ function StatusBadge({status}: {status: string}) {
 
 // Auth is already gated by app/mimin/layout.tsx.
 export default async function AdminCustomerDetailPage({params}: {params: Promise<{customerId: string}>}) {
+  if (await signedOut()) return null;
   const {customerId} = await params;
   const customer = await getCustomerDetail(customerId);
   if (!customer) {
