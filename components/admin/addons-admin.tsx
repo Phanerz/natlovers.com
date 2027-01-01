@@ -1,5 +1,8 @@
 "use client";
 
+import {SelectField} from "./select-field";
+import {GlassTabs} from "@/components/stockist/glass";
+import {mainButton, quietButton} from "@/components/stockist/ui";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {ArrowDown, ArrowUp, Check, Crop, Eye, EyeOff, Plus, Trash2, Upload, X} from "lucide-react";
 import {addonSwatchBackground, type AddonColourKind, type AddonColourView, type AddonSpeciesView} from "@/lib/addon-shared";
@@ -33,11 +36,9 @@ type Send = (body: Record<string, unknown>) => Promise<boolean>;
 
 const KIND_LABELS: Record<AddonColourKind, string> = {solid: "One colour", two_tone: "Two colours", three_tone: "Three colours"};
 const fieldClass = "w-full rounded-lg border border-[#d4c5ab] bg-[#fffdf9] px-3 py-2.5 text-sm text-forest-900 outline-none focus:border-forest-400";
-const btn =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#d4c5ab] bg-white px-3 py-2 text-sm font-medium text-forest-900 transition-colors hover:border-forest-400 disabled:opacity-50";
-const btnPrimary =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-forest-900 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50";
-const labelClass = "text-xs font-semibold uppercase tracking-wide text-forest-600";
+const btn = quietButton;
+const btnPrimary = mainButton;
+const labelClass = "text-[0.8125rem] font-medium text-forest-600";
 const titleClass = "font-display text-xl text-forest-900";
 const helpClass = "text-sm text-forest-600";
 const chip = "flex items-center gap-2 rounded-full border border-[#d4c5ab] py-1 pl-1.5 pr-3 text-sm text-forest-900";
@@ -75,12 +76,12 @@ function StopPicker({
       <div className="min-w-0 flex-1">
         <span className={labelClass}>{total === 1 ? "Colour" : `Colour ${index + 1}`}</span>
         <div className="mt-1 flex gap-2">
-          <select
-            className={fieldClass}
+          <div className="min-w-0 flex-1">
+          <SelectField
             value={match?.id ?? "custom"}
-            aria-label={`Colour ${index + 1} from the palette`}
-            onChange={(event) => {
-              const picked = palette.find((colour) => colour.id === event.target.value);
+            label={`Colour ${index + 1} from the palette`}
+            onChange={(value) => {
+              const picked = palette.find((colour) => colour.id === value);
               if (picked) onChange(picked.hex);
             }}
           >
@@ -90,7 +91,8 @@ function StopPicker({
               </option>
             ))}
             {match ? null : <option value="custom">Custom colour</option>}
-          </select>
+          </SelectField>
+          </div>
           <input
             type="color"
             aria-label={`Pick colour ${index + 1} by hand`}
@@ -138,13 +140,14 @@ function ColourBuilder({
             <span className={labelClass}>Name</span>
             <input className={`${fieldClass} mt-1`} value={label} onChange={(event) => setLabel(event.target.value)} placeholder={suggested} />
           </label>
-          <label className="block">
+          <div>
             <span className={labelClass}>Made of</span>
-            <select
-              className={`${fieldClass} mt-1`}
+            <div className="mt-1">
+            <SelectField
+              label="Made of"
               value={kind}
-              onChange={(event) => {
-                const next = event.target.value as AddonColourKind;
+              onChange={(value) => {
+                const next = value as AddonColourKind;
                 setKind(next);
                 setHexes(Array.from({length: next === "solid" ? 1 : next === "two_tone" ? 2 : 3}, (_, index) => hexes[index] ?? fallback[index]));
               }}
@@ -154,8 +157,9 @@ function ColourBuilder({
                   {text}
                 </option>
               ))}
-            </select>
-          </label>
+            </SelectField>
+            </div>
+          </div>
         </div>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -355,12 +359,12 @@ function PhotoList({
               <img src={image.url} alt={image.caption ?? "Add-on photo"} className="h-full w-full object-cover" style={{transform: `scale(${image.zoom})`}} />
             </div>
             <p className="mt-2 truncate text-xs text-forest-600">{image.caption}</p>
-            <select
-              className={`${fieldClass} mt-2`}
+            <div className="mt-2">
+            <SelectField
               value={image.speciesId ?? ""}
               disabled={busy}
-              aria-label="Animal this photo shows"
-              onChange={(event) => void assign({speciesId: event.target.value || null, poseId: null, colourId: null})}
+              label="Animal this photo shows"
+              onChange={(value) => void assign({speciesId: value || null, poseId: null, colourId: null})}
             >
               <option value="">Not given to an animal yet</option>
               {data.species.map((entry) => (
@@ -368,25 +372,26 @@ function PhotoList({
                   {entry.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
+            </div>
             {species ? (
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <select className={fieldClass} value={image.poseId ?? ""} aria-label="Pose this photo shows" disabled={busy || !species.poses.length} onChange={(event) => void assign({poseId: event.target.value || null})}>
+                <SelectField value={image.poseId ?? ""} label="Pose this photo shows" disabled={busy || !species.poses.length} onChange={(value) => void assign({poseId: value || null})}>
                   <option value="">Any {species.poseLabel?.toLowerCase() ?? "pose"}</option>
                   {species.poses.map((pose) => (
                     <option key={pose.id} value={pose.id}>
                       {pose.label}
                     </option>
                   ))}
-                </select>
-                <select className={fieldClass} value={image.colourId ?? ""} aria-label="Colour this photo shows" disabled={busy} onChange={(event) => void assign({colourId: event.target.value || null})}>
+                </SelectField>
+                <SelectField value={image.colourId ?? ""} label="Colour this photo shows" disabled={busy} onChange={(value) => void assign({colourId: value || null})}>
                   <option value="">Any colour</option>
                   {species.colours.map((colour) => (
                     <option key={colour.id} value={colour.id}>
                       {colour.label}
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </div>
             ) : null}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-forest-700">
@@ -486,16 +491,16 @@ function ColourTab({
     <li key={colour.id} className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 ${colour.active ? "border-[#d4c5ab]" : "border-dashed border-[#d4c5ab] opacity-60"}`}>
       <Swatch kind={colour.kind} hexes={colour.hexes} size={32} />
       <span className="min-w-0 flex-1 text-sm font-medium text-forest-900">{colour.label}</span>
-      <button type="button" className="text-xs underline text-forest-700" disabled={busy} onClick={() => void save(colour, {isDefault: !colour.isDefault})}>
+      <button type="button" className="text-[0.8125rem] font-medium text-forest-700 hover:underline" disabled={busy} onClick={() => void save(colour, {isDefault: !colour.isDefault})}>
         {colour.isDefault ? "Move to Other colours" : "Show straight away"}
       </button>
-      <button type="button" className="text-xs underline text-forest-700" disabled={busy} onClick={() => void save(colour, {active: !colour.active})}>
+      <button type="button" className="text-[0.8125rem] font-medium text-forest-700 hover:underline" disabled={busy} onClick={() => void save(colour, {active: !colour.active})}>
         {colour.active ? "Hide" : "Show"}
       </button>
-      <button type="button" className="text-xs underline text-forest-700" onClick={() => setBuilder({groupId: species.colourGroupId, editing: colour})}>
+      <button type="button" className="text-[0.8125rem] font-medium text-forest-700 hover:underline" onClick={() => setBuilder({groupId: species.colourGroupId, editing: colour})}>
         Edit
       </button>
-      <button type="button" className="text-xs underline text-red-600" disabled={busy} onClick={() => window.confirm(`Remove ${colour.label}?`) && void send({op: "colour.delete", id: colour.id})}>
+      <button type="button" className="text-[0.8125rem] font-medium text-red-600 hover:underline" disabled={busy} onClick={() => window.confirm(`Remove ${colour.label}?`) && void send({op: "colour.delete", id: colour.id})}>
         Remove
       </button>
     </li>
@@ -595,7 +600,7 @@ function PaletteSection({palette, send, busy}: {palette: PaletteColour[]; send: 
                   </span>
                   <button
                     type="button"
-                    className="text-xs underline text-forest-700"
+                    className="text-[0.8125rem] font-medium text-forest-700 hover:underline"
                     onClick={() => {
                       setEditId(colour.id);
                       setEditName(colour.name);
@@ -604,7 +609,7 @@ function PaletteSection({palette, send, busy}: {palette: PaletteColour[]; send: 
                   >
                     Edit
                   </button>
-                  <button type="button" className="text-xs underline text-red-600" disabled={busy} onClick={() => window.confirm(`Remove ${colour.name} from the palette?`) && void send({op: "library.delete", id: colour.id})}>
+                  <button type="button" className="text-[0.8125rem] font-medium text-red-600 hover:underline" disabled={busy} onClick={() => window.confirm(`Remove ${colour.name} from the palette?`) && void send({op: "library.delete", id: colour.id})}>
                     Remove
                   </button>
                 </div>
@@ -773,7 +778,6 @@ export function AddonsAdmin() {
             ) : null}
           </div>
         </form>
-        <p className={helpClass}>Which animals a bag offers is set on each product, under Custom Options &amp; Extras.</p>
       </section>
 
       <section className="card space-y-4 p-5 sm:p-6">
@@ -796,7 +800,7 @@ export function AddonsAdmin() {
           </form>
         </div>
 
-        <ul className="space-y-3">
+        <ul className="admin-rows">
           {data.species.map((species, index) => {
             const open = openId === species.id;
             const sharing = (groupMembers.get(species.colourGroupId) ?? []).filter((other) => other.id !== species.id);
@@ -804,7 +808,7 @@ export function AddonsAdmin() {
             const cover = photos.find((image) => image.isPrimary) ?? photos[0];
             return (
               <li key={species.id} className={`rounded-xl border ${species.active ? "border-[#d4c5ab]" : "border-dashed border-[#d4c5ab] opacity-75"}`}>
-                <div className="flex flex-wrap items-center gap-3 p-3">
+                <div className="flex flex-wrap items-center gap-3 py-3.5">
                   <div className="flex flex-col">
                     <button type="button" className="rounded p-0.5 text-forest-700 disabled:opacity-30" aria-label={`Move ${species.name} up`} disabled={busy || index === 0} onClick={() => void send({op: "species.move", id: species.id, direction: "up"})}>
                       <ArrowUp className="h-4 w-4" aria-hidden />
@@ -823,7 +827,7 @@ export function AddonsAdmin() {
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-forest-900">{species.name}</span>
                       <span className="block text-xs text-forest-600">
-                        {species.colours.length} colours{species.poses.length ? `, ${species.poses.length} ${species.poseLabel?.toLowerCase() ?? "poses"}` : ""}, {photos.length} {photos.length === 1 ? "photo" : "photos"}
+                        {species.colours.length} {species.colours.length === 1 ? "colour" : "colours"}{species.poses.length ? `, ${species.poses.length} ${species.poseLabel?.toLowerCase() ?? "poses"}` : ""}, {photos.length} {photos.length === 1 ? "photo" : "photos"}
                       </span>
                     </span>
                   </button>
@@ -839,7 +843,7 @@ export function AddonsAdmin() {
                 </div>
 
                 {open ? (
-                  <div className="space-y-5 border-t border-[#d4c5ab] p-4">
+                  <div className="space-y-6 pb-8 pt-2 sm:pl-[2.25rem]">
                     <div className="flex flex-wrap items-end gap-3">
                       <label className="block">
                         <span className={labelClass}>Name</span>
@@ -849,7 +853,7 @@ export function AddonsAdmin() {
                           onBlur={(event) => event.target.value.trim() && event.target.value !== species.name && void send({op: "species.update", id: species.id, name: event.target.value})}
                         />
                       </label>
-                      <label className="flex items-center gap-2 rounded-lg border border-[#d4c5ab] px-3 py-2.5 text-sm text-forest-900">
+                      <label className="flex min-h-11 items-center gap-2 px-1 text-sm text-forest-900">
                         <input
                           type="checkbox"
                           checked={species.carryOption}
@@ -868,20 +872,17 @@ export function AddonsAdmin() {
                       </button>
                     </div>
 
-                    <div role="tablist" aria-label={`${species.name} settings`} className="flex gap-1 border-b border-[#d4c5ab]">
-                      {(["colours", "poses", "photos"] as const).map((name) => (
-                        <button
-                          key={name}
-                          type="button"
-                          role="tab"
-                          aria-selected={tab === name}
-                          onClick={() => setTab(name)}
-                          className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium capitalize ${tab === name ? "border-forest-700 text-forest-900" : "border-transparent text-forest-600 hover:text-forest-900"}`}
-                        >
-                          {name === "poses" ? species.poseLabel?.toLowerCase() ?? "poses" : name}
-                        </button>
-                      ))}
-                    </div>
+                    <GlassTabs
+                      label={`${species.name} settings`}
+                      className="max-w-md"
+                      value={tab}
+                      onChange={setTab}
+                      options={[
+                        {value: "colours", label: "Colours"},
+                        {value: "poses", label: species.poseLabel ?? "Poses"},
+                        {value: "photos", label: "Photos"}
+                      ]}
+                    />
 
                     {tab === "colours" ? (
                       <>

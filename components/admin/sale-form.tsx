@@ -1,5 +1,6 @@
 "use client";
 
+import {quietButton} from "@/components/stockist/ui";
 import Link from "next/link";
 import type {Route} from "next";
 import {FormEvent, ReactNode, useRef, useState} from "react";
@@ -213,7 +214,7 @@ export function SaleForm({
   const message = problem ?? errorMessage;
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="mx-auto max-w-4xl space-y-6">
+    <form onSubmit={handleSubmit} noValidate className="max-w-[72rem]">
       <SectionCard
         title={editing ? `Edit sale ${formatSerial(editing.serial)}` : "Log a sale"}
         description={editing ? "The products and the number stay as they are." : `This sale will be number ${formatSerial(nextSerial)}.`}
@@ -295,7 +296,7 @@ export function SaleForm({
               type="button"
               disabled={form.lines.length >= 50}
               onClick={() => set({lines: [...form.lines, emptyLine()]})}
-              className="flex items-center gap-1.5 rounded-full border border-[#d4c5ab] px-4 py-2.5 text-sm font-semibold text-forest-700"
+              className={quietButton}
             >
               <Plus className="h-4 w-4" /> Add another product
             </button>
@@ -313,25 +314,26 @@ export function SaleForm({
               <div key={item.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-[#d4c5ab] p-3">
                 <Paperclip className="h-4 w-4 shrink-0 text-forest-500" />
                 <span className="min-w-0 flex-1 basis-32 truncate text-sm text-forest-900">{item.file.name}</span>
-                <select
-                  value={item.kind}
-                  aria-label={`Kind of proof for ${item.file.name}`}
-                  onChange={(event) => set({files: form.files.map((file) => (file.key === item.key ? {...file, kind: event.target.value as SaleDocumentKind} : file))})}
-                  className="rounded-full border border-[#d4c5ab] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-forest-800 outline-none focus:border-forest-400"
-                >
-                  {saleDocumentKinds.map((kind) => (
-                    <option key={kind} value={kind}>
-                      {saleDocumentKindLabels[kind]}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-44">
+                  <SelectField
+                    label={`Kind of proof for ${item.file.name}`}
+                    value={item.kind}
+                    onChange={(value) => set({files: form.files.map((file) => (file.key === item.key ? {...file, kind: value as SaleDocumentKind} : file))})}
+                  >
+                    {saleDocumentKinds.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {saleDocumentKindLabels[kind]}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
                 <button type="button" aria-label={`Remove ${item.file.name}`} onClick={() => set({files: form.files.filter((file) => file.key !== item.key)})} className="p-1 text-forest-600 hover:text-red-700">
                   <X className="h-4 w-4" />
                 </button>
               </div>
             ))}
             {form.files.length < MAX_DOCUMENTS_PER_SALE ? (
-              <label className="flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-[#d4c5ab] px-4 py-2.5 text-sm font-semibold text-forest-700 focus-within:border-forest-400">
+              <label className={`${quietButton} cursor-pointer`}>
                 <Paperclip className="h-4 w-4" /> Add files
                 <input ref={fileInput} type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(event) => addFiles(event.target.files)} className="sr-only" />
               </label>
@@ -349,10 +351,10 @@ export function SaleForm({
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={Boolean(submitting)} className="glass-btn-primary rounded-full px-6 py-3 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-60">
+        <button type="submit" disabled={Boolean(submitting)} className="glass-btn-primary rounded-full px-7 py-3 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-60">
           {submitting ?? (editing ? "Save changes" : "Save sale")}
         </button>
-        <button type="button" disabled={Boolean(submitting)} onClick={onCancel} className="rounded-full border border-[#d4c5ab] px-6 py-3 text-sm font-semibold text-forest-700">
+        <button type="button" disabled={Boolean(submitting)} onClick={onCancel} className={quietButton}>
           Cancel
         </button>
       </div>

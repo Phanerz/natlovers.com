@@ -66,13 +66,6 @@ export function ManageContactPanel() {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="card space-y-5 p-6 sm:p-8">
-        <div>
-          <h2 className="font-display text-2xl text-forest-900">Contact details</h2>
-          <p className="mt-1 text-sm text-forest-600">
-            Shown in the footer, on the account help page and on the Terms, Returns &amp; Shipping and Privacy pages. Include the country code on WhatsApp numbers.
-          </p>
-        </div>
-
         <label className="block space-y-2 text-sm text-forest-700">
           <span className="muted">Email</span>
           <input
@@ -118,7 +111,7 @@ export function ManageContactPanel() {
               />
             </label>
             <label className="block space-y-2 text-sm text-forest-700">
-              <span className="muted">WhatsApp {index + 1}: number</span>
+              <span className="muted">WhatsApp {index + 1}: number, with country code</span>
               <input
                 value={contact.whatsapp[index].number}
                 onChange={(event) => setWhatsApp(index, {number: event.target.value})}

@@ -1,5 +1,6 @@
 "use client";
 
+import {GlassTabs} from "@/components/stockist/glass";
 import {bodyShapeLabel} from "@/lib/size-standard";
 import {useEffect, useMemo, useState} from "react";
 import {ArchiveRestore, Archive as ArchiveIcon, Circle, Pencil, Search, Square} from "lucide-react";
@@ -36,7 +37,7 @@ function Row({
 
       <div className="min-w-[10rem] flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-display text-base text-forest-900">{bodyShapeLabel(shape.name)}</p>
+          <p className="text-[0.9375rem] font-semibold text-forest-900">{bodyShapeLabel(shape.name)}</p>
           {!shape.inStock ? (
             <span className="rounded-full bg-[#f6ddc9] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#8a4a1f]">
               Out of stock
@@ -57,7 +58,7 @@ function Row({
           bodyShapeMeasurements(shape).map((item) => (
             <div key={item.label}>
               <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-forest-500">{item.label}</dt>
-              <dd className="font-display text-base text-forest-900">{item.value}</dd>
+              <dd className="text-sm font-semibold text-forest-900">{item.value}</dd>
             </div>
           ))
         ) : (
@@ -68,7 +69,7 @@ function Row({
         )}
       </dl>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={() => onEdit(shape)}
@@ -144,44 +145,32 @@ export function ManageBodyShapesPanel({
 
   return (
     <div className="card space-y-5 p-6 sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl text-forest-900">Manage Body Shapes ({shapes.length})</h2>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-[14rem] flex-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-400" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search bodies by name..."
+            aria-label="Search bodies by name"
+            placeholder="Search"
             className="w-full rounded-full border border-[#d4c5ab] bg-[#fffdf9] py-2.5 pl-11 pr-4 text-sm text-forest-900 outline-none focus:border-forest-400"
           />
         </div>
 
-        {(
-          [
-            {value: "all", label: "All shapes"},
+        <GlassTabs
+          label="Shape"
+          className="w-full sm:w-72"
+          value={shapeTypeFilter}
+          onChange={setShapeTypeFilter}
+          options={[
+            {value: "all", label: "All"},
             {value: "box", label: "Box"},
             {value: "round", label: "Round"}
-          ] as const
-        ).map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => setShapeTypeFilter(option.value)}
-            className={`rounded-full px-3.5 py-2 text-xs font-medium transition-colors duration-150 ${
-              shapeTypeFilter === option.value
-                ? "bg-forest-900 text-sand-50"
-                : "border border-[#d4c5ab] bg-[#fffaf1] text-forest-700 hover:bg-[#f0e7d4]"
-            }`}
-          >
-            {option.label}
-          </button>
-        ))}
+          ]}
+        />
 
         {archivedCount ? (
-          <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-forest-600">
+          <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm text-forest-600">
             <input
               type="checkbox"
               checked={showArchived}
@@ -197,7 +186,7 @@ export function ManageBodyShapesPanel({
         <p className="py-10 text-center text-sm text-forest-600">Loading body shapes...</p>
       ) : pageItems.length ? (
         <>
-          <div className="space-y-2.5">
+          <div className="admin-rows">
             {pageItems.map((shape) => (
               <Row
                 key={shape.id}

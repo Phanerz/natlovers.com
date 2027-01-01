@@ -7,8 +7,11 @@ import Link from "next/link";
 import type {Route} from "next";
 import {usePathname, useRouter, useSearchParams} from "next/navigation";
 import {useEffect, useMemo, useState} from "react";
-import {Eye, Filter, Pencil, Plus, Search, Trash2} from "lucide-react";
+import {Eye, Pencil, Plus, Search, Trash2} from "lucide-react";
+import {Dropdown, GlassTabs} from "@/components/stockist/glass";
+import {PageHead, mainButton, quietButton} from "@/components/stockist/ui";
 import {ShopProductType, productTypeLabels, shopProductTypes, sizeLabels} from "@/app/catalogue/shop-data";
+import {AvailabilityCell} from "./availability";
 import {DEFAULT_PAGE_SIZE, PageSize, PaginationBar} from "./pagination-bar";
 import {PillDropdown} from "./pill-dropdown";
 import {AdminProduct} from "./types";
@@ -29,21 +32,21 @@ type StatusFilter = "all" | "active" | "inactive";
 type TypeFilter = "all" | ShopProductType;
 
 const statusFilterLabels: Record<StatusFilter, string> = {
-  all: "All products",
-  active: "Active only",
-  inactive: "Inactive only"
+  all: "Any status",
+  active: "Active",
+  inactive: "Inactive"
 };
 
-function timeAgo(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days} day${days === 1 ? "" : "s"} ago`;
-  return new Date(iso).toLocaleDateString(undefined, {dateStyle: "medium"});
+// "Bags · Medium · Tas Eceng", naming anything that still has to be filled in.
+function details(product: AdminProduct): string {
+  const measured = product.productType === "Bags" || product.productType === "Dolls";
+  return [
+    productTypeLabels[product.productType].en,
+    product.size ? sizeLabels[product.size].en : measured ? "No size yet" : null,
+    product.bodyShape ? bodyShapeLabel(product.bodyShape.name) : measured ? "No body yet" : null
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function ManageProductsPanel({
@@ -56,7 +59,9 @@ export function ManageProductsPanel({
   busySlug,
   onBulkDeactivate,
   onBulkActivate,
-  onBulkDelete
+  onBulkDelete,
+  onSaved,
+  onSaveError
 }: {
   products: AdminProduct[];
   loading: boolean;
@@ -68,6 +73,9 @@ export function ManageProductsPanel({
   onBulkDeactivate: (slugs: string[]) => Promise<void>;
   onBulkActivate: (slugs: string[]) => Promise<void>;
   onBulkDelete: (slugs: string[]) => Promise<void>;
+  // The availability switch saves by itself: the stored product comes back, or what went wrong.
+  onSaved: (product: AdminProduct) => void;
+  onSaveError: (message: string) => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -86,7 +94,6 @@ export function ManageProductsPanel({
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -135,7 +142,6 @@ export function ManageProductsPanel({
 
   function updateStatusFilter(value: StatusFilter) {
     setStatusFilter(value);
-    setFilterOpen(false);
     setPage(1);
   }
 
@@ -173,126 +179,67 @@ export function ManageProductsPanel({
   const allOnPageSelected = pageItems.length > 0 && selected.size === pageItems.length;
 
   return (
-    <div className="card space-y-5 p-6 sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
-          <h2 className="font-display text-2xl text-forest-900">Manage Products</h2>
-          <span className="text-sm text-forest-600">{filtered.length} of {products.length}</span>
-        </div>
-        <Link
-          href="/mimin?tab=add"
-          className="glass-btn-primary inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold text-sand-50"
-        >
+    <div className="space-y-6">
+      <PageHead title="Products">
+        <Link href="/mimin?tab=add" className={`${mainButton} h-11 max-sm:col-span-2`}>
           <Plus className="h-4 w-4" aria-hidden />
-          Add Product
+          Add product
         </Link>
-      </div>
+      </PageHead>
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => updateTypeFilter("all")}
-          className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-150 ${
-            typeFilter === "all" ? "bg-forest-900 text-sand-50" : "border border-[#d4c5ab] bg-[#fffaf1] text-forest-700 hover:bg-[#f0e7d4]"
-          }`}
-        >
-          All Products
-          <span className={typeFilter === "all" ? "text-sand-200" : "text-forest-500"}>{products.length}</span>
-        </button>
-        {shopProductTypes.map((type) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => updateTypeFilter(type)}
-            className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-150 ${
-              typeFilter === type ? "bg-forest-900 text-sand-50" : "border border-[#d4c5ab] bg-[#fffaf1] text-forest-700 hover:bg-[#f0e7d4]"
-            }`}
-          >
-            {productTypeLabels[type].en}
-            <span className={typeFilter === type ? "text-sand-200" : "text-forest-500"}>{typeCounts[type]}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="admin-swipe max-sm:w-[calc(100%+2rem)]">
+          <GlassTabs<TypeFilter>
+            label="Type of product"
+            value={typeFilter}
+            onChange={updateTypeFilter}
+            options={[
+              {value: "all", label: `All ${products.length}`},
+              ...shopProductTypes.map((type) => ({value: type, label: `${productTypeLabels[type].en} ${typeCounts[type]}`}))
+            ]}
+          />
+        </div>
+        <div className="relative min-w-0 flex-1 basis-56">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-400" />
           <input
             value={query}
             onChange={(event) => updateQuery(event.target.value)}
-            placeholder="Search products by name..."
-            className="w-full rounded-full border border-[#d4c5ab] bg-[#fffdf9] py-3 pl-11 pr-4 text-sm text-forest-900 outline-none focus:border-forest-400"
+            aria-label="Search products by name"
+            placeholder="Search"
+            className="h-11 w-full rounded-full border border-[#d4c5ab] bg-[#fffdf9] pl-11 pr-4 text-sm text-forest-900 outline-none focus:border-forest-400"
           />
         </div>
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setFilterOpen((open) => !open)}
-            aria-label="Filter by status"
-            className={`flex h-11 w-11 items-center justify-center rounded-full ${
-              statusFilter !== "all" ? "glass-btn-primary text-sand-50" : "glass-icon-btn text-forest-700"
-            }`}
-          >
-            <Filter className="h-4 w-4" />
-          </button>
-          {filterOpen ? (
-            <div className="absolute right-0 top-[3.25rem] z-20 w-44 space-y-1 rounded-xl border border-[#d7cab2] bg-[#fffaf1] p-2 shadow-[0_4px_12px_rgba(0,0,0,0.06)]">
-              {(Object.keys(statusFilterLabels) as StatusFilter[]).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => updateStatusFilter(value)}
-                  className={`block w-full rounded-xl px-3 py-2 text-left text-sm ${
-                    statusFilter === value ? "bg-forest-900 text-sand-50" : "text-forest-700 hover:bg-[#f0e7d4]"
-                  }`}
-                >
-                  {statusFilterLabels[value]}
-                </button>
-              ))}
-            </div>
-          ) : null}
+        <div className="w-40 max-sm:w-full">
+          <Dropdown label="Status" options={(Object.keys(statusFilterLabels) as StatusFilter[]).map((value) => ({value, label: statusFilterLabels[value]}))} value={statusFilter} onChange={(value) => updateStatusFilter(value as StatusFilter)} />
         </div>
       </div>
 
       {selected.size > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-forest-700 bg-forest-900 px-5 py-3 text-sand-50">
-          <span className="text-sm font-medium">
-            {selected.size} product{selected.size === 1 ? "" : "s"} selected
-          </span>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => runBulk(onBulkDeactivate)}
-              className="button-lift rounded-full border border-sand-200/40 px-4 py-1.5 text-sm font-medium text-sand-50 hover:bg-white/10"
-            >
-              Deactivate Selected
+        <div className="card flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <span className="text-sm font-semibold text-forest-900">{selected.size} selected</span>
+          <div className="flex flex-wrap gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-3">
+            <button type="button" onClick={() => runBulk(onBulkActivate)} className={`${quietButton} max-sm:px-2`}>
+              Activate
             </button>
-            <button
-              type="button"
-              onClick={() => runBulk(onBulkActivate)}
-              className="button-lift rounded-full border border-sand-200/40 px-4 py-1.5 text-sm font-medium text-sand-50 hover:bg-white/10"
-            >
-              Activate Selected
+            <button type="button" onClick={() => runBulk(onBulkDeactivate)} className={`${quietButton} max-sm:px-2`}>
+              Deactivate
             </button>
-            <button
-              type="button"
-              onClick={() => runBulk(onBulkDelete)}
-              className="button-lift rounded-full border border-red-400/60 bg-red-500/20 px-4 py-1.5 text-sm font-medium text-red-100 hover:bg-red-500/30"
-            >
-              Delete Selected
+            <button type="button" onClick={() => runBulk(onBulkDelete)} className={`${quietButton} !text-[#a4402b] max-sm:px-2`}>
+              Delete
             </button>
           </div>
         </div>
       ) : null}
 
+      <div className="card space-y-5 p-5 sm:px-7 sm:py-6">
       {loading ? (
         <p className="py-10 text-center text-sm text-forest-600">Loading products...</p>
       ) : pageItems.length ? (
         <>
           <div className="overflow-x-auto">
-            <table className="stack-table w-full min-w-[1080px] border-collapse text-sm">
+            <table className="stack-table w-full min-w-[680px] border-collapse text-sm">
               <thead>
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-forest-500">
+                <tr className="text-left text-[0.8125rem] font-medium text-forest-600">
                   <th className="w-8 pb-3 pr-3">
                     <input
                       type="checkbox"
@@ -302,22 +249,19 @@ export function ManageProductsPanel({
                       className="h-4 w-4 cursor-pointer rounded border border-[#c9bfa8] accent-forest-900"
                     />
                   </th>
-                  <th className="pb-3 pr-3">Product</th>
-                  <th className="pb-3 pr-3">Type</th>
-                  <th className="pb-3 pr-3">Size</th>
-                  <th className="pb-3 pr-3">Body</th>
-                  <th className="pb-3 pr-3">Price (IDR)</th>
-                  <th className="pb-3 pr-3">Status</th>
-                  <th className="pb-3 pr-3">Stock</th>
-                  <th className="pb-3 pr-3">Code</th>
-                  <th className="pb-3 pr-3">Updated</th>
-                  <th className="pb-3 text-right">Actions</th>
+                  <th className="pb-3 pr-6">Product</th>
+                  <th className="pb-3 pr-6">Price</th>
+                  <th className="pb-3 pr-6">Availability</th>
+                  <th className="pb-3 pr-6">Status</th>
+                  <th className="relative pb-3 text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {pageItems.map((product) => (
                   <tr key={product.slug} className="border-t border-[#e7ddc6]">
-                    <td data-stack="check" className="py-3 pr-3">
+                    <td data-stack="check" className="py-4 pr-4">
                       <input
                         type="checkbox"
                         aria-label={`Select ${product.name}`}
@@ -326,46 +270,30 @@ export function ManageProductsPanel({
                         className="h-4 w-4 cursor-pointer rounded border border-[#c9bfa8] accent-forest-900"
                       />
                     </td>
-                    <td data-stack="lead" className="py-3 pr-3">
-                      <div className="flex items-center gap-3">
-                        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#d9ccb3] bg-[#f2ecdc]">
-                          {product.imageUrl ? (
-                            <Image src={product.imageUrl} alt={product.name} fill className="object-cover" />
-                          ) : null}
+                    <td data-stack="lead" className="py-4 pr-6">
+                      <div className="flex items-center gap-4">
+                        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[#f2ecdc]">
+                          {product.imageUrl ? <Image src={product.imageUrl} alt="" fill sizes="56px" className="object-cover" /> : null}
                         </div>
-                        <span className="font-display text-base text-forest-900">{product.name}</span>
+                        <div className="min-w-0">
+                          <button type="button" onClick={() => onEdit(product)} className="block text-left text-[0.9375rem] font-semibold leading-snug text-forest-900 hover:underline">
+                            {product.name}
+                          </button>
+                          <p className="mt-0.5 text-[0.8125rem] leading-snug text-forest-600">{details(product)}</p>
+                          {product.productCode ? <p className="whitespace-nowrap text-xs tabular-nums text-forest-500">{product.productCode}</p> : null}
+                        </div>
                       </div>
                     </td>
-                    <td data-label="Type" className="py-3 pr-3 text-forest-700">{productTypeLabels[product.productType].en}</td>
-                    <td data-label="Size" className="py-3 pr-3">
-                      {product.size ? (
-                        <span className="text-forest-700">{sizeLabels[product.size].en}</span>
-                      ) : product.productType === "Bags" || product.productType === "Dolls" ? (
-                        <span className="inline-flex rounded-full bg-[#f6ddc9] px-3 py-1 text-xs font-medium text-[#8a4a1f]">
-                          Untagged
-                        </span>
-                      ) : (
-                        <span className="text-forest-400">—</span>
-                      )}
-                    </td>
-                    <td data-label="Body" className="py-3 pr-3">
-                      {product.bodyShape ? (
-                        <span className="text-forest-700">{bodyShapeLabel(product.bodyShape.name)}</span>
-                      ) : product.productType === "Bags" || product.productType === "Dolls" ? (
-                        <span className="inline-flex rounded-full bg-[#f6ddc9] px-3 py-1 text-xs font-medium text-[#8a4a1f]">
-                          Unassigned
-                        </span>
-                      ) : (
-                        <span className="text-forest-400">—</span>
-                      )}
-                    </td>
-                    <td data-label="Price" className="py-3 pr-3 text-forest-700">
+                    <td data-label="Price" className="whitespace-nowrap py-4 pr-6 text-forest-900">
                       <div>Rp{product.priceIdr.toLocaleString("en-GB")}</div>
-                      <div className="text-xs text-forest-500">
+                      <div className="text-[0.8125rem] text-forest-600">
                         {product.priceUsdCents != null ? formatCurrency(product.priceUsdCents / 100, "USD") : "No USD price"}
                       </div>
                     </td>
-                    <td data-label="Status" className="py-3 pr-3">
+                    <td data-stack="wide" className="py-4 pr-6">
+                      <AvailabilityCell product={product} onSaved={onSaved} onError={onSaveError} />
+                    </td>
+                    <td data-label="Status" className="py-4 pr-6">
                       <PillDropdown
                         value={product.isActive ? "active" : "inactive"}
                         options={activeStateOptions}
@@ -374,16 +302,13 @@ export function ManageProductsPanel({
                         onChange={(value) => (value === "active" ? onActivate(product) : onDeactivate(product))}
                       />
                     </td>
-                    <td data-label="Stock" className="py-3 pr-3 text-forest-700">{product.stock ?? <span className="text-forest-400">-</span>}</td>
-                    <td data-label="Code" className="py-3 pr-3 text-forest-700">{product.productCode ?? <span className="text-forest-400">-</span>}</td>
-                    <td data-label="Updated" className="py-3 pr-3 whitespace-nowrap text-forest-600">{timeAgo(product.updatedAt)}</td>
-                    <td data-stack="actions" className="py-3 text-right">
+                    <td data-stack="actions" className="py-4 text-right">
                       <div className="flex justify-end gap-2">
                         <Link
                           href={`/catalogue/${product.slug}`}
                           target="_blank"
                           aria-label={`Preview ${product.name}`}
-                          className="glass-icon-btn flex h-9 w-9 items-center justify-center rounded-full text-forest-700"
+                          className="glass-icon-btn flex h-9 w-9 items-center justify-center rounded-full text-forest-700 md:max-xl:hidden"
                         >
                           <Eye className="h-4 w-4" />
                         </Link>
@@ -401,7 +326,7 @@ export function ManageProductsPanel({
                           disabled={busySlug === product.slug}
                           onClick={() => onDelete(product)}
                           aria-label={`Delete ${product.name} permanently`}
-                          className="glass-icon-btn is-danger flex h-9 w-9 items-center justify-center rounded-full text-red-600 disabled:opacity-50"
+                          className="glass-icon-btn is-danger flex h-9 w-9 items-center justify-center rounded-full text-red-600 disabled:opacity-50 md:max-xl:hidden"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -425,6 +350,7 @@ export function ManageProductsPanel({
       ) : (
         <p className="py-10 text-center text-sm text-forest-600">No products match.</p>
       )}
+      </div>
     </div>
   );
 }

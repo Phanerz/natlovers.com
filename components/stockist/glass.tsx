@@ -1,12 +1,60 @@
 "use client";
 
-import {useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode} from "react";
+import {useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject} from "react";
+import {createPortal} from "react-dom";
 import {Check, ChevronDown, Search} from "lucide-react";
-import {useClickOutside} from "@/components/use-click-outside";
 import {fieldClass} from "./ui";
 
 // The two controls every choice in the portal is made with: a glass switch for a few choices that are
 // all worth seeing, and a dropdown for longer lists. Their glass is in globals.css (.glass-switch).
+
+// A menu drawn on top of the page rather than inside the table or panel its button is in, so a table that
+// scrolls sideways cannot cut it off. It closes when the page moves under it.
+export function FloatingMenu({anchor, align = "left", onClose, children}: {anchor: RefObject<HTMLElement | null>; align?: "left" | "center"; onClose: () => void; children: ReactNode}) {
+  const menu = useRef<HTMLDivElement>(null);
+  // Placed before the first paint, so it is never seen in the corner it starts in.
+  const [style, setStyle] = useState<CSSProperties>({top: 0, left: 0});
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayoutEffect(() => {
+    const box = anchor.current?.getBoundingClientRect();
+    const own = menu.current;
+    if (!box || !own) return;
+    const edge = 12;
+    const width = Math.min(Math.max(own.offsetWidth, box.width), window.innerWidth - edge * 2);
+    const wanted = align === "center" ? box.left + box.width / 2 - width / 2 : box.left;
+    const below = window.innerHeight - box.bottom;
+    const above = below < own.offsetHeight + 16 && box.top > below;
+    setStyle({
+      minWidth: box.width,
+      left: Math.max(edge, Math.min(wanted, window.innerWidth - width - edge)),
+      ...(above ? {bottom: window.innerHeight - box.top + 8} : {top: box.bottom + 8})
+    });
+  }, [anchor, align]);
+  useEffect(() => {
+    const start = anchor.current?.getBoundingClientRect().top ?? 0;
+    const outside = (event: Event) => {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !anchor.current?.contains(target)) close.current();
+    };
+    const moved = (event: Event) => {
+      if (menu.current?.contains(event.target as Node)) return;
+      if (Math.abs((anchor.current?.getBoundingClientRect().top ?? 0) - start) > 4) close.current();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("scroll", moved, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("scroll", moved, true);
+    };
+  }, [anchor]);
+  return createPortal(
+    <div ref={menu} style={style} className={`glass-menu fixed z-[120] w-max max-w-[calc(100vw-1.5rem)] rounded-2xl p-1.5 backdrop-blur-xl ${style.bottom === undefined ? "" : "is-above"}`}>
+      {children}
+    </div>,
+    document.body
+  );
+}
 
 export type Option<T extends string = string> = {value: T; label: ReactNode; title?: string};
 
@@ -28,12 +76,10 @@ export function GlassTabs<T extends string>({label, options, value, onChange, to
 export type Item = {value: string; label: string; group?: string; note?: string; apart?: boolean};
 
 // Long lists get a search box. Works with the arrow keys, Enter and Escape like a built-in dropdown.
-export function Dropdown({label, options, value, onChange, look = "glass", placeholder = "Select", align = "left"}: {label?: string; options: Item[]; value: string; onChange: (value: string) => void; look?: "glass" | "field"; placeholder?: string; align?: "left" | "center"}) {
+export function Dropdown({label, options, value, onChange, look = "glass", placeholder = "Select", align = "left", disabled = false}: {label?: string; options: Item[]; value: string; onChange: (value: string) => void; look?: "glass" | "field"; placeholder?: string; align?: "left" | "center"; disabled?: boolean}) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
-  const [above, setAbove] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const inside = useRef<HTMLElement | null>(null);
   const id = useId();
@@ -41,7 +87,6 @@ export function Dropdown({label, options, value, onChange, look = "glass", place
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const found = words.length ? options.filter((option) => words.every((word) => option.label.toLowerCase().includes(word))) : options;
   const chosen = options.find((option) => option.value === value);
-  useClickOutside(box, () => setOpen(false), open);
   useEffect(() => {
     if (!open) return;
     inside.current?.focus({preventScroll: true});
@@ -51,8 +96,6 @@ export function Dropdown({label, options, value, onChange, look = "glass", place
   }, [open, at, id]);
 
   function show() {
-    const place = trigger.current!.getBoundingClientRect();
-    setAbove(window.innerHeight - place.bottom < 340 && place.top > 340);
     setText("");
     setAt(Math.max(0, options.indexOf(chosen!)));
     setOpen(true);
@@ -87,10 +130,11 @@ export function Dropdown({label, options, value, onChange, look = "glass", place
   }
 
   return (
-    <div ref={box} className="relative min-w-0" onKeyDown={open ? press : undefined}>
+    <div className="relative min-w-0" onKeyDown={open ? press : undefined}>
       <button
         ref={trigger}
         type="button"
+        disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={label ? `${label}: ${chosen?.label ?? placeholder}` : undefined}
@@ -101,13 +145,13 @@ export function Dropdown({label, options, value, onChange, look = "glass", place
           event.stopPropagation();
           show();
         }}
-        className={`flex items-center gap-2 text-left ${look === "glass" ? "glass-field h-11 w-full rounded-full px-4 text-sm font-medium text-forest-800" : fieldClass}`}
+        className={`flex items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50 ${look === "glass" ? "glass-field h-11 w-full rounded-full px-4 text-sm font-medium text-forest-800" : fieldClass}`}
       >
         <span className={`min-w-0 flex-1 truncate ${align === "center" ? "pl-6 text-center font-semibold" : ""} ${chosen ? "" : "opacity-60"}`}>{chosen?.label ?? placeholder}</span>
         <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 text-forest-500 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (
-        <div className={`glass-menu absolute z-40 max-w-[calc(100vw-2rem)] min-w-full rounded-2xl p-1.5 backdrop-blur-xl ${align === "center" ? "left-1/2 w-full -translate-x-1/2" : "right-0 w-max sm:right-auto sm:left-0"} ${above ? "bottom-full mb-2 is-above" : "top-full mt-2"}`}>
+        <FloatingMenu anchor={trigger} align={align} onClose={() => setOpen(false)}>
           {searchable ? (
             <span className="relative mb-1.5 block">
               <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-500" />
@@ -163,7 +207,7 @@ export function Dropdown({label, options, value, onChange, look = "glass", place
             ))}
             {found.length ? null : <li className="px-3 py-3 text-sm text-forest-600">No results.</li>}
           </ul>
-        </div>
+        </FloatingMenu>
       ) : null}
     </div>
   );

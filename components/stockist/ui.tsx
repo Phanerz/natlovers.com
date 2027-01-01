@@ -64,7 +64,7 @@ export function ListPanel({filters, children}: {filters: ReactNode; children: Re
 // The main figures of a page, side by side in one strip.
 export function Figures({items}: {items: {label: string; value: ReactNode; note?: ReactNode}[]}) {
   return (
-    <dl className={`card list-body !p-0 grid grid-cols-1 divide-[#e7ddc6] max-xl:divide-y sm:max-xl:grid-cols-2 sm:max-xl:[&>*:nth-child(even)]:border-l sm:max-xl:[&>*:nth-child(2)]:border-t-0 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:divide-x`}>
+    <dl className={`card list-body !p-0 grid grid-cols-1 divide-[#e7ddc6] max-xl:divide-y ${items.length === 3 ? "sm:max-xl:grid-cols-3 sm:max-xl:divide-x sm:max-xl:divide-y-0" : "sm:max-xl:grid-cols-2 sm:max-xl:[&>*:nth-child(even)]:border-l sm:max-xl:[&>*:nth-child(2)]:border-t-0"} xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:divide-x`}>
       {items.map((item) => (
         <div key={item.label} className="min-w-0 border-[#e7ddc6] px-4 py-3.5 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-4 sm:px-6 sm:py-5">
           <dt className="text-sm text-forest-600">{item.label}</dt>

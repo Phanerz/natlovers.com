@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type {Route} from "next";
 import {JourneyDisclosure} from "@/components/product/journey-disclosure";
-import {isReadyToShip, leadTimeRange} from "@/lib/atelier-limits";
+import {weeksInWords} from "@/lib/atelier-copy";
+import {isReadyToShip, openOrderWeeks} from "@/lib/atelier-limits";
 import {LEGAL_LINKS} from "@/lib/legal";
 import {whatsappLink, type ContactSettings} from "@/lib/studio-contact";
 
@@ -10,7 +11,7 @@ import {whatsappLink, type ContactSettings} from "@/lib/studio-contact";
 // and the full policy stay in view below it.
 // English only, like the policy it states: this is text with legal weight.
 //
-// Keep these facts when editing: payment comes first, 1 to 3 weeks unless the piece says otherwise, no
+// Keep these facts when editing: payment comes first, around two weeks unless the piece says otherwise, no
 // returns and no refunds, damaged or wrong items reported within one day, shipping paid by the buyer and
 // quoted after the order, a customised order changeable until production begins.
 
@@ -22,21 +23,15 @@ type Props = {
   contact: ContactSettings;
 };
 
-function weeksText(min: number | null | undefined, max: number | null | undefined): string {
-  const range = leadTimeRange(min, max);
-  if (!range) return "1 to 3 weeks";
-  return range.min === range.max ? `${range.min} ${range.min === 1 ? "week" : "weeks"}` : `${range.min} to ${range.max} weeks`;
-}
-
 export function ProductJourney({hasMaterials, fulfilmentType, leadTimeWeeksMin, leadTimeWeeksMax, contact}: Props) {
   const ready = isReadyToShip(fulfilmentType);
-  const weeks = weeksText(leadTimeWeeksMin, leadTimeWeeksMax);
+  const wait = openOrderWeeks(leadTimeWeeksMin, leadTimeWeeksMax);
 
   const steps = [
     {title: "Choose", text: "Your piece, your colours, your note."},
     {title: "Order and pay", text: "We begin once your payment arrives."},
     {title: "We confirm", text: ready ? "We write to you with the details." : "Custom orders can change until production begins."},
-    ready ? {title: "Packed with care", text: "Ready stock, so there is no wait."} : {title: "Made by hand", text: `Most ship within ${weeks}. Complex work takes longer.`},
+    ready ? {title: "Packed with care", text: "Your piece is already finished, so there is no wait."} : {title: "Made by hand", text: `Around ${weeksInWords(wait.min, wait.max, "en")} in our atelier. Complex work takes longer.`},
     {title: "On its way", text: "By courier, with tracking by email."}
   ];
 

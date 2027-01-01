@@ -134,6 +134,21 @@
   line-height: 1.55;
   color: var(--at-soft);
 }
+/* Whether a piece is finished or made to order, and the wait: a fine rule beside two quiet lines. */
+.atelier-wait {
+  padding-left: 0.95rem;
+  border-left: 1px solid #b08a3c;
+}
+.atelier-wait-title {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.15rem;
+  line-height: 1.35;
+  color: var(--at-ink);
+}
+.atelier-wait .atelier-small {
+  max-width: 46ch;
+  text-wrap: pretty;
+}
 .atelier-wl-open:focus-visible,
 .atelier-wl-input:focus-visible,
 .atelier-wl-submit:focus-visible,

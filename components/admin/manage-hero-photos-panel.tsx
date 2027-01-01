@@ -101,15 +101,8 @@ export function ManageHeroPhotosPanel() {
       {error ? <p className="rounded-xl border border-[#e4b9a8] bg-[#fbeee8] px-4 py-3 text-sm text-[#8a3a24]">{error}</p> : null}
 
       <div className="card space-y-5 p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-xl">
-            <h2 className="font-display text-2xl text-forest-900">Home photographs ({items.length})</h2>
-            <p className="mt-1 text-sm text-forest-600">
-              One set of photographs for the whole home page. On phones they are the swipeable pictures at the top of the screen; on laptops they
-              fade from one to the next behind the hero. Each stays for 15 seconds. Landscape pictures, about 2400 × 1500 px, work best on both.
-              With none added, phones use the built-in photographs and laptops play the video.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="font-display text-xl text-forest-900">{items.length} {items.length === 1 ? "photograph" : "photographs"}</h2>
           <label className="glass-btn-primary inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-sand-50">
             <ImagePlus className="h-4 w-4" />
             {busy === "upload" ? "Uploading..." : "Add photographs"}
@@ -130,12 +123,12 @@ export function ManageHeroPhotosPanel() {
         ) : items.length ? (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((card, index) => (
-              <li key={card.id} className="overflow-hidden rounded-xl border border-[#e7ddc6] bg-[#fffdf9]">
-                <div className="relative aspect-[16/10] w-full bg-[#f2ecdc]">
+              <li key={card.id} className="overflow-hidden">
+                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-[#f2ecdc]">
                   {card.imageUrl ? <Image src={card.imageUrl} alt={`Home photograph ${index + 1}`} fill sizes="320px" className="object-cover" /> : null}
                   <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-medium text-white">{index + 1}</span>
                 </div>
-                <div className="flex items-center justify-between gap-2 p-3">
+                <div className="flex items-center justify-between gap-2 py-3">
                   <div className="flex gap-2">
                     <button
                       type="button"

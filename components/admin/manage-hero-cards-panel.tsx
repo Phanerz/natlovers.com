@@ -55,9 +55,9 @@ function HeroCardRow({
 
       <CardPreview card={card} />
 
-      <div className="min-w-[12rem] flex-1">
-        <p className="font-display text-base capitalize text-forest-900">{card.cardType}</p>
-        <p className="line-clamp-2 text-sm text-forest-600">{card.cardType === "color" ? card.colorValue : "Image card"}</p>
+      <div className="min-w-0 flex-1">
+        <p className="text-[0.9375rem] font-semibold capitalize text-forest-900">{card.cardType === "color" ? "Colour" : "Photograph"}</p>
+        <p className="line-clamp-2 text-sm text-forest-600">{card.cardType === "color" ? card.colorValue : "Shown on the home page"}</p>
       </div>
 
       <button
@@ -105,12 +105,10 @@ export function ManageHeroCardsPanel({
 
   return (
     <div className="card space-y-5 p-6 sm:p-8">
-      <h2 className="font-display text-2xl text-forest-900">Manage Hero Cards ({order.length})</h2>
-
       {loading ? (
         <p className="py-10 text-center text-sm text-forest-600">Loading hero cards...</p>
       ) : order.length ? (
-        <Reorder.Group axis="y" values={order} onReorder={setOrder} className="space-y-3">
+        <Reorder.Group axis="y" values={order} onReorder={setOrder} className="admin-rows">
           {order.map((card) => (
             <HeroCardRow
               key={card.id}

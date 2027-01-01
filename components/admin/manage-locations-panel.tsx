@@ -1,6 +1,7 @@
 "use client";
 
-import {ArrowDown, ArrowUp, House, Pencil, Power} from "lucide-react";
+import {Pill} from "@/components/stockist/ui";
+import {ArrowDown, ArrowUp, Pencil, Power} from "lucide-react";
 import {distanceKm} from "@/lib/distance";
 import type {AdminLocation} from "./location-types";
 
@@ -25,9 +26,7 @@ function Row({
 }) {
   return (
     <div
-      className={`flex flex-wrap items-center gap-4 rounded-xl border border-[#e7ddc6] px-4 py-3.5 transition-colors duration-150 ${
-        location.isActive ? "bg-[#fffdf9] hover:bg-[#f6efdd]" : "bg-[#f2ede2] opacity-70"
-      }`}
+      className={`flex flex-wrap items-center gap-4 py-4 ${location.isActive ? "" : "opacity-60"}`}
     >
       <div className="flex shrink-0 flex-col">
         <button
@@ -50,22 +49,14 @@ function Row({
         </button>
       </div>
 
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-forest-900 text-[11px] font-semibold text-sand-50">
-        {location.displayOrder}
-      </span>
-
-      <House className="h-4 w-4 shrink-0 text-forest-500" />
+      <span className="w-5 shrink-0 text-sm tabular-nums text-forest-500">{location.displayOrder}</span>
 
       <div className="min-w-[10rem] flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-display text-base text-forest-900">{location.name}</p>
-          <span className="rounded-full bg-[#e3e8d4] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#3a4526]">
-            {location.type === "main_studio" ? "Main Studio" : "Stockist"}
-          </span>
+          <p className="text-[0.9375rem] font-semibold text-forest-900">{location.name}</p>
+          {location.type === "main_studio" ? <Pill tone="green">Main studio</Pill> : null}
           {location.archived || !location.isActive ? (
-            <span className="rounded-full bg-[#e6e0d8] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-forest-500">
-              {location.archived ? "Archived stockist" : "Inactive"}
-            </span>
+            <Pill tone="grey">{location.archived ? "Archived stockist" : "Inactive"}</Pill>
           ) : null}
         </div>
         <p className="mt-0.5 text-xs text-forest-500">
@@ -75,13 +66,13 @@ function Row({
       </div>
 
       {kmAway != null ? (
-        <p className="shrink-0 text-right text-sm text-forest-700">
-          <span className="font-display text-base text-forest-900">{kmAway < 10 ? kmAway.toFixed(1) : Math.round(kmAway).toLocaleString("en-US")}</span> km
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-forest-500">from the studio</span>
+        <p className="shrink-0 text-right text-sm text-forest-700 max-sm:pl-[3.75rem] max-sm:text-left">
+          <span className="font-semibold text-forest-900">{kmAway < 10 ? kmAway.toFixed(1) : Math.round(kmAway).toLocaleString("en-US")}</span> km
+          <span className="block text-xs text-forest-500">from the studio</span>
         </p>
       ) : null}
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={() => onEdit(location)}
@@ -127,7 +118,7 @@ export function ManageLocationsPanel({
   return (
     <div className="card space-y-5 p-6 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl text-forest-900">Locations ({locationList.length})</h2>
+        <h2 className="font-display text-xl text-forest-900">{locationList.length} locations</h2>
         <button
           type="button"
           disabled={busyId === "sort"}
@@ -141,7 +132,7 @@ export function ManageLocationsPanel({
       {loading ? (
         <p className="py-10 text-center text-sm text-forest-600">Loading locations...</p>
       ) : locationList.length ? (
-        <div className="space-y-2.5">
+        <div className="admin-rows">
           {locationList.map((location, index) => (
             <Row
               key={location.id}

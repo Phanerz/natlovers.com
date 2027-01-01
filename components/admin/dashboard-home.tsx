@@ -1,30 +1,17 @@
 "use client";
 
 import {OrderTotal, useMoney} from "@/components/money";
-import {GlassTabs} from "@/components/stockist/glass";
+import {Dropdown, GlassTabs} from "@/components/stockist/glass";
+import {Figures, PageHead, Panel} from "@/components/stockist/ui";
 import type {Amount} from "@/lib/format";
 import Link from "next/link";
 import type {Route} from "next";
-import {useEffect, useMemo, useRef, useState} from "react";
-import {
-  AlertTriangle,
-  ArrowUp,
-  Calendar,
-  ChevronDown,
-  Eye,
-  PackageCheck,
-  PackageX,
-  ReceiptText,
-  ShoppingBag,
-  Tag,
-  Trophy,
-  Users,
-  Wallet
-} from "lucide-react";
+import {useEffect, useMemo, useState} from "react";
+import {ChevronRight} from "lucide-react";
 import {Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 import {DateRangeKey} from "@/lib/dashboard-stats";
 import {orderStatusLabels} from "@/lib/order-status";
-import {KpiCard, countDelta, percentDelta} from "@/components/admin/kpi-card";
+import {DeltaLine, countDelta, percentDelta} from "@/components/admin/kpi-card";
 
 type SalesSeriesPoint = {date: string; revenue: Amount; orders: number; itemsSold: number};
 type RecentOrder = {
@@ -55,7 +42,6 @@ type Stats = {
   hiddenProducts: number;
   ordersAwaitingTransfer: number;
   customerCount: number;
-  lowStockCount: number | null;
   outOfStockCount: number | null;
   salesSeries: SalesSeriesPoint[];
   recentOrders: RecentOrder[];
@@ -64,65 +50,15 @@ type Stats = {
 
 const rangeLabels: Record<DateRangeKey, string> = {
   today: "Today",
-  "7d": "Last 7 Days",
-  month: "This Month",
-  year: "This Year",
-  all: "All Time"
+  "7d": "Last 7 days",
+  month: "This month",
+  year: "This year",
+  all: "All time"
 };
 const rangeOrder: DateRangeKey[] = ["today", "7d", "month", "year", "all"];
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
-}
-
-function RangePicker({range, onChange}: {range: DateRangeKey; onChange: (range: DateRangeKey) => void}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    function handleClick(event: MouseEvent) {
-      if (ref.current && !ref.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
-
-  return (
-    <div className="relative" ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-2 rounded-full border border-[#d4c5ab] bg-[#fffaf1] px-4 py-2.5 text-sm font-medium text-forest-800 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-forest-400 hover:bg-[#f6efdd]"
-      >
-        <Calendar className="h-4 w-4 text-forest-500" />
-        {rangeLabels[range]}
-        <ChevronDown className={`h-3.5 w-3.5 text-forest-500 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${open ? "rotate-180" : ""}`} />
-      </button>
-      <div
-        className={`absolute right-0 top-[calc(100%+0.5rem)] z-20 w-44 origin-top-right rounded-xl border border-[#d7cab2] bg-[#fffaf1] p-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.06)] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          open ? "scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"
-        }`}
-      >
-        {rangeOrder.map((value) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => {
-              onChange(value);
-              setOpen(false);
-            }}
-            className={`block w-full rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150 ${
-              range === value ? "bg-forest-900 text-sand-50" : "text-forest-700 hover:bg-[#f0e7d4]"
-            }`}
-          >
-            {rangeLabels[value]}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 // Computed after mount (not during the server render) so a deployed
@@ -141,7 +77,7 @@ function useGreeting(): string {
 const metricLabels: Record<"revenue" | "orders" | "itemsSold", string> = {
   revenue: "Revenue",
   orders: "Orders",
-  itemsSold: "Items Sold"
+  itemsSold: "Items sold"
 };
 
 function SalesOverviewChart({series}: {series: SalesSeriesPoint[]}) {
@@ -153,11 +89,10 @@ function SalesOverviewChart({series}: {series: SalesSeriesPoint[]}) {
   const hasData = series.some((point) => point.revenue.idr > 0 || point.orders > 0 || point.itemsSold > 0);
 
   return (
-    <div className="card space-y-5 p-6 sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-xl text-forest-900">Sales Overview</h2>
-        <GlassTabs label="Figure" className="w-full text-xs sm:w-80" value={metric} onChange={setMetric} options={(Object.keys(metricLabels) as Array<"revenue" | "orders" | "itemsSold">).map((key) => ({value: key, label: metricLabels[key]}))} />
-      </div>
+    <Panel
+      title="Sales over time"
+      action={<GlassTabs label="Figure" className="w-full text-xs sm:w-80" value={metric} onChange={setMetric} options={(Object.keys(metricLabels) as Array<"revenue" | "orders" | "itemsSold">).map((key) => ({value: key, label: metricLabels[key]}))} />}
+    >
 
       {!hasData ? (
         <div className="flex h-64 flex-col items-center justify-center gap-2 text-center">
@@ -169,14 +104,14 @@ function SalesOverviewChart({series}: {series: SalesSeriesPoint[]}) {
             <AreaChart data={points} margin={{top: 8, right: 8, left: 0, bottom: 0}}>
               <defs>
                 <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#344332" stopOpacity={0.28} />
-                  <stop offset="100%" stopColor="#344332" stopOpacity={0.02} />
+                  <stop offset="0%" stopColor="var(--ad-chart)" stopOpacity={0.22} />
+                  <stop offset="100%" stopColor="var(--ad-chart)" stopOpacity={0.01} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e7ddc6" vertical={false} />
-              <XAxis dataKey="date" tick={{fontSize: 11, fill: "#7a7360"}} tickLine={false} axisLine={{stroke: "#d4c5ab"}} />
+              <CartesianGrid stroke="var(--ad-line)" vertical={false} />
+              <XAxis dataKey="date" tick={{fontSize: 12, fill: "var(--ad-chart-text)"}} tickLine={false} axisLine={{stroke: "var(--ad-line-strong)"}} />
               <YAxis
-                tick={{fontSize: 11, fill: "#7a7360"}}
+                tick={{fontSize: 12, fill: "var(--ad-chart-text)"}}
                 tickLine={false}
                 axisLine={false}
                 width={metric === "revenue" ? 64 : 36}
@@ -186,101 +121,59 @@ function SalesOverviewChart({series}: {series: SalesSeriesPoint[]}) {
                 formatter={(value, _name, item) => (metric === "revenue" ? (item.payload as {said: string}).said : Number(value))}
                 contentStyle={{
                   borderRadius: 12,
-                  border: "1px solid #d4c5ab",
-                  backgroundColor: "#fffaf1",
-                  fontSize: 12
+                  border: "1px solid var(--ad-line-strong)",
+                  backgroundColor: "var(--ad-surface)",
+                  color: "var(--ad-ink)",
+                  fontSize: 13
                 }}
               />
-              <Area type="monotone" dataKey={metric} stroke="#344332" strokeWidth={2} fill="url(#salesFill)" />
+              <Area type="monotone" dataKey={metric} stroke="var(--ad-chart)" strokeWidth={2} isAnimationActive={false} fill="url(#salesFill)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
 
-// Shown in place of the real list while `stats` hasn't arrived yet, so
-// this card never just pops into existence out of nowhere once the slower
-// parts of the dashboard-stats fetch resolve  -  it occupies the same
-// space and reads as "loading" the whole time, the same story every KPI
-// tile already tells via its own "-" placeholder.
-function NeedsAttentionSkeletonRow() {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#e7ddc6] bg-[#fffdf9] px-4 py-3">
-      <span className="flex items-center gap-3">
-        <span className="h-4 w-4 shrink-0 animate-pulse rounded-full bg-[#e7ddc6]" />
-        <span className="h-3.5 w-40 animate-pulse rounded-full bg-[#e7ddc6]" />
-      </span>
-    </div>
-  );
-}
-
+// What is waiting for someone to do something. Until it is known, the card says so rather than jumping in later.
 function NeedsAttentionCard({stats, loading}: {stats: Stats | null; loading: boolean}) {
   if (loading || !stats) {
     return (
-      <div className="card space-y-4 p-6 sm:p-8">
-        <h2 className="font-display text-xl text-forest-900">Needs Attention</h2>
-        <div className="space-y-2">
-          <NeedsAttentionSkeletonRow />
-          <NeedsAttentionSkeletonRow />
-        </div>
-      </div>
+      <Panel title="Needs attention">
+        <p className="text-sm text-forest-500">Loading...</p>
+      </Panel>
     );
   }
 
-  const items: {key: string; icon: typeof AlertTriangle; label: string; count: number; href: Route}[] = [];
+  const items: {key: string; label: string; count: number; href: Route}[] = [];
 
-  if (stats.outOfStockCount) {
-    items.push({key: "oos", icon: PackageX, label: "products out of stock", count: stats.outOfStockCount, href: "/mimin/stock"});
-  }
-  if (stats.lowStockCount) {
-    items.push({key: "low", icon: AlertTriangle, label: "products running low", count: stats.lowStockCount, href: "/mimin/stock"});
-  }
   if (stats.ordersAwaitingTransfer) {
-    items.push({
-      key: "pending",
-      icon: ReceiptText,
-      label: "orders awaiting transfer",
-      count: stats.ordersAwaitingTransfer,
-      href: "/mimin/orders"
-    });
+    items.push({key: "pending", label: "Orders awaiting payment", count: stats.ordersAwaitingTransfer, href: "/mimin/orders"});
+  }
+  if (stats.outOfStockCount) {
+    items.push({key: "sold-out", label: "Ready Stock pieces sold out", count: stats.outOfStockCount, href: "/mimin?tab=manage" as Route});
   }
   if (stats.hiddenProducts) {
-    items.push({
-      key: "hidden",
-      icon: Eye,
-      label: "products hidden from catalogue",
-      count: stats.hiddenProducts,
-      href: "/mimin?tab=manage" as Route
-    });
+    items.push({key: "hidden", label: "Products hidden from the shop", count: stats.hiddenProducts, href: "/mimin?tab=manage" as Route});
   }
 
   return (
-    <div className="card space-y-4 p-6 sm:p-8">
-      <h2 className="font-display text-xl text-forest-900">Needs Attention</h2>
+    <Panel title="Needs attention">
       {items.length ? (
-        <div className="space-y-2">
+        <div className="admin-rows">
           {items.map((item) => (
-            <Link
-              key={item.key}
-              href={item.href}
-              className="flex items-center justify-between gap-3 rounded-xl border border-[#e7ddc6] bg-[#fffdf9] px-4 py-3 transition-colors duration-150 hover:bg-[#f6efdd]"
-            >
-              <span className="flex items-center gap-3">
-                <item.icon className="h-4 w-4 text-[#a4402b]" />
-                <span className="text-sm text-forest-800">
-                  <span className="font-semibold text-forest-900">{item.count}</span> {item.label}
-                </span>
-              </span>
-              <ArrowUp className="h-3.5 w-3.5 rotate-45 text-forest-400" />
+            <Link key={item.key} href={item.href} className="flex items-center gap-3 py-3.5 text-sm text-forest-700 hover:text-forest-900">
+              <span className="min-w-0 flex-1">{item.label}</span>
+              <span className="font-semibold text-forest-900">{item.count}</span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-forest-400" aria-hidden />
             </Link>
           ))}
         </div>
       ) : (
         <p className="text-sm text-forest-500">Nothing needs attention right now.</p>
       )}
-    </div>
+    </Panel>
   );
 }
 
@@ -292,13 +185,14 @@ const statusBadgeStyles: Record<string, string> = {
 
 function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
   return (
-    <div className="card space-y-4 p-6 sm:p-8">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-xl text-forest-900">Recent Orders</h2>
+    <Panel
+      title="Recent orders"
+      action={
         <Link href="/mimin/orders" className="text-sm font-medium text-forest-700 hover:text-forest-900">
           View all
         </Link>
-      </div>
+      }
+    >
       {orders.length ? (
         <div className="overflow-x-auto">
           <table className="stack-table w-full min-w-[520px] border-collapse text-sm">
@@ -315,7 +209,7 @@ function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
               {orders.map((order) => (
                 <tr key={order.id} className="border-t border-[#e7ddc6]">
                   <td data-stack="lead" className="py-3 pr-3">
-                    <Link href="/mimin/orders" className="font-display text-base text-forest-900 hover:underline">
+                    <Link href="/mimin/orders" className="font-semibold text-forest-900 hover:underline">
                       {order.orderRef}
                     </Link>
                   </td>
@@ -335,28 +229,22 @@ function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
       ) : (
         <p className="py-6 text-center text-sm text-forest-500">No orders yet.</p>
       )}
-    </div>
+    </Panel>
   );
 }
 
 function BestSellingProductsCard({products}: {products: BestSellingProduct[] | null}) {
   const {format} = useMoney();
   return (
-    <div className="card space-y-4 p-6 sm:p-8">
-      <h2 className="font-display text-xl text-forest-900">Best Selling Products</h2>
+    <Panel title="Best-selling products">
       {products === null ? (
-        <div className="flex flex-col items-center gap-2 py-8 text-center">
-          <Trophy className="h-5 w-5 text-forest-400" />
-          <p className="text-sm text-forest-500">Not enough order data yet to rank products.</p>
-        </div>
+        <p className="py-6 text-sm text-forest-500">There are not enough orders yet to rank products.</p>
       ) : (
-        <div className="space-y-2">
+        <div className="admin-rows">
           {products.map((product, index) => (
-            <div key={product.slug} className="flex items-center justify-between gap-3 rounded-xl border border-[#e7ddc6] bg-[#fffdf9] px-4 py-3">
+            <div key={product.slug} className="flex items-center justify-between gap-3 py-3.5">
               <span className="flex items-center gap-3 text-sm text-forest-800">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#eee4cd] text-xs font-semibold text-forest-700">
-                  {index + 1}
-                </span>
+                <span className="w-4 shrink-0 tabular-nums text-forest-500">{index + 1}</span>
                 {product.name}
               </span>
               <span className="shrink-0 text-right text-xs text-forest-600">
@@ -366,11 +254,11 @@ function BestSellingProductsCard({products}: {products: BestSellingProduct[] | n
           ))}
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
 
-export function DashboardHome({userName, onNavigate}: {userName?: string | null; onNavigate: (tab: "manage" | "manage-hero-cards") => void}) {
+export function DashboardHome({userName}: {userName?: string | null}) {
   const [range, setRange] = useState<DateRangeKey>("all");
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -399,99 +287,41 @@ export function DashboardHome({userName, onNavigate}: {userName?: string | null;
     };
   }, [range]);
 
+  const wait = (value: string) => (loading && !stats ? "..." : value);
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm text-forest-600">
-            {greeting}, {userName?.split(" ")[0] ?? "Admin"}
-          </p>
-          <h1 className="mt-1 font-display text-3xl text-forest-900">Dashboard</h1>
-          <p className="mt-1 text-sm text-forest-500">Sales, orders and inventory.</p>
+      <PageHead title="Dashboard" intro={`${greeting}, ${userName?.split(" ")[0] ?? "Admin"}.`}>
+        <div className="w-44 max-sm:w-full">
+          <Dropdown label="Period" options={rangeOrder.map((value) => ({value, label: rangeLabels[value]}))} value={range} onChange={(value) => setRange(value as DateRangeKey)} />
         </div>
-        <RangePicker range={range} onChange={setRange} />
-      </div>
+      </PageHead>
 
-      <div>
-        <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-forest-500">Sales</p>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <KpiCard
-            icon={Wallet}
-            iconTone="green"
-            label="Total Revenue"
-            value={format(stats?.totalRevenue ?? nothing)}
-            delta={stats ? amountDelta(stats.totalRevenue, stats.totalRevenuePrevious) : null}
-            loading={loading}
-          />
-          <KpiCard
-            icon={ShoppingBag}
-            label="Total Orders"
-            value={String(stats?.totalOrders ?? 0)}
-            delta={stats ? countDelta(stats.totalOrders, stats.totalOrdersPrevious) : null}
-            loading={loading}
-            href="/mimin/orders"
-          />
-          <KpiCard icon={Tag} label="Items Sold" value={String(stats?.itemsSold ?? 0)} loading={loading} />
-          <KpiCard
-            icon={ReceiptText}
-            label="Average Order Value"
-            value={format(stats?.averageOrderValue ?? nothing)}
-            delta={stats ? amountDelta(stats.averageOrderValue, stats.averageOrderValuePrevious) : null}
-            loading={loading}
-          />
-        </div>
-      </div>
+      <Figures
+        items={[
+          {label: "Revenue", value: wait(format(stats?.totalRevenue ?? nothing)), note: <DeltaLine delta={stats ? amountDelta(stats.totalRevenue, stats.totalRevenuePrevious) : null} loading={loading} />},
+          {label: "Orders", value: wait(String(stats?.totalOrders ?? 0)), note: <DeltaLine delta={stats ? countDelta(stats.totalOrders, stats.totalOrdersPrevious) : null} loading={loading} />},
+          {label: "Items sold", value: wait(String(stats?.itemsSold ?? 0))},
+          {label: "Average order", value: wait(format(stats?.averageOrderValue ?? nothing)), note: <DeltaLine delta={stats ? amountDelta(stats.averageOrderValue, stats.averageOrderValuePrevious) : null} loading={loading} />}
+        ]}
+      />
 
-      <div>
-        <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-forest-500">Catalogue &amp; Customers</p>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <KpiCard
-            icon={PackageCheck}
-            label="Products Listed"
-            value={String(stats?.totalProducts ?? 0)}
-            subtext={`${stats?.activeProducts ?? 0} visible · ${stats?.hiddenProducts ?? 0} hidden`}
-            loading={loading}
-            href={"/mimin?tab=manage" as Route}
-          />
-          <KpiCard
-            icon={AlertTriangle}
-            iconTone="amber"
-            label="Low Stock"
-            value={stats?.lowStockCount === null || stats?.lowStockCount === undefined ? "Not tracked" : String(stats.lowStockCount)}
-            loading={loading}
-            href="/mimin/stock"
-          />
-          <KpiCard
-            icon={PackageX}
-            iconTone="red"
-            label="Out of Stock"
-            value={stats?.outOfStockCount === null || stats?.outOfStockCount === undefined ? "Not tracked" : String(stats.outOfStockCount)}
-            loading={loading}
-            href="/mimin/stock"
-          />
-          <KpiCard icon={Users} label="Customers (CRM)" value={String(stats?.customerCount ?? 0)} loading={loading} href="/mimin/customers" />
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <SalesOverviewChart series={stats?.salesSeries ?? []} />
         <NeedsAttentionCard stats={stats} loading={loading} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <RecentOrdersCard orders={stats?.recentOrders ?? []} />
         <BestSellingProductsCard products={stats?.bestSellingProducts ?? null} />
       </div>
 
-      <div className="text-right">
-        <button
-          type="button"
-          onClick={() => onNavigate("manage-hero-cards")}
-          className="text-xs text-forest-400 underline decoration-dotted underline-offset-2 hover:text-forest-600"
-        >
-          Manage hero cards
-        </button>
-      </div>
+      <Figures
+        items={[
+          {label: "Products in the shop", value: wait(String(stats?.activeProducts ?? 0))},
+          {label: "Products hidden", value: wait(String(stats?.hiddenProducts ?? 0))},
+          {label: "Customers", value: wait(String(stats?.customerCount ?? 0))}
+        ]}
+      />
     </div>
   );
 }

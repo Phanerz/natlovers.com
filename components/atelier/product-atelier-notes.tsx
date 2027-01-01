@@ -6,7 +6,7 @@ import {WaitingListForm} from "@/components/atelier/waiting-list-form";
 import {useSitePreferences} from "@/components/site-preferences-provider";
 import {useStorefront} from "@/components/storefront-provider";
 import {copy, type Lang} from "@/lib/atelier-copy";
-import {isReadyToShip, leadTimeRange, monthName, readyAvailable} from "@/lib/atelier-limits";
+import {isReadyToShip, monthName, openOrderWeeks, readyAvailable} from "@/lib/atelier-limits";
 
 type NotesProduct = {
   slug: string;
@@ -30,15 +30,15 @@ export function isReadySoldOut(product: {fulfilmentType?: string | null; stock?:
   return isReadyToShip(product.fulfilmentType) && readyAvailable(product.stock) <= 0;
 }
 
-// The quiet atelier lines on a product page: lead time (only when the product has one set), the
-// small-numbers line, and, when the month is full, the next month and the waiting list. Nothing
+// The quiet atelier lines on a product page: whether the piece is finished or made once it is ordered
+// and how long that takes, and, when the month is full, the next month and the waiting list. Nothing
 // here shows a count or a countdown.
 export function ProductAtelierNotes({product}: {product: NotesProduct}) {
   const {locale} = useSitePreferences();
   const {availability, limitHit, dismissLimitHit} = useStorefront();
   const lang: Lang = locale;
   const t = copy[lang];
-  const lead = leadTimeRange(product.leadTimeWeeksMin, product.leadTimeWeeksMax);
+  const wait = openOrderWeeks(product.leadTimeWeeksMin, product.leadTimeWeeksMax);
   const ready = isReadyToShip(product.fulfilmentType);
   const monthFull = Boolean(availability?.piecesMonthFull && product.capGroup === "PIECES" && !ready);
   const readySoldOut = isReadySoldOut(product);
@@ -53,7 +53,10 @@ export function ProductAtelierNotes({product}: {product: NotesProduct}) {
           </div>
         ) : (
           <>
-            <p className="atelier-small">{t.readyToShip}</p>
+            <div className="atelier-wait">
+              <p className="atelier-wait-title">{t.readyToShip}</p>
+              <p className="atelier-small">{t.readyText}</p>
+            </div>
             {product.dispatchNote?.trim() ? <p className="atelier-small">{product.dispatchNote.trim()}</p> : null}
             {limitHit && limitHit.violation.code !== "month_full" ? (
               <LimitNoticeBox hit={limitHit} lang={lang} contactUrl={availability?.wholesaleContactUrl ?? null} onDismiss={dismissLimitHit} />
@@ -67,13 +70,15 @@ export function ProductAtelierNotes({product}: {product: NotesProduct}) {
         </div>
       ) : (
         <>
-          {lead ? <p className="atelier-small">{t.readyIn(lead.min, lead.max)}</p> : null}
+          <div className="atelier-wait">
+            <p className="atelier-wait-title">{t.openOrder}</p>
+            <p className="atelier-small">{t.openOrderText(wait.min, wait.max)}</p>
+          </div>
           {limitHit && limitHit.violation.code !== "month_full" ? (
             <LimitNoticeBox hit={limitHit} lang={lang} contactUrl={availability?.wholesaleContactUrl ?? null} onDismiss={dismissLimitHit} />
           ) : null}
         </>
       )}
-      <p className="atelier-small">{t.madeInSmallNumbers}</p>
     </div>
   );
 }

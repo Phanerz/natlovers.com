@@ -1,5 +1,6 @@
 "use client";
 
+import {GlassTabs} from "@/components/stockist/glass";
 import {FormEvent} from "react";
 import {GlassToggle} from "./glass-toggle";
 import {BodyShapeFormState} from "./body-shape-types";
@@ -69,27 +70,17 @@ export function BodyShapeForm({
 
       <div className="space-y-3">
         <span className="muted">Shape type</span>
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              {value: "box", label: "Box (width x height x depth)"},
-              {value: "round", label: "Round (diameter + thickness)"}
-            ] as const
-          ).map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => onChange({...form, shapeType: option.value})}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 ${
-                form.shapeType === option.value
-                  ? "bg-forest-900 text-sand-50"
-                  : "border border-[#d4c5ab] bg-[#fffaf1] text-forest-700 hover:bg-[#f0e7d4]"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <GlassTabs
+          label="Shape type"
+          className="max-w-md"
+          value={form.shapeType}
+          onChange={(shapeType) => onChange({...form, shapeType})}
+          options={[
+            {value: "box", label: "Box"},
+            {value: "round", label: "Round"}
+          ]}
+        />
+        <p className="text-sm text-forest-600">{form.shapeType === "box" ? "Measured by width, height and depth." : "Measured by diameter and thickness."}</p>
       </div>
 
       {form.shapeType === "box" ? (
@@ -125,10 +116,10 @@ export function BodyShapeForm({
         </div>
       )}
       <p className="text-xs text-forest-500">
-        Leave any measurement blank if it isn&apos;t known yet  -  a body can be added to the catalog before it&apos;s measured.
+        Leave a measurement empty if it is not known yet.
       </p>
 
-      <div className="flex items-center justify-between rounded-lg border border-[#d4c5ab] bg-[#fffdf9] px-4 py-3">
+      <div className="flex items-center justify-between gap-4 border-t border-[#d4c5ab] pt-5">
         <div>
           <p className="text-sm font-semibold text-forest-900">In stock</p>
           <p className="text-xs text-forest-500">Turn off when the workshop is out of this body ("body habis").</p>
@@ -152,7 +143,7 @@ export function BodyShapeForm({
         <button
           type="submit"
           disabled={submitting}
-          className="glass-btn-primary flex-1 rounded-full px-6 py-4 text-base font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="glass-btn-primary rounded-full px-8 py-3 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50 max-sm:flex-1"
         >
           {submitting ? "Saving..." : mode === "create" ? "Add body" : "Save changes"}
         </button>
@@ -160,7 +151,7 @@ export function BodyShapeForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-6 py-4 text-base font-medium text-forest-700"
+            className="glass-btn-secondary rounded-full px-6 py-3 text-sm font-semibold text-forest-800"
           >
             Cancel
           </button>

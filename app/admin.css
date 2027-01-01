@@ -1,0 +1,493 @@
+/* The look of the admin panel and the stockist portal, shared by both layouts. Plain paper instead of the
+   shop's photograph, hairlines instead of boxes inside boxes, and labels in ordinary type. Everything is
+   scoped to main.admin-shell, so nothing here can reach the shop. That selector also outranks the
+   dark-mode colour list in globals.css, which is why the colours below are variables. */
+
+main.admin-shell {
+  --ad-bg: #f8f4eb;
+  --ad-surface: #fffdf8;
+  --ad-field: #fffefb;
+  --ad-soft: #f0eadb;
+  --ad-line: rgba(44, 52, 36, 0.13);
+  --ad-line-strong: rgba(44, 52, 36, 0.24);
+  --ad-ink: #1f2a1c;
+  --ad-quiet: #5d6655;
+  --ad-chart: #3f5f38;
+  --ad-chart-text: #6d7263;
+  --chart-surface: var(--ad-surface);
+}
+.dark main.admin-shell {
+  --ad-bg: #14160f;
+  --ad-surface: #1b1e16;
+  --ad-field: #22251c;
+  --ad-soft: #282b21;
+  --ad-line: rgba(238, 230, 208, 0.12);
+  --ad-line-strong: rgba(238, 230, 208, 0.24);
+  --ad-ink: #f5eedc;
+  --ad-quiet: #b3ad98;
+  --ad-chart: #a9c79a;
+  --ad-chart-text: #a7a18c;
+}
+body:has(> * main.admin-shell, > main.admin-shell) {
+  background: #f8f4eb;
+}
+.dark body:has(> * main.admin-shell, > main.admin-shell) {
+  background: #14160f;
+}
+body:has(main.admin-shell) .site-background {
+  display: none;
+}
+body:has(main.admin-shell) .site-header {
+  background-color: #17211a;
+  box-shadow: none;
+}
+@media (min-width: 1024px) {
+  body:has(main.admin-shell) .site-header > .shell {
+    max-width: 1680px;
+  }
+}
+
+/* ---------- type ---------- */
+main.admin-shell h1 {
+  font-size: 1.95rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+main.admin-shell h2 {
+  font-size: 1.4rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+main.admin-shell .muted,
+main.admin-shell .uppercase:not(.keep-type *, input, .h-full) {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-transform: none;
+}
+main.admin-shell .muted {
+  color: var(--ad-quiet);
+}
+main.admin-shell :is(table, dl, .tabular) {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* ---------- surfaces and lines ---------- */
+main.admin-shell .card {
+  border-color: var(--ad-line);
+  border-radius: 14px;
+  background: var(--ad-surface);
+  box-shadow: none;
+}
+main.admin-shell :is([class~="bg-[#fffdf9]"], [class~="bg-[#fffaf1]"], [class~="bg-[#fffdf8]"], [class~="bg-[#faf6ec]"], [class~="bg-[#fdfaf3]"], [class~="bg-white"]):not(.keep-type *) {
+  background-color: var(--ad-field);
+}
+main.admin-shell :is([class~="bg-[#f2ecdc]"], [class~="bg-[#eee7d8]"], [class~="bg-[#f0e7d4]"], [class~="bg-[#f6efdd]"], [class~="bg-[#eee4cd]"]):not(.keep-type *) {
+  background-color: var(--ad-soft);
+}
+main.admin-shell [class*="hover:bg-[#"]:not(.keep-type *):hover {
+  background-color: var(--ad-soft);
+}
+main.admin-shell [class*="border-[#"]:not(.keep-type *),
+main.admin-shell [class*="divide-[#"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--ad-line);
+}
+main.admin-shell :is(input, textarea, select)[class*="border-[#"] {
+  border-color: var(--ad-line-strong);
+}
+main.admin-shell :is(input, textarea)[class*="border-[#"]:focus {
+  border-color: #6d8a62;
+  box-shadow: 0 0 0 3px rgba(109, 138, 98, 0.16);
+}
+main.admin-shell :is(input, textarea)::placeholder {
+  color: var(--ad-quiet);
+  opacity: 0.75;
+}
+main.admin-shell input[type="checkbox"] {
+  accent-color: #3f5f38;
+}
+.dark main.admin-shell input[type="checkbox"] {
+  color-scheme: dark;
+  accent-color: #b9d3ab;
+}
+main.admin-shell svg.lucide:not(.colour-tile-check *) {
+  stroke-width: 1.6;
+}
+
+/* Rows that used to be boxes of their own: one list, a fine line between two rows. */
+.admin-rows > * {
+  margin: 0 !important;
+  padding-right: 0;
+  padding-left: 0;
+  border-width: 0;
+  border-radius: 0;
+  background: var(--ad-surface) !important;
+  box-shadow: none;
+}
+.admin-rows > * + * {
+  border-top: 1px solid var(--ad-line);
+}
+
+/* ---------- the frame: menu on the left behind one line, page on the right ---------- */
+main.admin-shell {
+  max-width: 1680px;
+}
+@media (min-width: 1024px) {
+  main.admin-shell {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .admin-frame {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+  .admin-side {
+    position: sticky;
+    top: var(--header-height);
+    align-self: start;
+    height: calc(100dvh - var(--header-height));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding: 2rem 1.25rem 2rem 0;
+    border-right: 1px solid var(--ad-line);
+  }
+  .admin-page {
+    padding: 2.5rem 0 5rem 2.75rem;
+  }
+  main.admin-shell h1 {
+    font-size: 2.4rem;
+  }
+}
+@media (max-width: 1023px) {
+  .admin-side {
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--ad-line);
+    border-radius: 14px;
+    background: var(--ad-surface);
+  }
+}
+.admin-link {
+  display: flex;
+  width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ad-quiet);
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+.admin-link:hover {
+  color: var(--ad-ink);
+  background: var(--ad-soft);
+}
+.admin-link[aria-current="page"] {
+  color: var(--ad-ink);
+  font-weight: 600;
+}
+.admin-link svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+@media (max-width: 1023px) {
+  .admin-link {
+    min-height: 2.75rem;
+    font-size: 0.9375rem;
+  }
+}
+
+/* ---------- one part of a form: its name on the left, its fields on the right ---------- */
+.admin-section {
+  display: grid;
+  gap: 1.5rem;
+  padding: 2rem 0;
+  border-top: 1px solid var(--ad-line);
+}
+.admin-section:first-of-type {
+  border-top: 0;
+  padding-top: 0.5rem;
+}
+.admin-section-body {
+  min-width: 0;
+}
+@media (min-width: 1280px) {
+  .admin-section {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 3rem;
+    padding: 2.75rem 0;
+  }
+}
+
+/* ---------- buttons ---------- */
+.dark main.admin-shell .glass-btn-primary {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: linear-gradient(180deg, #fbf4e2, #e4d8ba);
+  box-shadow: inset 0 1px 1px #fff, inset 0 -6px 10px rgba(120, 98, 50, 0.18), 0 4px 12px -2px rgba(0, 0, 0, 0.45);
+  color: #1d2418;
+}
+.dark main.admin-shell :is(.glass-btn-secondary, .glass-icon-btn) {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 3px 10px -4px rgba(0, 0, 0, 0.5);
+}
+main.admin-shell .glass-icon-btn.is-danger:not(:hover) {
+  color: var(--ad-quiet);
+}
+main.admin-shell :is(.glass-btn-primary, .glass-btn-secondary, .glass-icon-btn):hover {
+  transform: none;
+}
+.dark main.admin-shell .admin-save-bar {
+  background: rgba(20, 22, 15, 0.94);
+}
+
+/* ---------- Ready Stock or Open Order ---------- */
+.glass-switch.is-small {
+  height: 2.25rem;
+  font-size: 0.75rem;
+}
+.qty-stepper {
+  display: inline-grid;
+  grid-template-columns: 2.5rem 3rem 2.5rem;
+  height: 2.75rem;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  color: var(--ad-ink);
+}
+.qty-stepper button {
+  display: grid;
+  height: 100%;
+  place-items: center;
+}
+.qty-stepper button:hover:not(:disabled) {
+  background: var(--ad-soft);
+}
+.qty-stepper button:disabled {
+  opacity: 0.35;
+}
+.qty-stepper input {
+  width: 100%;
+  background: transparent;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.availability-cell {
+  display: inline-grid;
+  grid-template-columns: 12.5rem 6.75rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+.availability-cell .qty-stepper {
+  grid-template-columns: 2rem 2.75rem 2rem;
+  height: 2.25rem;
+}
+.availability-cell .qty-stepper input {
+  font-size: 0.875rem;
+}
+.availability-wait {
+  font-size: 0.8125rem;
+  color: var(--ad-quiet);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .availability-cell {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .availability-cell .glass-switch.is-small,
+  .availability-cell .qty-stepper {
+    height: 2.5rem;
+  }
+  .availability-cell .qty-stepper {
+    grid-template-columns: 2.25rem 2.25rem 2.25rem;
+  }
+}
+
+/* ---------- colours to tap ---------- */
+.colour-tile {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.4rem 0.75rem 0.4rem 0.6rem;
+  border: 1px solid var(--ad-line);
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: left;
+  color: var(--ad-quiet);
+}
+.colour-tile:hover {
+  border-color: var(--ad-line-strong);
+  color: var(--ad-ink);
+}
+.colour-tile.glass-chosen {
+  border-width: 1px;
+  font-weight: 600;
+  color: var(--ad-ink);
+}
+.colour-tile-dot {
+  width: 1.625rem;
+  height: 1.625rem;
+  flex: none;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1px rgba(128, 118, 92, 0.35);
+}
+.colour-tile-check {
+  display: grid;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--ad-line-strong);
+  border-radius: 9999px;
+}
+.colour-tile.glass-chosen .colour-tile-check {
+  border-color: #3f5f38;
+  background: #3f5f38;
+  color: #fffaf0;
+}
+.dark .colour-tile.glass-chosen .colour-tile-check {
+  border-color: #c5dcb8;
+  background: #c5dcb8;
+  color: #1d2418;
+}
+.colour-well {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+}
+.colour-well::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.colour-well::-webkit-color-swatch {
+  border: 1px solid var(--ad-line-strong);
+  border-radius: 9999px;
+}
+
+/* ---------- filters that swipe sideways on a phone ---------- */
+.admin-swipe {
+  margin: -0.25rem -1rem;
+  padding: 0.25rem 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.admin-swipe > * {
+  min-width: max-content;
+}
+.admin-swipe .glass-switch > button {
+  padding: 0 1rem;
+}
+@media (min-width: 640px) {
+  .admin-swipe {
+    width: max-content;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* ---------- the menu's groups and plus buttons ---------- */
+.admin-group {
+  display: flex;
+  width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.8rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ad-ink);
+}
+.admin-plus {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  place-items: center;
+  border-radius: 9999px;
+  color: var(--ad-quiet);
+}
+.admin-plus:hover {
+  color: var(--ad-ink);
+  background: var(--ad-soft);
+}
+
+/* ---------- tables that become stacked rows on a phone ---------- */
+@media (max-width: 767px) {
+  main.admin-shell .stack-table tbody tr:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+  main.admin-shell .stack-table tbody tr:first-child td[data-stack="check"] {
+    top: 0;
+  }
+  main.admin-shell .stack-table td[data-stack="wide"] {
+    display: block;
+    padding: 8px 0 !important;
+    text-align: left !important;
+  }
+}
+
+main.admin-shell .rte,
+.dark main.admin-shell .rte {
+  --rte-line: var(--ad-line-strong);
+  --rte-bar: var(--ad-soft);
+  --rte-area: var(--ad-field);
+}
+
+/* A narrow laptop: the quantity or the wait goes under the switch, so the table fits beside the menu. */
+@media (min-width: 768px) and (max-width: 1399px) {
+  .availability-cell {
+    grid-template-columns: 12rem;
+    gap: 0.5rem;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .admin-frame {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+  }
+  .admin-page {
+    padding-left: 2rem;
+  }
+  main.admin-shell .stack-table :is(th, td) {
+    padding-right: 1rem;
+  }
+  main.admin-shell .stack-table :is(th, td):last-child {
+    padding-right: 0;
+  }
+}
+
+/* The portal's menu is one row that swipes sideways on a phone. */
+@media (max-width: 1023px) {
+  .stockist-portal .admin-side .admin-link {
+    width: auto;
+    flex: none;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  main.admin-shell .stack-table :is(th, td) {
+    padding-right: 0.75rem;
+  }
+}

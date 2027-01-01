@@ -1,6 +1,7 @@
 "use client";
 
 import {ChevronLeft, ChevronRight} from "lucide-react";
+import {Dropdown} from "@/components/stockist/glass";
 
 export const PAGE_SIZE_OPTIONS = [5, 10, 25, 50, 100] as const;
 export type PageSize = (typeof PAGE_SIZE_OPTIONS)[number];
@@ -30,21 +31,13 @@ export function PaginationBar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ddc6] pt-4">
-      <label className="flex items-center gap-2 text-xs text-forest-600">
+      <div className="flex items-center gap-2.5 text-sm text-forest-600">
         Show
-        <select
-          value={pageSize}
-          onChange={(event) => onPageSizeChange(Number(event.target.value) as PageSize)}
-          className="rounded-full border border-[#d4c5ab] bg-[#fffdf9] px-3 py-1.5 text-xs font-medium text-forest-800 outline-none focus:border-forest-400"
-        >
-          {PAGE_SIZE_OPTIONS.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
-        per page · {totalItems} total
-      </label>
+        <div className="w-20">
+          <Dropdown label="Rows per page" options={PAGE_SIZE_OPTIONS.map((size) => ({value: String(size), label: String(size)}))} value={String(pageSize)} onChange={(value) => onPageSizeChange(Number(value) as PageSize)} />
+        </div>
+        <span>of {totalItems}</span>
+      </div>
 
       {totalPages > 1 ? (
         <div className="flex items-center gap-3">
@@ -53,7 +46,7 @@ export function PaginationBar({
             disabled={page === 1}
             onClick={() => onPageChange(Math.max(1, page - 1))}
             aria-label="Previous page"
-            className="button-lift flex h-8 w-8 items-center justify-center rounded-full border border-[#d4c5ab] text-forest-700 disabled:cursor-not-allowed disabled:opacity-40"
+            className="glass-icon-btn flex h-10 w-10 items-center justify-center rounded-full text-forest-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -65,7 +58,7 @@ export function PaginationBar({
             disabled={page === totalPages}
             onClick={() => onPageChange(Math.min(totalPages, page + 1))}
             aria-label="Next page"
-            className="button-lift flex h-8 w-8 items-center justify-center rounded-full border border-[#d4c5ab] text-forest-700 disabled:cursor-not-allowed disabled:opacity-40"
+            className="glass-icon-btn flex h-10 w-10 items-center justify-center rounded-full text-forest-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ChevronRight className="h-4 w-4" />
           </button>

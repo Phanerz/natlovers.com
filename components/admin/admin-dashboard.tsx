@@ -2,11 +2,15 @@
 
 import {FormEvent, useEffect, useState} from "react";
 import {useRouter, useSearchParams} from "next/navigation";
+import {Plus} from "lucide-react";
 import {submitFormData} from "@/lib/xhr-form-submit";
 import {AdminBodyShape, BodyShapeFormState, buildBodyShapeFormData, emptyBodyShapeForm, formFromBodyShape} from "./body-shape-types";
 import {BodyShapeForm} from "./body-shape-form";
 import {isValidColour} from "@/lib/colour-library";
 import {DashboardHome} from "./dashboard-home";
+import Link from "next/link";
+import type {Route} from "next";
+import {PageHead, mainButton} from "@/components/stockist/ui";
 import {AdminHeroCard, HeroCardFormState, buildHeroCardFormData, emptyHeroCardForm} from "./hero-card-types";
 import {HeroCardForm} from "./hero-card-form";
 import {ManageBodyShapesPanel} from "./manage-body-shapes-panel";
@@ -91,7 +95,16 @@ function validateColourOptions(form: ProductFormState): string | null {
   return null;
 }
 
-export function AdminDashboard({userEmail, userName}: {userEmail: string; userName?: string | null}) {
+function AddLink({href, label}: {href: string; label: string}) {
+  return (
+    <Link href={href as Route} className={`${mainButton} h-11`}>
+      <Plus className="h-4 w-4" aria-hidden />
+      {label}
+    </Link>
+  );
+}
+
+export function AdminDashboard({userName}: {userName?: string | null}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab = tabFromParam(searchParams.get("tab"));
@@ -656,33 +669,41 @@ export function AdminDashboard({userEmail, userName}: {userEmail: string; userNa
     }
   }
 
-  const pageTitles: Record<Tab, string> = {
-    dashboard: "Dashboard",
-    add: "Add Product",
-    edit: "Edit Product",
-    manage: "Manage Products",
-    "add-hero-card": "Add Hero Card",
-    "manage-hero-cards": "Manage Hero Cards",
-    "hero-photos": "Home Photographs",
-    "designer-card": "Anita Yan Card",
-    contact: "Contact Details",
-    banners: "Editorial Banners",
-    "add-body-shape": "Add Body Shape",
-    "manage-body-shapes": "Manage Body Shapes",
-    "edit-body-shape": "Edit Body Shape"
+  // The pages without an entry have a heading of their own.
+  const pageTitles: Partial<Record<Tab, string>> = {
+    "add-hero-card": "Add hero card",
+    "manage-hero-cards": "Hero cards",
+    "hero-photos": "Home photographs",
+    "designer-card": "Anita Yan card",
+    contact: "Contact details",
+    banners: "Editorial banners",
+    "add-body-shape": "Add body shape",
+    "manage-body-shapes": "Body shapes",
+    "edit-body-shape": "Edit body shape"
+  };
+  const pageIntros: Partial<Record<Tab, string>> = {
+    "hero-photos": "The photographs on the home page. Each one stays for 15 seconds. Landscape pictures of about 2400 × 1500 px work best.",
+    "designer-card": "Shown beside the cursor when someone points at the name on the home page. Visitors see the language they chose.",
+    contact: "Shown in the footer, on the account help page, and on the Terms, Returns & Shipping and Privacy pages.",
+    banners: "Collection features shown between products in the catalogue."
+  };
+  const pageBacks: Partial<Record<Tab, {href: string; label: string}>> = {
+    "add-hero-card": {href: "/mimin?tab=manage-hero-cards", label: "Hero cards"},
+    "add-body-shape": {href: "/mimin?tab=manage-body-shapes", label: "Body shapes"},
+    "edit-body-shape": {href: "/mimin?tab=manage-body-shapes", label: "Body shapes"}
   };
 
   return (
     <div className="space-y-6">
-      {tab !== "dashboard" && tab !== "add" && tab !== "edit" ? (
-        <div>
-          <p className="muted">Admin, {userEmail}</p>
-          <h1 className="mt-2 font-display text-3xl text-forest-900">{pageTitles[tab]}</h1>
-        </div>
+      {pageTitles[tab] ? (
+        <PageHead title={pageTitles[tab]} intro={pageIntros[tab]} back={pageBacks[tab]}>
+          {tab === "manage-hero-cards" ? <AddLink href="/mimin?tab=add-hero-card" label="Add hero card" /> : null}
+          {tab === "manage-body-shapes" ? <AddLink href="/mimin?tab=add-body-shape" label="Add body shape" /> : null}
+        </PageHead>
       ) : null}
 
       <div className="space-y-8">
-        {tab === "dashboard" ? <DashboardHome userName={userName} onNavigate={setTab} /> : null}
+        {tab === "dashboard" ? <DashboardHome userName={userName} /> : null}
 
         {tab === "edit" && editingProduct ? (
           <ProductForm
@@ -733,6 +754,8 @@ export function AdminDashboard({userEmail, userName}: {userEmail: string; userNa
             onBulkDeactivate={handleBulkDeactivate}
             onBulkActivate={handleBulkActivate}
             onBulkDelete={handleBulkDelete}
+            onSaved={(saved) => setProducts((list) => list.map((item) => (item.slug === saved.slug ? saved : item)))}
+            onSaveError={(message) => setToast({type: "error", message})}
           />
         ) : null}
 

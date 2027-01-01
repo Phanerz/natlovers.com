@@ -5,6 +5,8 @@ import type {Route} from "next";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {ChevronDown, FileText, Paperclip, Plus, Search, X} from "lucide-react";
 import {OrderTotal} from "@/components/money";
+import {Dropdown} from "@/components/stockist/glass";
+import {PageHead, mainButton, quietButton} from "@/components/stockist/ui";
 import {
   MAX_DOCUMENTS_PER_SALE,
   formatSerial,
@@ -33,7 +35,6 @@ const channelStyles: Record<SaleChannel, string> = {
 const OFFLINE = "Could not reach the server. Please try again.";
 const formatDay = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
 const destination = (sale: SaleView) => sale.locationName ?? sale.buyerName ?? "-";
-const filterClass = "rounded-full border border-[#d4c5ab] bg-[#fffdf9] px-4 py-2.5 text-sm font-medium text-forest-800 outline-none focus:border-forest-400";
 
 async function send<T>(url: string, init: RequestInit): Promise<{data?: T; error?: string}> {
   try {
@@ -87,7 +88,7 @@ function SaleRow({
   return (
     <li className="border-t border-[#e7ddc6]">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 py-4 text-left sm:gap-5">
-        <span className={`w-14 shrink-0 font-display text-xl text-forest-900 ${isVoid ? "line-through opacity-60" : ""}`}>{formatSerial(sale.serial)}</span>
+        <span className={`w-14 shrink-0 text-sm font-semibold tabular-nums text-forest-900 ${isVoid ? "line-through opacity-60" : ""}`}>{formatSerial(sale.serial)}</span>
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-forest-900">{destination(sale)}</span>
@@ -148,14 +149,10 @@ function SaleRow({
             ))}
             {sale.documents.length < MAX_DOCUMENTS_PER_SALE ? (
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <select value={kind} aria-label="Kind of proof" onChange={(event) => setKind(event.target.value as SaleDocumentKind)} className="rounded-full border border-[#d4c5ab] bg-[#fffdf9] px-3 py-2 text-xs font-medium text-forest-800 outline-none focus:border-forest-400">
-                  {saleDocumentKinds.map((option) => (
-                    <option key={option} value={option}>
-                      {saleDocumentKindLabels[option]}
-                    </option>
-                  ))}
-                </select>
-                <label className={`flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d4c5ab] px-4 py-2 text-xs font-semibold text-forest-700 focus-within:border-forest-400 ${busy ? "pointer-events-none opacity-50" : ""}`}>
+                <div className="w-44">
+                  <Dropdown label="Kind of proof" options={saleDocumentKinds.map((option) => ({value: option, label: saleDocumentKindLabels[option]}))} value={kind} onChange={(value) => setKind(value as SaleDocumentKind)} />
+                </div>
+                <label className={`${quietButton} cursor-pointer ${busy ? "pointer-events-none opacity-50" : ""}`}>
                   <Paperclip className="h-3.5 w-3.5" /> {busy ? "Saving..." : "Add files"}
                   <input
                     type="file"
@@ -181,10 +178,10 @@ function SaleRow({
           ) : null}
           {sale.channel !== "website" && !sale.stockistId && !isVoid ? (
             <div className="flex flex-wrap items-center gap-4">
-              <button type="button" disabled={busy} onClick={onEdit} className="rounded-full border border-[#d4c5ab] px-4 py-2 text-xs font-semibold text-forest-700 disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>
                 Edit details
               </button>
-              <button type="button" disabled={busy} onClick={onVoid} className="text-xs font-medium text-red-700 hover:text-red-900 disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={onVoid} className="text-sm font-medium text-red-700 hover:text-red-900 disabled:opacity-50">
                 Void this sale
               </button>
             </div>
@@ -343,22 +340,16 @@ export function SalesAdmin() {
           errorMessage={errorMessage}
         />
       ) : (
-        <div className="card space-y-5 p-5 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-2xl text-forest-900">Confirmed sales ({sales.filter((sale) => sale.status === "confirmed").length})</h2>
-              {data ? <p className="mt-1 text-sm text-forest-600">Next number: {formatSerial(data.nextSerial)}</p> : null}
-            </div>
-            <button
-              type="button"
-              disabled={!data}
-              onClick={() => openForm(emptySaleForm(), null)}
-              className="glass-btn-primary flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold text-sand-50 disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" /> Log a sale
-            </button>
-          </div>
-
+        <>
+        <PageHead
+          title="Sales"
+          intro={data ? `${sales.filter((sale) => sale.status === "confirmed").length} confirmed sales. The next one is number ${formatSerial(data.nextSerial)}.` : undefined}
+        >
+          <button type="button" disabled={!data} onClick={() => openForm(emptySaleForm(), null)} className={`${mainButton} h-11`}>
+            <Plus className="h-4 w-4" aria-hidden /> Log a sale
+          </button>
+        </PageHead>
+        <div className="card space-y-5 p-5 sm:px-7 sm:py-6">
           {sales.length ? (
             <div className="flex flex-wrap gap-3">
               <label className="relative min-w-0 flex-1 basis-56">
@@ -366,6 +357,7 @@ export function SalesAdmin() {
                 <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-500" />
                 <input
                   type="search"
+                  placeholder="Search by number, product, buyer or hotel"
                   value={search}
                   onChange={(event) => {
                     setSearch(event.target.value);
@@ -374,39 +366,29 @@ export function SalesAdmin() {
                   className="w-full rounded-full border border-[#d4c5ab] bg-[#fffdf9] py-2.5 pl-10 pr-4 text-sm text-forest-900 outline-none focus:border-forest-400"
                 />
               </label>
-              <select
-                aria-label="Kind of sale"
-                value={channel}
-                onChange={(event) => {
-                  setChannel(event.target.value as SaleChannel | "");
-                  setPage(1);
-                }}
-                className={filterClass}
-              >
-                <option value="">All kinds</option>
-                {(Object.keys(saleChannelLabels) as SaleChannel[]).map((option) => (
-                  <option key={option} value={option}>
-                    {saleChannelLabels[option]}
-                  </option>
-                ))}
-              </select>
-              {hotelNames.length ? (
-                <select
-                  aria-label="Hotel"
-                  value={hotel}
-                  onChange={(event) => {
-                    setHotel(event.target.value);
+              <div className="w-48 max-sm:w-full">
+                <Dropdown
+                  label="Kind of sale"
+                  options={[{value: "", label: "Every kind"}, ...(Object.keys(saleChannelLabels) as SaleChannel[]).map((option) => ({value: option, label: saleChannelLabels[option]}))]}
+                  value={channel}
+                  onChange={(value) => {
+                    setChannel(value as SaleChannel | "");
                     setPage(1);
                   }}
-                  className={`${filterClass} max-w-full`}
-                >
-                  <option value="">All hotels</option>
-                  {hotelNames.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
+                />
+              </div>
+              {hotelNames.length ? (
+                <div className="w-64 max-sm:w-full">
+                  <Dropdown
+                    label="Hotel"
+                    options={[{value: "", label: "Every hotel"}, ...hotelNames.map((name) => ({value: name, label: name}))]}
+                    value={hotel}
+                    onChange={(value) => {
+                      setHotel(value);
+                      setPage(1);
+                    }}
+                  />
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -414,7 +396,7 @@ export function SalesAdmin() {
           {loadError ? (
             <div className="space-y-3 py-6 text-center text-sm text-red-600">
               <p role="alert">{data ? `This list may be out of date. ${loadError}` : loadError}</p>
-              <button type="button" onClick={load} className="rounded-full border border-[#d4c5ab] px-4 py-2 text-xs font-semibold text-forest-700">
+              <button type="button" onClick={load} className={quietButton}>
                 Try again
               </button>
             </div>
@@ -459,6 +441,7 @@ export function SalesAdmin() {
             />
           ) : null}
         </div>
+        </>
       )}
 
       {dialog}

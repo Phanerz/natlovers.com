@@ -1,3 +1,4 @@
+import "@/app/admin.css";
 import {after} from "next/server";
 import {AdminSignIn} from "@/components/admin/admin-sign-in";
 import {StockistNav} from "@/components/stockist/nav";
@@ -21,10 +22,10 @@ export default async function StockistLayout({children}: {children: React.ReactN
   after(updateRates);
 
   return (
-    <main className="admin-shell stockist-portal mx-auto w-full max-w-[1800px] px-4 py-6 sm:px-6 sm:py-16 lg:px-8">
-      <div className="flex flex-col gap-6 lg:flex-row">
+    <main className="admin-shell stockist-portal mx-auto w-full px-4 py-5 sm:px-6 lg:px-8">
+      <div className="admin-frame">
         <StockistNav />
-        <div className="min-w-0 flex-1 space-y-6">{children}</div>
+        <div className="admin-page min-w-0 space-y-6">{children}</div>
       </div>
     </main>
   );

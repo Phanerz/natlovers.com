@@ -356,7 +356,7 @@ export function formFromProduct(product: AdminProduct): ProductFormState {
     collections: product.collections,
     images: product.images,
     imageZoomEnabled: product.imageZoomEnabled,
-    stock: product.stock !== null ? String(product.stock) : "",
+    stock: product.fulfilmentType === "ready_to_ship" ? String(product.stock ?? 1) : "",
     lowStockThreshold: product.lowStockThreshold !== null ? String(product.lowStockThreshold) : "",
     allowBackorders: product.allowBackorders,
     ...sku,

@@ -153,6 +153,8 @@ export function Header() {
   ];
 
   const pathname = usePathname();
+  // The admin panel and the stockist portal have a menu of their own, so the shop's links, search and bag stay out of the way there.
+  const inAdmin = /^\/(mimin|stockist)(\/|$)/.test(pathname);
   const router = useRouter();
   const navRef = useRef<HTMLElement | null>(null);
   const linkRefs = useRef<Map<string, HTMLAnchorElement>>(new Map());
@@ -198,7 +200,7 @@ export function Header() {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [activeHref, locale]);
+  }, [activeHref, locale, inAdmin]);
 
   // Once a drop hands off to a different item, the pill is pinned at the
   // destination's exact position (see handleIndicatorPointerUp) while the
@@ -461,7 +463,7 @@ export function Header() {
             />
           </Link>
 
-          <nav
+          {inAdmin ? null : <nav
             ref={navRef}
             className="liquid-glass relative hidden items-center gap-1 rounded-full px-2 py-2 lg:flex"
           >
@@ -552,7 +554,7 @@ export function Header() {
                 </Link>
               );
             })}
-          </nav>
+          </nav>}
 
           <div className="flex items-center gap-3 text-sand-50 max-lg:contents">
             <div className="flex items-center gap-3 max-lg:order-3 max-lg:justify-self-end max-lg:gap-2">
@@ -583,7 +585,12 @@ export function Header() {
               />
             </div>
 
-            <button
+            {inAdmin ? (
+              <Link href="/" className="liquid-glass control-pill header-text-shadow rounded-full px-4 py-2 text-sm font-semibold text-[#fff7e5] max-lg:hidden">
+                View shop
+              </Link>
+            ) : null}
+            {inAdmin ? null : <><button
               type="button"
               aria-label="Search"
               onClick={() => setSearchOpen(true)}
@@ -603,7 +610,7 @@ export function Header() {
                   {cartItems.length}
                 </span>
               ) : null}
-            </button>
+            </button></>}
 
             <div className="relative max-lg:order-5" ref={accountMenuRef}>
               {sessionStatus === "authenticated" && session?.user ? (

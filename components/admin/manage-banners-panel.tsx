@@ -1,5 +1,6 @@
 "use client";
 
+import {GlassTabs} from "@/components/stockist/glass";
 import Image from "next/image";
 import {Reorder, useDragControls} from "framer-motion";
 import {FormEvent, useCallback, useEffect, useRef, useState} from "react";
@@ -188,7 +189,7 @@ function BannerRow({
       </div>
 
       <div className="min-w-[12rem] flex-1">
-        <p className="font-display text-base text-forest-900">{banner.title}</p>
+        <p className="text-[0.9375rem] font-semibold text-forest-900">{banner.title}</p>
         <p className="text-sm text-forest-600">{describe(banner)}</p>
       </div>
 
@@ -384,13 +385,7 @@ export function ManageBannersPanel() {
     <div className="space-y-6">
       <div className="card space-y-5 p-6 sm:p-8">
         <div className="flex items-center justify-between gap-3 border-b border-[#eadfc9] pb-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-xl text-forest-900">Editorial Banners ({order.length})</h2>
-            <p className="text-xs text-forest-500">
-              Collection features shown between products in the catalogue. Drag to reorder; banners that share an
-              insertion point appear in this order.
-            </p>
-          </div>
+          <p className="text-sm text-forest-600">Drag to reorder. Banners that share a position appear in this order.</p>
           {!form ? (
             <button
               type="button"
@@ -409,7 +404,7 @@ export function ManageBannersPanel() {
         {loading ? (
           <p className="py-10 text-center text-sm text-forest-600">Loading banners...</p>
         ) : order.length ? (
-          <Reorder.Group axis="y" values={order} onReorder={setOrder} className="space-y-3">
+          <Reorder.Group axis="y" values={order} onReorder={setOrder} className="admin-rows">
             {order.map((banner) => (
               <BannerRow
                 key={banner.id}
@@ -535,44 +530,17 @@ export function ManageBannersPanel() {
 
               <div className="space-y-2">
                 <span className="muted">Desktop size</span>
-                <div className="flex flex-wrap gap-2.5">
-                  {desktopSpans.map((span) => (
-                    <PillOption
-                      key={span}
-                      label={desktopSpanLabels[span]}
-                      active={form.desktopSpan === span}
-                      onClick={() => setForm({...form, desktopSpan: span})}
-                    />
-                  ))}
-                </div>
+                <GlassTabs label="Desktop size" className="text-xs" value={form.desktopSpan} onChange={(desktopSpan) => setForm({...form, desktopSpan})} options={desktopSpans.map((span) => ({value: span, label: desktopSpanLabels[span]}))} />
               </div>
 
               <div className="space-y-2">
                 <span className="muted">Mobile size</span>
-                <div className="flex flex-wrap gap-2.5">
-                  {mobileSpans.map((span) => (
-                    <PillOption
-                      key={span}
-                      label={mobileSpanLabels[span]}
-                      active={form.mobileSpan === span}
-                      onClick={() => setForm({...form, mobileSpan: span})}
-                    />
-                  ))}
-                </div>
+                <GlassTabs label="Mobile size" className="text-xs" value={form.mobileSpan} onChange={(mobileSpan) => setForm({...form, mobileSpan})} options={mobileSpans.map((span) => ({value: span, label: mobileSpanLabels[span]}))} />
               </div>
 
               <div className="space-y-2">
                 <span className="muted">Text over image</span>
-                <div className="flex flex-wrap gap-2.5">
-                  {bannerOverlays.map((overlay) => (
-                    <PillOption
-                      key={overlay}
-                      label={bannerOverlayLabels[overlay]}
-                      active={form.overlay === overlay}
-                      onClick={() => setForm({...form, overlay})}
-                    />
-                  ))}
-                </div>
+                <GlassTabs label="Text over image" className="text-xs" value={form.overlay} onChange={(overlay) => setForm({...form, overlay})} options={bannerOverlays.map((overlay) => ({value: overlay, label: bannerOverlayLabels[overlay]}))} />
               </div>
 
               <label className="flex items-center justify-between gap-3 text-sm text-forest-700">
@@ -585,13 +553,18 @@ export function ManageBannersPanel() {
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <span className="muted">Preview</span>
-              <div className="flex gap-2">
-                {(["desktop", "mobile"] as const).map((mode) => (
-                  <PillOption key={mode} label={mode === "desktop" ? "Desktop" : "Mobile"} active={previewMode === mode} onClick={() => setPreviewMode(mode)} />
-                ))}
-              </div>
+              <GlassTabs
+                label="Preview size"
+                className="w-52 text-xs"
+                value={previewMode}
+                onChange={setPreviewMode}
+                options={[
+                  {value: "desktop", label: "Desktop"},
+                  {value: "mobile", label: "Mobile"}
+                ]}
+              />
             </div>
-            <div className="rounded-xl bg-[#f7f4ee] p-4">
+            <div className="keep-type rounded-xl bg-[#f7f4ee] p-4">
               {previewMode === "desktop" ? (
                 <div className="mx-auto" style={{maxWidth: 640, aspectRatio: "2.1 / 1"}}>
                   <CatalogueBanner banner={previewBanner} imageOverride={previewImage} layout="grid" />
@@ -614,14 +587,14 @@ export function ManageBannersPanel() {
             <button
               type="submit"
               disabled={submitting}
-              className="glass-btn-primary flex-1 rounded-full px-6 py-4 text-base font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="glass-btn-primary rounded-full px-8 py-3 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50 max-sm:flex-1"
             >
               {submitting ? "Saving..." : form.id ? "Save changes" : "Create banner"}
             </button>
             <button
               type="button"
               onClick={() => setForm(null)}
-              className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-6 py-4 text-base font-medium text-forest-700"
+              className="glass-btn-secondary rounded-full px-6 py-3 text-sm font-semibold text-forest-800"
             >
               Cancel
             </button>

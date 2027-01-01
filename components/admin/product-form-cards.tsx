@@ -3,7 +3,6 @@
 import {useState} from "react";
 import {Pencil} from "lucide-react";
 import {ActivityFeed} from "./activity-feed";
-import {GlassToggle} from "./glass-toggle";
 import {PillDropdown} from "./pill-dropdown";
 import {SectionCard} from "./section-card";
 import {AdminProduct, ProductFormState, ProductStatus} from "./types";
@@ -39,48 +38,6 @@ function formatDate(iso: string | null | undefined): string {
 
 type FormChange = (next: ProductFormState | ((prev: ProductFormState) => ProductFormState)) => void;
 
-export function InventoryCard({form, onChange}: {
-  form: ProductFormState;
-  onChange: FormChange;
-}) {
-  const tracksInventory = form.stock.trim() !== "";
-  return (
-    <SectionCard title="Inventory">
-      <label className="flex cursor-pointer items-center justify-between gap-4">
-        <span className="text-sm font-medium text-forest-900">Track inventory</span>
-        <GlassToggle
-          checked={tracksInventory}
-          onChange={(checked) => onChange((prev) => ({...prev, stock: checked ? "0" : ""}))}
-          label="Track inventory"
-        />
-      </label>
-
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="Stock quantity">
-          <input
-            type="number"
-            min={0}
-            value={form.stock}
-            disabled={!tracksInventory}
-            onChange={(event) => onChange((prev) => ({...prev, stock: event.target.value}))}
-            className={fieldClass}
-          />
-        </Field>
-        <Field label="Low stock threshold (optional)">
-          <input
-            type="number"
-            min={0}
-            value={form.lowStockThreshold}
-            disabled={!tracksInventory}
-            onChange={(event) => onChange((prev) => ({...prev, lowStockThreshold: event.target.value}))}
-            className={fieldClass}
-          />
-        </Field>
-      </div>
-    </SectionCard>
-  );
-}
-
 export function SeoCard({
   form,
   onChange,
@@ -97,23 +54,23 @@ export function SeoCard({
     form.metaDescription.trim() || form.shortDescription.trim() || "No description provided yet.";
   return (
     <SectionCard
-      title="Search Listing (SEO)"
+      title="Search engines"
+      description="How the product looks when someone finds it on Google."
       action={
         <button
           type="button"
           onClick={() => setEditingSeo((open) => !open)}
-          className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-forest-700 hover:text-forest-900"
+          className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-forest-700 hover:text-forest-900"
         >
           <Pencil className="h-3.5 w-3.5" />
-          Edit SEO
+          {editingSeo ? "Done" : "Write it myself"}
         </button>
       }
     >
-      <p className="muted">Search engine listing preview</p>
       <div className="rounded-lg border border-[#d4c5ab] bg-white p-3">
-        <p className="truncate text-xs text-[#1a0dab]">{productUrl ?? "natlovers.com/catalogue/..."}</p>
-        <p className="mt-0.5 truncate text-base text-[#1a0dab]">{previewTitle}</p>
-        <p className="mt-0.5 line-clamp-2 text-sm text-[#4d5156]">{previewDescription}</p>
+        <p className="truncate text-xs text-[#1a0dab] dark:text-[#9db9f0]">{productUrl ?? "natlovers.com/catalogue/..."}</p>
+        <p className="mt-0.5 truncate text-base text-[#1a0dab] dark:text-[#9db9f0]">{previewTitle}</p>
+        <p className="mt-0.5 line-clamp-2 text-sm text-forest-600">{previewDescription}</p>
       </div>
 
       {editingSeo ? (
@@ -150,11 +107,10 @@ export function PublishCard({
   product?: AdminProduct;
 }) {
   return (
-    <SectionCard title="Publish">
+    <SectionCard title="Status" description="Only an active product is shown in the shop.">
       {/* A div, not Field's <label>: a label would forward any click on its
           text or menu padding to the dropdown trigger. */}
       <div className="flex flex-wrap items-center gap-3 text-sm text-forest-700">
-        <span className="muted">Status</span>
         <PillDropdown
           value={form.status}
           options={statusOptions}
@@ -163,26 +119,16 @@ export function PublishCard({
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Published on">
-          <p className="rounded-lg border border-[#d4c5ab] bg-[#f2ecdc] px-3.5 py-2.5 text-sm text-forest-600">
-            {formatDate(product?.publishedAt)}
-          </p>
-        </Field>
-        <Field label="Last edited">
-          <p className="rounded-lg border border-[#d4c5ab] bg-[#f2ecdc] px-3.5 py-2.5 text-sm text-forest-600">
-            {product ? formatDate(product.updatedAt) : "Not saved yet"}
-          </p>
-        </Field>
-      </div>
+      <p className="text-sm text-forest-600">
+        {product ? `Published ${formatDate(product.publishedAt).replace(/^Not/, "not")}. Last edited ${formatDate(product.updatedAt)}.` : "Not saved yet."}
+      </p>
     </SectionCard>
   );
 }
 
 export function CustomerActivityCard({product}: {product: AdminProduct}) {
   return (
-    <SectionCard title="Customer activity">
-      <p className="muted">Who ordered, bagged or liked this piece lately</p>
+    <SectionCard title="Customer activity" description="Who ordered, bagged or liked this piece lately.">
       <ActivityFeed productSlug={product.slug} variant="card" limit={8} />
     </SectionCard>
   );

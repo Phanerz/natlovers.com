@@ -1,158 +1,126 @@
 "use client";
 
-import {ArrowDown, ArrowUp, Plus, Trash2} from "lucide-react";
-import {
-  COLOUR_LIBRARY,
-  colourSwatchStyle,
-  isRetiredColour,
-  isSameColour,
-  isValidHex,
-  type ColourOption
-} from "@/lib/colour-library";
+import {useState} from "react";
+import {Check, Plus} from "lucide-react";
+import {Dropdown} from "@/components/stockist/glass";
+import {COLOUR_LIBRARY, colourSwatchStyle, isRetiredColour, isSameColour, isValidHex, type ColourOption} from "@/lib/colour-library";
 
 export {isValidHex};
 
-const addClass =
-  "glass-btn-secondary flex min-h-11 min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-left text-xs font-medium leading-tight sm:gap-2 sm:px-3 sm:text-sm text-forest-700";
+// Shared by every colour choice in the product form: every colour there is, in one grid. A tap chooses it,
+// another tap takes it out. Customers see the chosen ones in the order they were added, and the first is
+// selected when the page opens, so that one can be changed below the grid. Each product keeps its own copy
+// of a colour, so a name or shade saved on it earlier stays as it is.
+export function ColourOptionsEditor({label, options, onChange}: {label: string; options: ColourOption[]; onChange: (next: ColourOption[]) => void}) {
+  const inLibrary = (option: ColourOption) => COLOUR_LIBRARY.some((colour) => isSameColour(colour, option));
+  // Colours of this product's own. They stay in the grid after being taken out, so a mistaken tap can be undone.
+  const [own, setOwn] = useState<ColourOption[]>(() => options.filter((option) => !inLibrary(option)));
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [hex, setHex] = useState("#B7924B");
 
-// Shared by every colour choice in the product form. Each product
-// keeps its own ordered list of the colours it offers; the order saved here is
-// the order customers see. Colours are added from the master library (see
-// lib/colour-library.ts) or entered by hand, and a name or hex edited here
-// only changes this product.
-export function ColourOptionsEditor({
-  label,
-  options,
-  onChange
-}: {
-  label: string;
-  options: ColourOption[];
-  onChange: (next: ColourOption[]) => void;
-}) {
-  function updateOption(index: number, patch: Partial<ColourOption>) {
-    onChange(options.map((option, i) => (i === index ? {...option, ...patch} : option)));
+  const ownShown = [...own, ...options.filter((option) => !inLibrary(option) && !own.some((colour) => isSameColour(colour, option)))];
+  const all = [...COLOUR_LIBRARY, ...ownShown];
+  const taken = all.some((colour) => isSameColour(colour, {label: name, hex}));
+
+  function tap(colour: ColourOption) {
+    onChange(options.some((option) => isSameColour(option, colour)) ? options.filter((option) => !isSameColour(option, colour)) : [...options, {...colour}]);
   }
 
-  function removeOption(index: number) {
-    onChange(options.filter((_, i) => i !== index));
+  function add() {
+    const label = name.trim();
+    if (!label || taken) return;
+    const colour = {label, hex};
+    setOwn((before) => [...before, colour]);
+    onChange([...options, colour]);
+    setName("");
+    setAdding(false);
   }
-
-  function moveOption(index: number, direction: -1 | 1) {
-    const target = index + direction;
-    if (target < 0 || target >= options.length) return;
-    const next = [...options];
-    [next[index], next[target]] = [next[target], next[index]];
-    onChange(next);
-  }
-
-  function addOption() {
-    onChange([...options, {label: "", hex: "#B7924B"}]);
-  }
-
-  function addFromLibrary(colour: ColourOption) {
-    onChange([...options, {...colour}]);
-  }
-
-  const availableLibrary = COLOUR_LIBRARY.filter((colour) => !options.some((option) => isSameColour(option, colour)));
 
   return (
     <div className="space-y-4" role="group" aria-label={label}>
-      <p className="text-sm text-forest-700">{label}s customers can pick</p>
-      {options.length ? (
-        <div className="space-y-2">
-          {options.map((option, index) => {
-            const validHex = isValidHex(option.hex);
-            const retired = isRetiredColour(option);
-            return (
-              <div key={index} className="rounded-xl border border-[#d4c5ab] bg-[#fffdf9] p-2.5">
-                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                  <span
-                    className="aspect-square h-8 w-8 shrink-0 rounded-full border border-[#d4c5ab]"
-                    style={colourSwatchStyle(option, validHex)}
-                    aria-hidden
-                  />
-                  <input
-                    value={option.label}
-                    onChange={(event) => updateOption(index, {label: event.target.value})}
-                    title="Colour name"
-                    aria-label="Colour name"
-                    className="min-w-0 flex-1 basis-[calc(100%-2.5rem)] rounded-lg border border-[#d4c5ab] bg-white px-3 py-2 text-sm text-forest-900 outline-none focus:border-forest-400"
-                  />
-                  {option.multicolour ? (
-                    <span className="w-28 shrink-0 rounded-lg border border-[#d4c5ab] bg-[#f7f1e2] px-3 py-2 text-center text-xs font-medium text-forest-600">
-                      Multicolour
-                    </span>
-                  ) : (
-                    <input
-                      value={option.hex}
-                      onChange={(event) => updateOption(index, {hex: event.target.value})}
-                      title="Hex code"
-                      spellCheck={false}
-                      aria-label="Hex code"
-                      className={`w-28 shrink-0 rounded-lg border bg-white px-3 py-2 text-sm font-mono outline-none ${
-                        option.hex && !validHex ? "border-red-400 text-red-600" : "border-[#d4c5ab] text-forest-900 focus:border-forest-400"
-                      }`}
-                    />
-                  )}
-                  <div className="ml-auto flex shrink-0 items-center">
-                    <button
-                      type="button"
-                      onClick={() => moveOption(index, -1)}
-                      disabled={index === 0}
-                      aria-label="Move earlier"
-                      title="Move earlier"
-                      className="icon-button flex aspect-square h-8 w-8 shrink-0 items-center justify-center rounded-full text-forest-500 hover:text-forest-900 disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <ArrowUp className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveOption(index, 1)}
-                      disabled={index === options.length - 1}
-                      aria-label="Move later"
-                      title="Move later"
-                      className="icon-button flex aspect-square h-8 w-8 shrink-0 items-center justify-center rounded-full text-forest-500 hover:text-forest-900 disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <ArrowDown className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeOption(index)}
-                      aria-label="Remove colour"
-                      title="Remove colour"
-                      className="icon-button flex aspect-square h-8 w-8 shrink-0 items-center justify-center rounded-full text-forest-500 hover:text-red-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-                {retired ? (
-                  <p className="mt-2 pl-10 text-xs text-[#8a6d2f]">
-                    This colour is retired and no longer in the library. It stays as saved; swap it for a library colour when
-                    you can.
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
+      <div className="flex items-baseline justify-between gap-4">
+        <p className="text-sm text-forest-700">Tap every colour customers can choose.</p>
+        <p aria-live="polite" className={`flex-none text-sm ${options.length ? "font-semibold text-forest-900" : "text-[#a4402b]"}`}>
+          {options.length ? `${options.length} selected` : "None selected"}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {all.map((colour) => {
+          const saved = options.find((option) => isSameColour(option, colour));
+          const shown = saved ?? colour;
+          return (
+            <button
+              key={shown.label.trim().toLowerCase()}
+              type="button"
+              aria-pressed={Boolean(saved)}
+              onClick={() => tap(colour)}
+              className={`colour-tile ${saved ? "glass-chosen" : ""}`}
+            >
+              <span aria-hidden className="colour-tile-dot" style={colourSwatchStyle(shown, isValidHex(shown.hex))} />
+              <span className="min-w-0 flex-1">
+                <span className="block">{shown.label}</span>
+                {isRetiredColour(shown) ? <span className="block text-xs font-normal text-[#a4402b]">No longer offered</span> : null}
+              </span>
+              <span aria-hidden className="colour-tile-check">{saved ? <Check className="h-3 w-3" strokeWidth={2.5} /> : null}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {adding ? (
+        <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <label className="block text-sm text-forest-700">
+            <span className="mb-1.5 block">Name of the colour</span>
+            <input
+              autoFocus
+              value={name}
+              maxLength={40}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                add();
+              }}
+              className="w-full rounded-lg border border-[#d4c5ab] bg-[#fffdf9] px-4 py-2.5 text-base text-forest-900 outline-none focus:border-forest-400"
+            />
+          </label>
+          <label className="flex h-11 cursor-pointer items-center gap-3 text-sm text-forest-700">
+            <input type="color" aria-label="Shade" value={hex} onChange={(event) => setHex(event.target.value)} className="colour-well" />
+            Choose the shade
+          </label>
+          <div className="flex gap-2">
+            <button type="button" onClick={add} disabled={!name.trim() || taken} className="glass-btn-primary h-11 flex-1 rounded-full px-6 text-sm font-semibold text-sand-50 disabled:opacity-50">
+              Add
+            </button>
+            <button type="button" onClick={() => setAdding(false)} className="glass-btn-secondary h-11 flex-1 rounded-full px-5 text-sm font-semibold text-forest-700">
+              Cancel
+            </button>
+          </div>
+          {taken ? <p className="text-sm text-[#a4402b] sm:col-span-3">This colour is already in the list.</p> : null}
         </div>
       ) : (
-        <p className="text-sm text-forest-500">None yet. Press a colour below to add it.</p>
-      )}
-
-      <p className="text-sm text-forest-700">Press a colour to add it</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {availableLibrary.map((colour) => (
-          <button key={colour.label} type="button" onClick={() => addFromLibrary(colour)} className={addClass}>
-            <span className="h-5 w-5 shrink-0 rounded-full border border-[#d4c5ab]" style={colourSwatchStyle(colour)} aria-hidden />
-            <span className="min-w-0">{colour.label}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <button type="button" onClick={() => setAdding(true)} className="inline-flex h-11 items-center gap-2 text-sm font-semibold text-forest-700 hover:text-forest-900">
+            <Plus aria-hidden className="h-4 w-4" />
+            Add another colour
           </button>
-        ))}
-        <button type="button" onClick={addOption} className={addClass}>
-          <Plus className="h-5 w-5 shrink-0" aria-hidden />
-          <span className="min-w-0">Another colour</span>
-        </button>
-      </div>
+          {options.length > 1 ? (
+            <div className="flex items-center gap-3 text-sm text-forest-700">
+              <span className="flex-none">Colour shown first</span>
+              <div className="w-48">
+                <Dropdown
+                  label="Colour shown first"
+                  options={options.map((option) => ({value: option.label, label: option.label}))}
+                  value={options[0].label}
+                  onChange={(value) => onChange([...options.filter((option) => option.label === value), ...options.filter((option) => option.label !== value)])}
+                />
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

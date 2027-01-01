@@ -1,5 +1,6 @@
 "use client";
 
+import {GlassTabs} from "@/components/stockist/glass";
 import {FormEvent} from "react";
 import {HeroImageDropzone} from "./hero-image-dropzone";
 import {HeroCardFormState, HeroCardType} from "./hero-card-types";
@@ -31,27 +32,12 @@ export function HeroCardForm({
     <form onSubmit={onSubmit} className="card space-y-6 p-6 sm:p-8">
       <div className="space-y-3">
         <span className="muted">Card type</span>
-        <div className="flex flex-wrap gap-2">
-          {TYPE_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => onChange({...form, cardType: option.value})}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 ${
-                form.cardType === option.value
-                  ? "bg-forest-900 text-sand-50"
-                  : "border border-[#d4c5ab] bg-[#fffaf1] text-forest-700 hover:bg-[#f0e7d4]"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <GlassTabs label="Card type" className="max-w-md" value={form.cardType} onChange={(cardType) => onChange({...form, cardType})} options={TYPE_OPTIONS} />
       </div>
 
       {form.cardType === "color" ? (
         <label className="space-y-2 text-sm text-forest-700">
-          <span className="muted">Color</span>
+          <span className="muted">Colour</span>
           <div className="flex items-center gap-3">
             <input
               type="color"
@@ -82,7 +68,7 @@ export function HeroCardForm({
       <button
         type="submit"
         disabled={submitting}
-        className="glass-btn-primary w-full rounded-full px-6 py-4 text-base font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+        className="glass-btn-primary rounded-full px-8 py-3 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50 max-sm:flex-1"
       >
         {submitting ? "Saving..." : "Add card"}
       </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import {Figures, Panel, quietButton} from "@/components/stockist/ui";
 import {useState} from "react";
 import {Download} from "lucide-react";
 import {Toast, ToastState} from "./toast";
@@ -73,29 +74,19 @@ export function AtelierPanel({
     <div className="space-y-6">
       {setupError ? <p className="card p-4 text-sm text-[#8a4a1f]">{setupError}</p> : null}
 
-      <section className="card space-y-4 p-6">
-        <h2 className="font-display text-xl text-forest-900">Current Month: {monthLabel}</h2>
-        <p className="text-sm text-forest-600">
-          Counted: orders awaiting transfer that have not expired, paid orders and shipped orders. Cancelled and expired orders free
-          their places. Only made-to-order pieces are counted: ready-to-ship products are limited by their stock instead. Calendar
-          months follow Jakarta time.
+      <div className="space-y-3">
+        <Figures
+          items={[
+            {label: `Bags and apparel, ${monthLabel}`, value: `${piecesUsed} of ${limits.piecesMonthlyCap}`},
+            {label: `Dolls, accessories and add-ons, ${monthLabel}`, value: limits.extrasMonthlyCap != null ? `${extrasUsed} of ${limits.extrasMonthlyCap}` : String(extrasUsed), note: limits.extrasMonthlyCap != null ? null : "No monthly limit"},
+            {label: "On the waiting list", value: String(waitingCount)}
+          ]}
+        />
+        <p className="max-w-3xl text-sm text-forest-600">
+          Open Order pieces in paid, shipped and still-payable orders are counted. Cancelled and expired orders free their places. Ready Stock pieces are limited by their
+          quantity instead. Months follow Jakarta time.
         </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-[#d4c5ab] p-4">
-            <p className="muted">Pieces (bags and apparel)</p>
-            <p className="mt-1 font-display text-3xl text-forest-900">
-              {piecesUsed} <span className="text-lg text-forest-500">of {limits.piecesMonthlyCap}</span>
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#d4c5ab] p-4">
-            <p className="muted">Atelier extras (dolls, accessories, add-ons)</p>
-            <p className="mt-1 font-display text-3xl text-forest-900">
-              {extrasUsed}{" "}
-              <span className="text-lg text-forest-500">{limits.extrasMonthlyCap != null ? `of ${limits.extrasMonthlyCap}` : "no monthly cap"}</span>
-            </p>
-          </div>
-        </div>
-      </section>
+      </div>
 
       <section className="card space-y-4 p-6">
         <h2 className="font-display text-xl text-forest-900">Limits</h2>
@@ -121,23 +112,24 @@ export function AtelierPanel({
             <input type="url" value={form.wholesaleContactUrl} onChange={(e) => setForm({...form, wholesaleContactUrl: e.target.value})} placeholder="https://" className={fieldClass} />
           </label>
         </div>
-        <button type="button" onClick={save} disabled={saving} className="glass-btn-secondary rounded-full px-6 py-2.5 text-sm font-semibold text-forest-900 disabled:opacity-60">
+        <button type="button" onClick={save} disabled={saving} className="glass-btn-primary rounded-full px-7 py-3 text-sm font-semibold text-sand-50 disabled:opacity-60">
           {saving ? "Saving..." : "Save limits"}
         </button>
       </section>
 
-      <section className="card space-y-3 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-xl text-forest-900">Waiting list</h2>
-          <a href="/api/admin/atelier/waiting-list" className="inline-flex items-center gap-2 rounded-full border border-[#d4c5ab] px-4 py-2 text-sm font-medium text-forest-800">
-            <Download className="h-4 w-4" aria-hidden /> Export CSV
+      <Panel
+        title="Waiting list"
+        action={
+          <a href="/api/admin/atelier/waiting-list" className={quietButton}>
+            <Download className="h-4 w-4" aria-hidden /> Export
           </a>
-        </div>
-        <p className="text-sm text-forest-600">{waitingCount} {waitingCount === 1 ? "person is" : "people are"} waiting (not counting anyone who has unsubscribed).</p>
-      </section>
+        }
+      >
+        <p className="text-sm text-forest-600">{waitingCount} {waitingCount === 1 ? "person is" : "people are"} waiting, not counting anyone who has unsubscribed.</p>
+      </Panel>
 
       <section className="card space-y-3 p-6">
-        <h2 className="font-display text-xl text-forest-900">Limit History</h2>
+        <h2 className="font-display text-xl text-forest-900">Changes to the limits</h2>
         {rows.length ? (
           <div className="overflow-x-auto">
             <table className="stack-table w-full text-left text-sm text-forest-800">

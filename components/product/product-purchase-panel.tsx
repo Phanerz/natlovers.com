@@ -12,7 +12,8 @@ import type {ProductSelection} from "@/lib/product-selection";
 import type {AdminProduct} from "@/lib/admin-products";
 import {ProductSpecsPanel} from "@/components/product/product-specs-panel";
 import {isReadySoldOut, ProductAtelierNotes, useMonthFull} from "@/components/atelier/product-atelier-notes";
-import {isReadyToShip} from "@/lib/atelier-limits";
+import {copy} from "@/lib/atelier-copy";
+import {isReadyToShip, openOrderWeeks} from "@/lib/atelier-limits";
 
 // The colour/note selection is owned by ProductDetailView (the customiser sits
 // in the details section below); this column only carries it to the bag.
@@ -39,17 +40,12 @@ export function ProductPurchasePanel({
 
   const monthFull = useMonthFull(product);
   const outOfStock = product.soldOut || (product.stock !== null && product.stock <= 0) || isReadySoldOut(product);
-  const stockLabel = outOfStock && isReadyToShip(product.fulfilmentType)
-    ? "Sold out"
+  const wait = openOrderWeeks(product.leadTimeWeeksMin, product.leadTimeWeeksMax);
+  const stockLabel = outOfStock
+    ? copy[locale].soldOut
     : isReadyToShip(product.fulfilmentType)
-      ? "Ready to ship"
-      : product.soldOut
-    ? "Sold out"
-    : product.stock === null
-      ? "Available to order"
-      : product.stock <= 0
-        ? "Out of stock"
-        : `${product.stock} in stock`;
+      ? copy[locale].readyToShip
+      : copy[locale].openOrderShort(wait.min, wait.max);
 
   function handleAddToBag() {
     addToCart(product.slug, 1, selection ?? null);

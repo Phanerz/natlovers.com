@@ -1,5 +1,6 @@
 "use client";
 
+import {GlassTabs} from "@/components/stockist/glass";
 import {FormEvent, useState} from "react";
 import {MapPin} from "lucide-react";
 import {GlassToggle} from "./glass-toggle";
@@ -154,20 +155,7 @@ export function LocationForm({
 
       <div className="space-y-2">
         <span className="muted block text-sm text-forest-700">Type</span>
-        <div className="flex flex-wrap gap-2">
-          {locationTypes.map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => onChange({...form, type: option})}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 ${
-                form.type === option ? "bg-forest-900 text-sand-50" : "border border-[#d4c5ab] bg-[#fffaf1] text-forest-700 hover:bg-[#f0e7d4]"
-              }`}
-            >
-              {typeLabels[option]}
-            </button>
-          ))}
-        </div>
+        <GlassTabs label="Type" className="max-w-md" value={form.type} onChange={(type) => onChange({...form, type})} options={locationTypes.map((type) => ({value: type, label: typeLabels[type]}))} />
       </div>
 
       <label className="block space-y-2 text-sm text-forest-700">
@@ -191,7 +179,7 @@ export function LocationForm({
         />
       </label>
 
-      <div className="space-y-3 rounded-lg border border-[#d4c5ab] bg-[#fffdf9] p-4">
+      <div className="space-y-4 border-y border-[#d4c5ab] py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-forest-900">Map coordinates</p>
@@ -201,7 +189,7 @@ export function LocationForm({
             type="button"
             onClick={handleFindOnMap}
             disabled={!form.addressLine1.trim() || geocoding}
-            className="glass-btn-primary flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="glass-btn-secondary flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-forest-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <MapPin className="h-3.5 w-3.5" />
             {geocoding ? "Finding..." : "Find on map"}
@@ -226,13 +214,13 @@ export function LocationForm({
               </p>
             ) : null}
             <div className="flex gap-2">
-              <button type="button" onClick={acceptPreview} className="rounded-full bg-forest-900 px-4 py-1.5 text-xs font-semibold text-sand-50">
+              <button type="button" onClick={acceptPreview} className="glass-btn-primary rounded-full px-4 py-2 text-sm font-semibold text-sand-50">
                 Use this location
               </button>
               <button
                 type="button"
                 onClick={() => setPreview(null)}
-                className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-4 py-1.5 text-xs font-medium text-forest-700"
+                className="glass-btn-secondary rounded-full px-4 py-2 text-sm font-medium text-forest-700"
               >
                 Dismiss
               </button>
@@ -332,7 +320,7 @@ export function LocationForm({
         </label>
       </div>
 
-      <div className="flex items-center justify-between rounded-lg border border-[#d4c5ab] bg-[#fffdf9] px-4 py-3">
+      <div className="flex items-center justify-between gap-4 border-t border-[#d4c5ab] pt-5">
         <div>
           <p className="text-sm font-semibold text-forest-900">Active</p>
           <p className="text-xs text-forest-500">Shown on the public Outlets page when on.</p>
@@ -353,7 +341,7 @@ export function LocationForm({
         <button
           type="submit"
           disabled={submitting || !hasCoordinates}
-          className="glass-btn-primary flex-1 rounded-full px-6 py-4 text-base font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="glass-btn-primary rounded-full px-8 py-3 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50 max-sm:flex-1"
         >
           {submitting ? "Saving..." : mode === "create" ? "Add location" : "Save changes"}
         </button>
@@ -361,7 +349,7 @@ export function LocationForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-6 py-4 text-base font-medium text-forest-700"
+            className="glass-btn-secondary rounded-full px-6 py-3 text-sm font-semibold text-forest-800"
           >
             Cancel
           </button>

@@ -1,3 +1,4 @@
+import {PageHead} from "@/components/stockist/ui";
 import {desc} from "drizzle-orm";
 import {logFailure} from "@/lib/safe-log";
 import {AtelierPanel} from "@/components/admin/atelier-panel";
@@ -5,13 +6,11 @@ import {limitChanges, db} from "@/lib/db";
 import {jakartaMonth, monthName} from "@/lib/atelier-limits";
 import {getLimits, getMonthlyUsage} from "@/lib/limits";
 import {waitingListCount} from "@/lib/waiting-list";
-import {getSession} from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 // Auth is already gated by app/mimin/layout.tsx.
 export default async function AtelierPage() {
-  const session = await getSession();
   const now = new Date();
   let setupError: string | null = null;
   let limits = await getLimits();
@@ -30,10 +29,7 @@ export default async function AtelierPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="muted">Admin, {session?.user?.email ?? ""}</p>
-        <h1 className="mt-2 font-display text-3xl text-forest-900">Atelier</h1>
-      </div>
+      <PageHead title="Atelier" intro="How many pieces the atelier takes on each month, and who is waiting for a place." />
       <AtelierPanel
         monthLabel={`${monthName(month.month, "en")} ${month.year}`}
         limits={limits}

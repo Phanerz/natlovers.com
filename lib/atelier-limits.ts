@@ -19,6 +19,18 @@ export function isReadyToShip(value: string | null | undefined): boolean {
   return value === "ready_to_ship";
 }
 
+// How the two read in the admin, and the wait an open order has when nobody has set another one.
+export const AVAILABILITY_LABELS: Record<FulfilmentType, string> = {ready_to_ship: "Ready Stock", made_to_order: "Open Order"};
+export const OPEN_ORDER_WEEKS = 2;
+
+// What a product is saved with. Ready stock is counted and has no wait, and starts at one piece. An open
+// order is made for the customer, so it has no stock to run out of and always says how long it takes.
+export function availabilityFields(type: FulfilmentType, stock: number | null, weeks: {min: number | null; max: number | null}) {
+  if (type === "ready_to_ship") return {fulfilmentType: type, stock: stock ?? 1, leadTimeWeeksMin: null, leadTimeWeeksMax: null};
+  const range = openOrderWeeks(weeks.min, weeks.max);
+  return {fulfilmentType: type, stock: null, leadTimeWeeksMin: range.min, leadTimeWeeksMax: range.max};
+}
+
 // A ready-to-ship product with no stock number, or none left, cannot be bought. An untracked ready
 // product is treated as having nothing, because a piece we do not count cannot be promised.
 export function readyAvailable(stock: number | null | undefined): number {
@@ -224,6 +236,11 @@ export function stageIndex(stage: string): number {
   return index < 0 ? 0 : index;
 }
 
+// How long an open order takes: the product's own wait, or the usual one.
+export function openOrderWeeks(min: number | null | undefined, max: number | null | undefined): {min: number; max: number} {
+  return leadTimeRange(min, max) ?? {min: OPEN_ORDER_WEEKS, max: OPEN_ORDER_WEEKS};
+}
+
 // Lead time shown only when a range is set. Returns null when nothing should be shown.
 export function leadTimeRange(min: number | null | undefined, max: number | null | undefined): {min: number; max: number} | null {
   const low = min != null && min > 0 ? min : null;
@@ -244,8 +261,7 @@ export function combinedLeadTime(
   let any = false;
   for (const item of items) {
     if (isReadyToShip(item.fulfilmentType)) continue;
-    const range = leadTimeRange(item.min, item.max);
-    if (!range) continue;
+    const range = openOrderWeeks(item.min, item.max);
     any = true;
     min = Math.max(min, range.min);
     max = Math.max(max, range.max);

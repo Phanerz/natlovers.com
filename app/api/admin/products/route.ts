@@ -6,6 +6,7 @@ import {
   getAllProductsForAdmin,
   saveDraftProduct,
   setProductActive,
+  setProductAvailability,
   updateProduct
 } from "@/lib/admin-products";
 import {getSession, isAdminEmail} from "@/lib/auth";
@@ -70,6 +71,12 @@ export async function PATCH(request: NextRequest) {
     if (action === "activate" || action === "deactivate") {
       const product = await setProductActive(slug, action === "activate");
       return NextResponse.json(product);
+    }
+
+    // The Ready Stock / Open Order switch in the product list.
+    if (action === "availability") {
+      const body = await request.json().catch(() => null);
+      return NextResponse.json(await setProductAvailability(slug, body));
     }
 
     const formData = await request.formData();

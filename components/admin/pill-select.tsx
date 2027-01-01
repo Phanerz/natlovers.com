@@ -5,7 +5,7 @@
 // the same: a calm cream capsule at rest, solid forest green when chosen.
 // No gradients, bevels or hover motion  -  just a colour change.
 const pillBase =
-  "inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium leading-none outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-forest-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9]";
+  "flex h-10 min-w-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-sm font-medium leading-none outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-forest-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf9]";
 
 export function pillClassName(active: boolean): string {
   // Colours live in .apill (globals.css) so dark mode can restyle every state;
@@ -70,7 +70,7 @@ export function PillSingleSelect<T extends string>({
   return (
     <div className="space-y-2">
       {bare ? null : <span className="muted">{label}</span>}
-      <div role="group" aria-label={label} className="flex flex-wrap gap-2.5">
+      <div role="group" aria-label={label} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 2xl:grid-cols-4">
         {options.map((option) => (
           <PillOption
             key={option}
@@ -107,7 +107,7 @@ export function PillMultiSelect<T extends string>({
   return (
     <div className="space-y-2">
       {bare ? null : <span className="muted">{label}</span>}
-      <div role="group" aria-label={label} className="flex flex-wrap gap-2.5">
+      <div role="group" aria-label={label} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 2xl:grid-cols-4">
         {options.map((option) => (
           <PillOption key={option} label={getLabel(option)} active={value.includes(option)} onClick={() => toggle(option)} />
         ))}

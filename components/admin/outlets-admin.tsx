@@ -1,5 +1,6 @@
 "use client";
 
+import {PageHead, mainButton} from "@/components/stockist/ui";
 import {FormEvent, useCallback, useEffect, useState} from "react";
 import {Plus} from "lucide-react";
 import {ManageLocationsPanel} from "./manage-locations-panel";
@@ -141,19 +142,14 @@ export function OutletsAdmin() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-forest-600">This is the order on the public Outlets page and in the stockist portal. A change on either side shows on both.</p>
+      <PageHead title="Outlets" intro="The order below is the order on the public Outlets page and in the stockist portal. A change on either side shows on both.">
         {!formOpen ? (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="glass-btn-primary flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-sand-50"
-          >
-            <Plus className="h-4 w-4" />
+          <button type="button" onClick={openCreate} className={`${mainButton} h-11`}>
+            <Plus className="h-4 w-4" aria-hidden />
             Add location
           </button>
         ) : null}
-      </div>
+      </PageHead>
 
       {formOpen ? (
         <LocationForm

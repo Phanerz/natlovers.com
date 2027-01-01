@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import {after, test} from "node:test";
 import {
+  availabilityFields,
   checkAll,
   checkMonthly,
   checkPerOrder,
@@ -82,12 +83,24 @@ test("a mixed bag shows the longest lead time among its made-to-order items", ()
   assert.deepEqual(combinedLeadTime(items), {min: 4, max: 6});
   // Ready items add nothing and have none of their own.
   assert.equal(combinedLeadTime([{fulfilmentType: "ready_to_ship", min: 5, max: 5}]), null);
-  assert.equal(combinedLeadTime([{fulfilmentType: "made_to_order", min: null, max: null}]), null);
+  // An open order with no wait of its own takes the usual two weeks.
+  assert.deepEqual(combinedLeadTime([{fulfilmentType: "made_to_order", min: null, max: null}]), {min: 2, max: 2});
   assert.equal(combinedLeadTime([]), null);
 });
 
 // ---------------------------------------------------------------------------
 // Against a scratch database.
+test("switching availability: ready stock starts at one, an open order takes about two weeks", () => {
+  const none = {min: null, max: null};
+  assert.deepEqual(availabilityFields("ready_to_ship", null, none), {fulfilmentType: "ready_to_ship", stock: 1, leadTimeWeeksMin: null, leadTimeWeeksMax: null});
+  // Zero is a real answer (sold out), not a missing one.
+  assert.equal(availabilityFields("ready_to_ship", 0, none).stock, 0);
+  assert.equal(availabilityFields("ready_to_ship", 7, {min: 3, max: 4}).stock, 7);
+  assert.deepEqual(availabilityFields("made_to_order", 5, none), {fulfilmentType: "made_to_order", stock: null, leadTimeWeeksMin: 2, leadTimeWeeksMax: 2});
+  // A wait set by hand is kept.
+  assert.equal(availabilityFields("made_to_order", null, {min: 3, max: 4}).leadTimeWeeksMax, 4);
+});
+
 // ---------------------------------------------------------------------------
 
 const url = process.env.DB_POSTGRES_URL ?? "";
@@ -182,6 +195,34 @@ test("ready stock in a real order: stock is enforced, the cap is not touched", {
     await db.delete(orders).where(inArray(orders.userId, userIds));
     for (const id of userIds) await db.delete(users).where(eq(users.id, id));
     await db.delete(products).where(like(products.slug, `${tag}%`));
+  }
+});
+
+test("the products table changes one product's availability and nothing else", {skip: safe ? false : "needs a local scratch database (DB_POSTGRES_URL)"}, async () => {
+  const {db, products} = await import("../lib/db");
+  const {setProductAvailability} = await import("../lib/admin-products");
+  const {eq, like} = await import("drizzle-orm");
+  const slug = `av-${Date.now()}`;
+  const read = async (which = slug) => (await db.select().from(products).where(eq(products.slug, which)))[0];
+  const base = {name: "Switch bag", priceIdr: 100000, priceUsdCents: 1000, productType: "Bags"};
+  await db.insert(products).values([{...base, slug, description: "Kept"}, {...base, slug: `${slug}-other`}]);
+  try {
+    assert.equal((await setProductAvailability(slug, {type: "ready_to_ship"})).stock, 1);
+    await setProductAvailability(slug, {type: "ready_to_ship", quantity: 4});
+    let row = await read();
+    assert.deepEqual([row.fulfilmentType, row.stock, row.description, row.priceIdr], ["ready_to_ship", 4, "Kept", 100000]);
+
+    await setProductAvailability(slug, {type: "made_to_order"});
+    row = await read();
+    assert.deepEqual([row.fulfilmentType, row.stock, row.leadTimeWeeksMin, row.leadTimeWeeksMax], ["made_to_order", null, 2, 2]);
+
+    for (const wrong of [{type: "soon"}, {type: "ready_to_ship", quantity: -1}, {type: "ready_to_ship", quantity: 1.5}, {type: "ready_to_ship", quantity: 10000}, null]) {
+      await assert.rejects(setProductAvailability(slug, wrong));
+    }
+    await assert.rejects(setProductAvailability("no-such-product", {type: "made_to_order"}), /not found/i);
+    assert.equal((await read(`${slug}-other`)).stock, null);
+  } finally {
+    await db.delete(products).where(like(products.slug, `${slug}%`));
   }
 });
 

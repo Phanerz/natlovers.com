@@ -83,13 +83,6 @@ export function ManageDesignerCardPanel() {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="card space-y-5 p-6 sm:p-8">
-        <div>
-          <h2 className="font-display text-2xl text-forest-900">Anita Yan card</h2>
-          <p className="mt-1 text-sm text-forest-600">
-            Shown beside the cursor when someone points at the name in the laptop home page. Fill in both languages: visitors see the one they chose.
-          </p>
-        </div>
-
         <label className="block space-y-2 text-sm text-forest-700">
           <span className="muted">Name</span>
           <input value={card.name} onChange={(event) => set({name: event.target.value})} maxLength={60} className={fieldClass} />
@@ -168,7 +161,7 @@ export function ManageDesignerCardPanel() {
 
       <div className="card h-fit space-y-3 p-6">
         <p className="muted">Preview</p>
-        <div className="designer-card designer-card--static">
+        <div className="keep-type designer-card designer-card--static">
           <div className="designer-card__photo">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={shownPhoto} alt="" />

@@ -1,8 +1,9 @@
+import {Figures} from "@/components/stockist/ui";
 import Image from "next/image";
 import {Money, OrderTotal} from "@/components/money";
 import Link from "next/link";
 import {notFound} from "next/navigation";
-import {ArrowLeft, Mail, MapPin, MessageCircle} from "lucide-react";
+import {ChevronLeft, Mail, MapPin, MessageCircle} from "lucide-react";
 import {getCustomerDetail} from "@/lib/customers";
 import {orderStatusLabels} from "@/lib/order-status";
 
@@ -49,12 +50,12 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
 
   return (
     <div>
-      <Link href="/mimin/customers" className="inline-flex items-center gap-2 text-sm font-medium text-forest-700 hover:text-forest-900">
-        <ArrowLeft className="h-4 w-4" />
-        Back to customers
+      <Link href="/mimin/customers" className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-forest-600 hover:text-forest-900">
+        <ChevronLeft className="h-4 w-4" aria-hidden />
+        Customers
       </Link>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-full bg-[#eee4cd]">
             {customer.image ? (
@@ -96,32 +97,20 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
         </div>
       </div>
 
-      <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-xl border border-[#d4c5ab] bg-[#fffaf1] p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest-500">Total Orders</p>
-          <p className="mt-1 font-display text-2xl text-forest-900">{customer.totalOrders}</p>
-        </div>
-        <div className="rounded-xl border border-[#d4c5ab] bg-[#fffaf1] p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest-500">Total Spent</p>
-          <p className="mt-1 font-display text-2xl text-forest-900"><Money {...customer.totalSpent} /></p>
-        </div>
-        <div className="rounded-xl border border-[#d4c5ab] bg-[#fffaf1] p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest-500">First Order</p>
-          <p className="mt-1 font-display text-2xl text-forest-900">
-            {customer.firstOrderAt ? formatDate(customer.firstOrderAt) : "-"}
-          </p>
-        </div>
-        <div className="rounded-xl border border-[#d4c5ab] bg-[#fffaf1] p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-forest-500">Last Order</p>
-          <p className="mt-1 font-display text-2xl text-forest-900">
-            {customer.lastOrderAt ? formatDate(customer.lastOrderAt) : "-"}
-          </p>
-        </div>
+      <div className="mt-8">
+        <Figures
+          items={[
+            {label: "Orders", value: customer.totalOrders},
+            {label: "Spent", value: <Money {...customer.totalSpent} />},
+            {label: "First order", value: customer.firstOrderAt ? formatDate(customer.firstOrderAt) : "-"},
+            {label: "Last order", value: customer.lastOrderAt ? formatDate(customer.lastOrderAt) : "-"}
+          ]}
+        />
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_22rem]">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="card space-y-5 p-6 sm:p-8">
-          <h2 className="font-display text-xl text-forest-900">Order History</h2>
+          <h2 className="font-display text-xl text-forest-900">Orders</h2>
           {customer.orders.length ? (
             <div className="overflow-x-auto">
               <table className="stack-table w-full min-w-[480px] border-collapse text-sm">
@@ -138,7 +127,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
                   {customer.orders.map((order) => (
                     <tr key={order.id} className="border-t border-[#e7ddc6]">
                       <td data-stack="lead" className="py-3 pr-3">
-                        <Link href="/mimin/orders" className="font-display text-base text-forest-900 hover:underline">
+                        <Link href="/mimin/orders" className="font-semibold text-forest-900 hover:underline">
                           {order.orderRef}
                         </Link>
                       </td>
@@ -160,7 +149,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
 
         <div className="card space-y-6 p-6 sm:p-8">
           <div>
-            <h2 className="font-display text-xl text-forest-900">Customer Information</h2>
+            <h2 className="font-display text-xl text-forest-900">Details</h2>
           </div>
 
           <div className="space-y-3">

@@ -14,7 +14,7 @@ import {useScrollLock} from "@/components/use-scroll-lock";
 import {useSitePreferences} from "@/components/site-preferences-provider";
 import {useStorefront, type LimitHit} from "@/components/storefront-provider";
 import {bagCopy, copy as atelierCopy, type Lang} from "@/lib/atelier-copy";
-import {combinedLeadTime, isReadyToShip, type LimitViolation} from "@/lib/atelier-limits";
+import {combinedLeadTime, isReadyToShip, openOrderWeeks, type LimitViolation} from "@/lib/atelier-limits";
 import {phoneForInput} from "@/lib/contact";
 import {formatCurrency} from "@/lib/format";
 import {htmlToPlainText} from "@/lib/html-text";
@@ -50,6 +50,13 @@ type Placed = {
 const EMPTY_ADDRESS: Address = {recipientName: "", phone: "", street: "", city: "", province: "", postalCode: "", country: "Indonesia"};
 
 const REQUIRED: (keyof Address)[] = ["recipientName", "phone", "street", "city", "postalCode", "country"];
+
+// "Available now", or how long the piece takes to make.
+function availabilityLine(product: {fulfilmentType?: string | null; leadTimeWeeksMin?: number | null; leadTimeWeeksMax?: number | null} | null | undefined, lang: Lang): string {
+  if (isReadyToShip(product?.fulfilmentType)) return atelierCopy[lang].readyToShip;
+  const wait = openOrderWeeks(product?.leadTimeWeeksMin, product?.leadTimeWeeksMax);
+  return atelierCopy[lang].openOrderShort(wait.min, wait.max);
+}
 
 function newKey() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -354,7 +361,7 @@ export function BagSidebar({
                         ) : (
                           <p className="bs-detail line-clamp-2">{htmlToPlainText(item.description, {firstParagraph: true})}</p>
                         )}
-                        {isReadyToShip(resolveProduct(item.slug)?.fulfilmentType) ? <p className="bs-detail">{atelierCopy[lang].readyToShip}</p> : null}
+                        <p className="bs-detail">{availabilityLine(resolveProduct(item.slug), lang)}</p>
                         <div className="bs-item-bottom">
                           <div role="group" aria-label={t.quantity(item.title)} className="bs-stepper">
                             <button type="button" onClick={() => onQuantity(item.slug, item.quantity - 1)} disabled={item.quantity <= 1} aria-label={t.decrease(item.title)}>

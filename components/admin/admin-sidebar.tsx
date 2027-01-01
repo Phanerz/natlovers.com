@@ -19,13 +19,12 @@ import {
   Menu,
   Newspaper,
   PawPrint,
-  PlusCircle,
+  Plus,
   Receipt,
   ShoppingBag,
   Store,
   UserRound,
-  Users,
-  Warehouse
+  Users
 } from "lucide-react";
 import {ActivityFeed} from "./activity-feed";
 
@@ -70,18 +69,18 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="border-b border-[#d9cfc0] py-1.5">
+    <div className="mt-3">
       <button
         type="button"
         onClick={() => onToggle(id)}
         aria-expanded={open}
         aria-controls={`admin-section-${id}`}
-        className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left transition-colors duration-150 hover:bg-[#eee7d8] active:opacity-70"
+        className="admin-group"
       >
-        <span className="flex-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#2e2e28]">{label}</span>
+        <span className="flex-1">{label}</span>
         {!open && badge ? <CountBadge count={badge} /> : null}
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-[#5c5c50] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? "rotate-180" : ""}`}
+          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${open ? "rotate-180" : ""}`}
         />
       </button>
       {/* inert: links in a closed section can't be reached with the keyboard. */}
@@ -98,10 +97,7 @@ function Section({
   );
 }
 
-// Active state uses a flat solid dark fill (.flat-nav-active) rather than
-// the site's glass treatment  -  per DESIGN.md, glass is reserved for primary
-// buttons/CTAs and explicitly-marked featured cards, and admin nav doesn't
-// qualify as either.
+// The page you are on is a raised drop of glass, the same as in the stockist portal's menu.
 function NavLink({
   href,
   active,
@@ -118,13 +114,10 @@ function NavLink({
   return (
     <Link
       href={href}
-      className={`button-lift flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-medium transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        active
-          ? "flat-nav-active text-sand-50"
-          : "text-[#3c3c34] hover:-translate-y-px hover:bg-[#eee7d8] hover:text-[#344332] hover:shadow-[0_4px_12px_rgba(0,0,0,0.06)]"
-      }`}
+      aria-current={active ? "page" : undefined}
+      className={`admin-link ${active ? "glass-chosen" : ""}`}
     >
-      <Icon className="h-4 w-4 shrink-0" />
+      <Icon aria-hidden />
       <span className="min-w-0 flex-1">{children}</span>
       {badge ? <CountBadge count={badge} /> : null}
     </Link>
@@ -136,13 +129,10 @@ function AddLink({href, active, label}: {href: Route; active: boolean; label: st
     <Link
       href={href}
       aria-label={label}
-      className={`icon-button button-lift flex aspect-square h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform duration-200 active:scale-90 ${
-        active
-          ? "flat-nav-active text-sand-50"
-          : "border border-[#d4c5ab] bg-[#fffaf1] text-[#5c5c50] hover:text-[#344332]"
-      }`}
+      title={label}
+      className={`admin-plus ${active ? "glass-chosen" : ""}`}
     >
-      <PlusCircle className="h-4 w-4" />
+      <Plus className="h-4 w-4" aria-hidden />
     </Link>
   );
 }
@@ -237,7 +227,7 @@ export function AdminSidebar() {
   const currentLabel = (() => {
     if (isDashboardHome) return "Dashboard";
     if (isAdd) return "Add product";
-    if (isManage) return selectedType ? `Products · ${selectedType.charAt(0).toUpperCase()}${selectedType.slice(1)}` : "All products";
+    if (isManage) return selectedType ? `Products · ${selectedType.charAt(0).toUpperCase()}${selectedType.slice(1)}` : "Products";
     if (isEdit) return "Edit product";
     if (isManageHero) return "Hero cards";
     if (isAddHero) return "Add hero card";
@@ -248,7 +238,6 @@ export function AdminSidebar() {
     if (isManageBodyShapes) return "Body shapes";
     if (isAddBodyShape) return "Add body shape";
     if (pathname === "/mimin/atelier") return "Atelier";
-    if (pathname === "/mimin/stock") return "Stock & inventory";
     if (pathname === "/mimin/outlets") return "Outlets";
     if (pathname === "/mimin/add-ons") return "Add-ons";
     if (pathname === "/mimin/orders") return "Orders";
@@ -259,7 +248,7 @@ export function AdminSidebar() {
   })();
 
   return (
-    <aside className="admin-nav w-full shrink-0 rounded-2xl border border-[#d4c5ab] bg-[#fffaf1] lg:w-64 lg:rounded-xl lg:p-4">
+    <aside className="admin-side">
       <button
         type="button"
         onClick={() => setMenuOpen((value) => !value)}
@@ -267,11 +256,8 @@ export function AdminSidebar() {
         aria-controls="admin-nav-body"
         className="flex w-full items-center gap-3 px-4 py-3 text-left active:opacity-70 lg:hidden"
       >
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#eee7d8] text-[#344332]">
-          <Menu className="h-4 w-4" />
-        </span>
+        <Menu className="h-5 w-5 shrink-0 text-forest-700" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#6b6b5f]">Admin</span>
           <span className="block truncate text-[15px] font-medium text-[#2e2e28]">{currentLabel}</span>
         </span>
         {ordersAwaiting ? <CountBadge count={ordersAwaiting} /> : null}
@@ -286,7 +272,7 @@ export function AdminSidebar() {
         }`}
       >
       <div className={`min-h-0 overflow-hidden px-4 transition-opacity duration-200 lg:overflow-visible lg:px-0 lg:opacity-100 ${menuOpen ? "pb-4 opacity-100" : "opacity-0"}`}>
-      <div className="border-b border-[#d9cfc0] pb-3 pt-1 lg:pt-0">
+      <div>
         <NavLink href="/mimin" active={isDashboardHome} icon={LayoutDashboard}>
           Dashboard
         </NavLink>
@@ -300,7 +286,7 @@ export function AdminSidebar() {
           Sales
         </NavLink>
         <NavLink href={"/stockist" as Route} active={false} icon={Store}>
-          Stockist Portal
+          Stockist portal
         </NavLink>
         <NavLink href="/mimin/customers" active={pathname?.startsWith("/mimin/customers") ?? false} icon={Users}>
           Customers
@@ -309,11 +295,8 @@ export function AdminSidebar() {
 
       <Section id="products" label="Products" open={Boolean(open.products)} onToggle={toggleSection}>
         <NavLinkWithAdd href="/mimin?tab=manage" active={isManage || isEdit} icon={ShoppingBag} add={{href: "/mimin?tab=add", active: isAdd, label: "Add product"}}>
-          All Products
+          Products
         </NavLinkWithAdd>
-        <NavLink href="/mimin/stock" active={pathname === "/mimin/stock"} icon={Warehouse}>
-          Stock &amp; Inventory
-        </NavLink>
         <NavLink href="/mimin/add-ons" active={pathname === "/mimin/add-ons"} icon={PawPrint}>
           Add-ons
         </NavLink>
@@ -323,7 +306,7 @@ export function AdminSidebar() {
           icon={Boxes}
           add={{href: "/mimin?tab=add-body-shape", active: isAddBodyShape, label: "Add body shape"}}
         >
-          Body Shapes
+          Body shapes
         </NavLinkWithAdd>
         <NavLink href={"/mimin/atelier" as Route} active={pathname === "/mimin/atelier"} icon={Gauge}>
           Atelier
@@ -337,22 +320,22 @@ export function AdminSidebar() {
           icon={GalleryHorizontal}
           add={{href: "/mimin?tab=add-hero-card", active: isAddHero, label: "Add hero card"}}
         >
-          Hero Cards
+          Hero cards
         </NavLinkWithAdd>
         <NavLink href="/mimin?tab=hero-photos" active={isHeroPhotos} icon={ImageIcon}>
-          Home Photographs
+          Home photographs
         </NavLink>
         <NavLink href="/mimin?tab=banners" active={isBanners} icon={Newspaper}>
-          Editorial Banners
+          Editorial banners
         </NavLink>
         <NavLink href="/mimin?tab=designer-card" active={isDesignerCard} icon={UserRound}>
-          Anita Yan Card
+          Anita Yan card
         </NavLink>
         <NavLink href="/mimin/outlets" active={pathname === "/mimin/outlets"} icon={MapPin}>
           Outlets
         </NavLink>
         <NavLink href="/mimin?tab=contact" active={isContact} icon={Mail}>
-          Contact Details
+          Contact details
         </NavLink>
       </Section>
 
@@ -360,19 +343,15 @@ export function AdminSidebar() {
         {open.activity ? <ActivityFeed variant="compact" limit={6} /> : null}
         <Link
           href={"/mimin/activity" as Route}
-          className="flex min-h-10 items-center justify-center text-[12px] font-medium text-[#6b6b5f] underline underline-offset-2 hover:text-[#344332]"
+          className="flex min-h-10 items-center px-3 text-[13px] font-medium text-forest-600 hover:text-forest-900"
         >
           See all activity
         </Link>
       </Section>
 
-      <div className="pt-3">
-        <button
-          type="button"
-          onClick={() => signOut({callbackUrl: "/mimin"})}
-          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-medium text-[#8a4a3a] transition-colors duration-150 hover:bg-[#f7e9e2]"
-        >
-          <LogOut className="h-4 w-4 shrink-0" />
+      <div className="mt-4 border-t border-[#d9cfc0] pt-4">
+        <button type="button" onClick={() => signOut({callbackUrl: "/mimin"})} className="admin-link text-left">
+          <LogOut aria-hidden />
           Sign out
         </button>
       </div>

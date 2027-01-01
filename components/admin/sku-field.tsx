@@ -80,7 +80,7 @@ export function SkuField({
   if (form.skuLegacyCode) {
     return (
       <div className="space-y-2 text-sm text-forest-700">
-        <span className="muted">SKU</span>
+        <span className="muted">The code on the label (SKU)</span>
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#d4c5ab] bg-[#f7f1e2] px-4 py-3">
           <span className="font-mono text-[15px] tracking-wider text-forest-900">{form.skuLegacyCode}</span>
           <button
@@ -101,7 +101,7 @@ export function SkuField({
 
   return (
     <div className="space-y-2 text-sm text-forest-700">
-      <span className="muted">SKU</span>
+      <span className="muted">The code on the label (SKU)</span>
       <div className="flex flex-wrap items-start gap-x-2 gap-y-3 rounded-lg border px-4 pb-3 pt-3.5 sku-box">
         {readOnly("brand", "brand identifier")}
         <Unit>{readOnly("category", "set automatically from the product category")}</Unit>
@@ -166,8 +166,7 @@ export function SkuField({
         </Unit>
       </div>
       <p className="text-xs leading-relaxed text-forest-500">
-        Brand-Category-Design-Variant | Material | Shape | Size-Serial No. Shaded parts follow your selections; Design,
-        Variant and Serial No. are yours to edit.
+        The shaded parts fill themselves in. Design, Var and Serial No. can be changed.
       </p>
     </div>
   );

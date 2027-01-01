@@ -18,11 +18,12 @@ import {
   sizeLabels
 } from "@/app/catalogue/shop-data";
 import {summarizeBodyShapeDimensions} from "@/lib/body-shapes";
+import {AvailabilityFields} from "./availability";
 import {AdminBodyShape} from "./body-shape-types";
 import {GlassToggle} from "./glass-toggle";
 import {ImageDropzone} from "./image-dropzone";
 import {ProductOptionsCard} from "./product-options-card";
-import {CustomerActivityCard, InventoryCard, PublishCard, SeoCard} from "./product-form-cards";
+import {CustomerActivityCard, PublishCard, SeoCard} from "./product-form-cards";
 import {RichTextEditor} from "./rich-text-editor";
 import {SelectField} from "./select-field";
 import {PillMultiSelect, PillSingleSelect} from "./pill-select";
@@ -83,7 +84,7 @@ function BodyShapeField({
     <label className="block">
       <span className="sr-only">Body</span>
       <SelectField value={bodyShapeId} onChange={onChange}>
-        {!bodyShapeId ? <option value="">— Unassigned, pick a body —</option> : null}
+        {!bodyShapeId ? <option value="">Choose a body</option> : null}
         {active.map((shape) => (
           <option key={shape.id} value={shape.id}>
             {bodyShapeLabel(shape.name)} · {summarizeBodyShapeDimensions(shape)}
@@ -324,7 +325,6 @@ export function ProductForm({
   bodyShapes: AdminBodyShape[];
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [skuError, setSkuError] = useState<string | null>(null);
   const [sizeError, setSizeError] = useState<string | null>(null);
   const showAttributes =
@@ -356,15 +356,14 @@ export function ProductForm({
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="mx-auto max-w-5xl space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} className="max-w-[78rem]">
       <div>
-        <p className="text-xs text-forest-500">
-          Dashboard <span aria-hidden>&gt;</span> Catalogue <span aria-hidden>&gt;</span> Products{" "}
-          <span aria-hidden>&gt;</span> {mode === "create" ? "Add" : "Edit"}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
+        <Link href="/mimin?tab=manage" className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-forest-600 hover:text-forest-900">
+          <ChevronLeft className="h-4 w-4" aria-hidden /> Products
+        </Link>
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <h1 className="font-display text-3xl text-forest-900">{mode === "create" ? "Add Product" : "Edit Product"}</h1>
+            <h1 className="font-display text-3xl text-forest-900">{mode === "create" ? "Add product" : form.name.trim() || "Edit product"}</h1>
             {mode === "edit" ? (
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusPillStyle[form.status]}`}>
                 {statusPillLabel[form.status]}
@@ -398,40 +397,20 @@ export function ProductForm({
             ) : null}
 
             {onDuplicate ? (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setMoreActionsOpen((open) => !open)}
-                  className="glass-btn-secondary rounded-full px-4 py-2.5 text-sm font-medium text-forest-700"
-                >
-                  More actions
-                </button>
-                {moreActionsOpen ? (
-                  <div className="absolute right-0 top-full z-10 mt-2 w-52 rounded-lg border border-[#d9cfc0] bg-[#f7f4ee] py-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.06)]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMoreActionsOpen(false);
-                        onDuplicate();
-                      }}
-                      className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-forest-700 hover:bg-[#eee7d8]"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Duplicate product
-                    </button>
-                  </div>
-                ) : null}
-              </div>
+              <button type="button" onClick={onDuplicate} className="glass-btn-secondary flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium text-forest-700">
+                <Copy className="h-3.5 w-3.5" />
+                Duplicate
+              </button>
             ) : null}
 
             {onNavigate ? (
-              <div className="flex items-center overflow-hidden rounded-full border border-[#cdbfa6]">
+              <div className="glass-btn-secondary flex items-center overflow-hidden rounded-full">
                 <button
                   type="button"
                   onClick={() => onNavigate(-1)}
                   disabled={!hasPrev}
                   aria-label="Previous product"
-                  className="flex h-9 w-9 items-center justify-center text-forest-700 hover:bg-[#eee7d8] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center text-forest-700 hover:bg-[#eee7d8] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -441,7 +420,7 @@ export function ProductForm({
                   onClick={() => onNavigate(1)}
                   disabled={!hasNext}
                   aria-label="Next product"
-                  className="flex h-9 w-9 items-center justify-center text-forest-700 hover:bg-[#eee7d8] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center text-forest-700 hover:bg-[#eee7d8] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -453,7 +432,7 @@ export function ProductForm({
               disabled={submitting}
               className="glass-btn-primary rounded-full px-6 py-2.5 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50 max-lg:hidden"
             >
-              {submitting ? "Saving..." : "Save changes"}
+              {submitting ? "Saving..." : mode === "create" ? "Save product" : "Save changes"}
             </button>
           </div>
         </div>
@@ -465,10 +444,11 @@ export function ProductForm({
           photos, name, attributes, the code they build, price, words, options, making and stock,
           search listing, then status and Save. */}
       <SectionCard
-        title="Product Images & Media"
+        title="Photographs"
+        description="Drag to change the order. The first one is the cover. Square pictures of 2000 × 2000 px work best."
         action={
           <label className="flex cursor-pointer items-center gap-2.5 text-sm text-forest-700">
-            Enable image zoom
+            Customers can zoom in
             <GlassToggle
               checked={form.imageZoomEnabled}
               onChange={(checked) => onChange((prev) => ({...prev, imageZoomEnabled: checked}))}
@@ -477,14 +457,13 @@ export function ProductForm({
           </label>
         }
       >
-        <p className="text-xs text-forest-500">Arrange images to set display order. Recommended size: 2000 x 2000px (1:1).</p>
         <ImageDropzone images={form.images} onImagesChange={(images) => onChange({...form, images})} slug={imageSlug} />
       </SectionCard>
 
-      <SectionCard title="Basic Information">
+      <SectionCard title="Name and category">
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="space-y-2 text-sm text-forest-700">
-            <span className="muted">Product Name</span>
+            <span className="muted">Product name</span>
             <input
               value={form.name}
               onChange={(event) => {
@@ -503,7 +482,7 @@ export function ProductForm({
           </label>
 
           <label className="space-y-2 text-sm text-forest-700">
-            <span className="muted">{product ? "Slug" : "Slug (made on save)"}</span>
+            <span className="muted">{product ? "Web address" : "Web address (made on save)"}</span>
             <input
               value={product?.slug ?? ""}
               readOnly
@@ -546,11 +525,11 @@ export function ProductForm({
       {showAttributes ? (
         <SectionCard
           title="Attributes"
-          description="Physical properties. Material, shape and size also build the SKU; handle does not."
+          description="What the piece is made of, its body and its size. These also build the product code."
           action={
             // The live code, repeated here so it can be watched while the choices are made.
-            <p className="shrink-0 text-right text-xs text-forest-500" aria-live="polite">
-              SKU
+            <p className="text-sm text-forest-600" aria-live="polite">
+              Product code
               <span className="mt-0.5 block font-mono text-sm tracking-wider text-forest-900">
                 {form.skuLegacyCode ?? displaySku(skuPartsFromForm(form, bodyShapes))}
               </span>
@@ -566,14 +545,14 @@ export function ProductForm({
         </SectionCard>
       ) : null}
 
-      <SectionCard title="Product Code">
+      <SectionCard title="Product code">
         <div className="space-y-2">
           <SkuField form={form} bodyShapes={bodyShapes} onChange={onChange} />
           {skuError ? <p data-form-problem className="text-sm font-medium text-red-600">{skuError}</p> : null}
         </div>
       </SectionCard>
 
-      <SectionCard title="Price">
+      <SectionCard title="Price" description="Each currency has its own fixed price. Nothing is converted.">
         {/* Two fixed prices, set by hand: nothing on the site is converted at an exchange rate. */}
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <label className="block space-y-2 text-sm text-forest-700">
@@ -605,15 +584,12 @@ export function ProductForm({
               />
             </div>
           </label>
-          <p className="text-xs text-forest-500 sm:col-span-2">
-            Each currency has its own fixed price. Customers pay exactly the one they choose; nothing is converted.
-          </p>
         </div>
       </SectionCard>
 
       <SectionCard title="Description">
         <label className="block space-y-2 text-sm text-forest-700">
-          <span className="muted">Short Description (optional)</span>
+          <span className="muted">Short description (optional)</span>
           <textarea
             value={form.shortDescription}
             onChange={(event) => onChange({...form, shortDescription: event.target.value.slice(0, 160)})}
@@ -628,7 +604,7 @@ export function ProductForm({
             which here is the toolbar's Bold button. */}
         <div className="block space-y-2 text-sm text-forest-700">
           <span id="product-description-label" className="muted">
-            Product Description (optional)
+            Full description (optional)
           </span>
           <RichTextEditor
             labelledBy="product-description-label"
@@ -639,87 +615,13 @@ export function ProductForm({
         </div>
       </SectionCard>
 
-      <SectionCard title="Customer Choices" description="Switch on only what customers may choose when they buy this product.">
+      <SectionCard title="Customer choices" description="Switch on only what customers may choose when they buy this product.">
         <ProductOptionsCard key={product?.slug ?? "new"} form={form} onChange={onChange} />
       </SectionCard>
 
-      <SectionCard title="Making & Delivery">
-        <div className="space-y-3 text-sm text-forest-700">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1 sm:col-span-2">
-              <span className="muted">Fulfilment</span>
-              <select value={form.fulfilmentType} onChange={(event) => onChange({...form, fulfilmentType: event.target.value})} className={fieldClass}>
-                <option value="made_to_order">Made to order (counts towards the monthly cap)</option>
-                <option value="ready_to_ship">Ready to ship (finished stock, limited by its stock quantity)</option>
-              </select>
-            </label>
-            {form.fulfilmentType === "ready_to_ship" ? (
-              <label className="block space-y-1 sm:col-span-2">
-                <span className="muted">Dispatch note (optional)</span>
-                <input
-                  type="text"
-                  maxLength={160}
-                  value={form.dispatchNote}
-                  onChange={(event) => onChange({...form, dispatchNote: event.target.value})}
-                  className={fieldClass}
-                />
-                <CharCount value={form.dispatchNote} max={160} />
-              </label>
-            ) : null}
-            <label className="block space-y-1">
-              <span className="muted">Limit group</span>
-              <select value={form.capGroup} onChange={(event) => onChange({...form, capGroup: event.target.value})} className={fieldClass}>
-                <option value="">Default for this type ({form.productType === "Dolls" || form.productType === "Accessories" ? "Atelier extras" : "Pieces"})</option>
-                <option value="PIECES">Pieces (counts towards the monthly cap)</option>
-                <option value="ATELIER_EXTRAS">Atelier extras</option>
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="muted">Max per order</span>
-              <input
-                type="number"
-                min={1}
-                inputMode="numeric"
-                value={form.maxPerOrder}
-                onChange={(event) => onChange({...form, maxPerOrder: event.target.value})}
-                className={fieldClass}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="muted">Lead time from (weeks)</span>
-              <input
-                type="number"
-                min={1}
-                inputMode="numeric"
-                value={form.leadTimeWeeksMin}
-                onChange={(event) => onChange({...form, leadTimeWeeksMin: event.target.value})}
-                disabled={form.fulfilmentType === "ready_to_ship"}
-                className={fieldClass}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="muted">Lead time to (weeks)</span>
-              <input
-                type="number"
-                min={1}
-                inputMode="numeric"
-                value={form.leadTimeWeeksMax}
-                onChange={(event) => onChange({...form, leadTimeWeeksMax: event.target.value})}
-                disabled={form.fulfilmentType === "ready_to_ship"}
-                className={fieldClass}
-              />
-            </label>
-          </div>
-          <p className="text-xs text-forest-500">
-            The lead time is shown to customers only when it is filled in. The per-order and monthly limits are set on the Atelier page.
-            {form.fulfilmentType === "ready_to_ship"
-              ? " A ready to ship product is not counted towards the monthly cap, shows no lead time and cannot be ordered beyond its stock quantity, so fill in the stock under Inventory, just below."
-              : ""}
-          </p>
-        </div>
+      <SectionCard title="Availability" description="Whether the piece is finished and in stock, or made once it is ordered.">
+        <AvailabilityFields form={form} onChange={onChange} />
       </SectionCard>
-
-      <InventoryCard form={form} onChange={onChange} />
 
       <SeoCard form={form} onChange={onChange} productUrl={productUrl} />
 
@@ -727,19 +629,19 @@ export function ProductForm({
 
       {errorMessage ? <p role="alert" className="text-sm font-medium text-red-600">{errorMessage}</p> : null}
 
-      <div className="flex flex-wrap gap-3 max-lg:hidden">
+      <div className="flex flex-wrap gap-3 border-t border-[#d4c5ab] py-8 max-lg:hidden">
         <button
           type="submit"
           disabled={submitting}
-          className="glass-btn-primary flex-1 rounded-full px-6 py-4 text-base font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="glass-btn-primary rounded-full px-8 py-3 text-sm font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {submitting ? "Saving..." : mode === "create" ? "Save Product" : "Save changes"}
+          {submitting ? "Saving..." : mode === "create" ? "Save product" : "Save changes"}
         </button>
         {onCancel ? (
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-6 py-4 text-base font-medium text-forest-700"
+            className="glass-btn-secondary rounded-full px-6 py-3 text-sm font-semibold text-forest-800"
           >
             Cancel
           </button>
@@ -749,10 +651,7 @@ export function ProductForm({
       {product ? <CustomerActivityCard product={product} /> : null}
 
       {mode === "edit" && product ? (
-        <SectionCard title="Danger Zone">
-          <p className="text-sm text-forest-600">
-            Same actions as the list view - hiding keeps the product's data and history, deleting removes it for good.
-          </p>
+        <SectionCard title="Hide or delete" description="Hiding keeps the product and its history. Deleting removes it for good.">
           <div className="flex flex-wrap gap-3">
             {product.isActive ? (
               <button
@@ -761,7 +660,7 @@ export function ProductForm({
                 className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium text-forest-700"
               >
                 <Eye className="h-4 w-4" />
-                Hide from storefront
+                Hide from the shop
               </button>
             ) : (
               <button
@@ -770,13 +669,13 @@ export function ProductForm({
                 className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium text-forest-700"
               >
                 <RotateCcw className="h-4 w-4" />
-                Unhide
+                Show in the shop
               </button>
             )}
             <button
               type="button"
               onClick={onDelete}
-              className="button-lift flex items-center gap-2 rounded-full border border-red-300 bg-red-50 px-5 py-3 text-sm font-medium text-red-600"
+              className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium !text-[#a4402b] dark:!text-[#f0a58f]"
             >
               <Trash2 className="h-4 w-4" />
               Delete permanently
@@ -792,7 +691,7 @@ export function ProductForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-full border border-[#cdbfa6] bg-[#fffaf1] px-5 py-3.5 text-base font-medium text-forest-700 active:scale-[0.98]"
+            className="glass-btn-secondary rounded-full px-5 py-3.5 text-base font-medium text-forest-700"
           >
             Cancel
           </button>

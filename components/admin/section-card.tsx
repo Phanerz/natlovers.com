@@ -1,26 +1,16 @@
 import type {ReactNode} from "react";
 
-export function SectionCard({
-  title,
-  description,
-  action,
-  children
-}: {
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
+// One part of a form: its name and a short explanation on the left, its fields on the right, a fine line
+// above it. On smaller screens the name sits on top. The layout is .admin-section in app/admin.css.
+export function SectionCard({title, description, action, children}: {title: string; description?: string; action?: ReactNode; children: ReactNode}) {
   return (
-    <div className="card space-y-6 p-6 sm:p-8">
-      <div className="flex items-start justify-between gap-3 border-b border-[#eadfc9] pb-4">
-        <div className="space-y-1">
-          <h2 className="font-display text-xl text-forest-900">{title}</h2>
-          {description ? <p className="text-xs text-forest-500">{description}</p> : null}
-        </div>
-        {action}
+    <section className="admin-section">
+      <div className="space-y-2">
+        <h2 className="font-display text-forest-900">{title}</h2>
+        {description ? <p className="max-w-prose text-sm text-forest-600">{description}</p> : null}
+        {action ? <div className="pt-1">{action}</div> : null}
       </div>
-      {children}
-    </div>
+      <div className="admin-section-body space-y-6">{children}</div>
+    </section>
   );
 }

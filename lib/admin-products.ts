@@ -1,4 +1,4 @@
-import {DISPATCH_NOTE_MAX, resolveCapGroup, resolveFulfilmentType, type CapGroup, type FulfilmentType} from "@/lib/atelier-limits";
+import {DISPATCH_NOTE_MAX, FULFILMENT_TYPES, availabilityFields, resolveCapGroup, resolveFulfilmentType, type CapGroup, type FulfilmentType} from "@/lib/atelier-limits";
 import {and, desc, eq} from "drizzle-orm";
 import {z} from "zod";
 import {AdminBodyShape, assertBodyShapeExists, getBodyShapeById} from "@/lib/admin-body-shapes";
@@ -115,22 +115,17 @@ function limitFieldsFromForm(formData: FormData, stock: number | null) {
   if (leadTimeWeeksMin != null && leadTimeWeeksMax != null && leadTimeWeeksMin > leadTimeWeeksMax) {
     throw new Error("Lead time (from) cannot be longer than lead time (to).");
   }
-  // Ready to ship is limited by its stock, so it needs a stock quantity. Anything not sent, or not
-  // exactly "ready_to_ship", is made to order.
   const fulfilment = formData.has("fulfilmentType") ? resolveFulfilmentType(String(formData.get("fulfilmentType"))) : null;
-  if (fulfilment === "ready_to_ship" && stock == null) {
-    throw new Error("A ready to ship product needs a stock quantity. Enter it under Inventory.");
-  }
   const note = String(formData.get("dispatchNote") ?? "").trim();
   if (note.length > DISPATCH_NOTE_MAX) {
     throw new Error(`The dispatch note can be at most ${DISPATCH_NOTE_MAX} characters.`);
   }
   return {
-    ...(fulfilment ? {fulfilmentType: fulfilment, dispatchNote: fulfilment === "ready_to_ship" && note ? note : null} : {}),
     capGroup: group === "PIECES" || group === "ATELIER_EXTRAS" ? group : null,
     maxPerOrder: positiveIntOrNull(formData.get("maxPerOrder"), "Max per order"),
-    leadTimeWeeksMin,
-    leadTimeWeeksMax
+    ...(fulfilment
+      ? {...availabilityFields(fulfilment, stock, {min: leadTimeWeeksMin, max: leadTimeWeeksMax}), dispatchNote: fulfilment === "ready_to_ship" && note ? note : null}
+      : {stock, leadTimeWeeksMin, leadTimeWeeksMax})
   };
 }
 
@@ -674,7 +669,6 @@ export async function createProduct(formData: FormData): Promise<AdminProduct> {
       status,
       publishedAt,
       isActive: computeIsActive(status),
-      stock,
       lowStockThreshold,
       allowBackorders: parsed.allowBackorders ?? "deny",
       productCode,
@@ -832,7 +826,7 @@ export async function updateProduct(slug: string, formData: FormData): Promise<A
       ...(parsed.shortDescription !== undefined ? {shortDescription: parsed.shortDescription || null} : {}),
       ...(parsed.productType !== undefined ? {productType: parsed.productType} : {}),
       ...(parsed.subcategory !== undefined ? {subcategory: parsed.subcategory || null} : {}),
-      ...(formData.has("capGroup") ? limitFieldsFromForm(formData, stock) : {}),
+      ...(formData.has("capGroup") ? limitFieldsFromForm(formData, stock) : {stock}),
       ...(parsed.vendor !== undefined ? {vendor: parsed.vendor || null} : {}),
       ...(parsed.metaTitle !== undefined ? {metaTitle: parsed.metaTitle || null} : {}),
       ...(parsed.metaDescription !== undefined ? {metaDescription: parsed.metaDescription || null} : {}),
@@ -852,7 +846,6 @@ export async function updateProduct(slug: string, formData: FormData): Promise<A
       isActive: computeIsActive(status),
       ...(images ? {images} : {}),
       ...(formData.has("imageZoomEnabled") ? {imageZoomEnabled: formData.get("imageZoomEnabled") !== "false"} : {}),
-      stock,
       compareAtPriceIdr,
       priceUsdCents,
       compareAtPriceUsdCents,
@@ -1023,7 +1016,11 @@ export async function saveDraftProduct(slug: string, formData: FormData): Promis
     accessoryCategory: attributes.accessoryCategory,
     tags: parsed.tags ?? existing.tags,
     collections: parsed.collections ?? existing.collections,
-    stock,
+    ...availabilityFields(
+      resolveFulfilmentType(formData.has("fulfilmentType") ? String(formData.get("fulfilmentType")) : existing.fulfilmentType),
+      stock,
+      {min: Number(formData.get("leadTimeWeeksMin")) || existing.leadTimeWeeksMin, max: Number(formData.get("leadTimeWeeksMax")) || existing.leadTimeWeeksMax}
+    ),
     lowStockThreshold,
     allowBackorders: (parsed.allowBackorders as BackorderPolicy | undefined) ?? (existing.allowBackorders as BackorderPolicy),
     productCode,
@@ -1084,6 +1081,31 @@ export async function setProductActive(slug: string, isActive: boolean): Promise
   if (!row) {
     throw new Error("Product not found.");
   }
+  invalidateTtlCache("dashboard-stats");
+  return toAdminProduct(row, await getBodyShapeById(row.bodyShapeId));
+}
+
+const availabilityInput = z.object({
+  type: z.enum(FULFILMENT_TYPES, {errorMap: () => ({message: "Choose Ready Stock or Open Order."})}),
+  quantity: z.number({invalid_type_error: "The quantity must be a whole number."}).int("The quantity must be a whole number.").min(0, "The quantity cannot be below 0.").max(9999, "The quantity can be at most 9,999.").optional()
+});
+
+// The Ready Stock / Open Order switch in the product list. It changes nothing else about the product,
+// and an open order keeps the waiting time it already had.
+export async function setProductAvailability(slug: string, input: unknown): Promise<AdminProduct> {
+  const parsed = availabilityInput.safeParse(input);
+  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Choose Ready Stock or Open Order.");
+  const [existing] = await db
+    .select({min: products.leadTimeWeeksMin, max: products.leadTimeWeeksMax})
+    .from(products)
+    .where(eq(products.slug, slug));
+  if (!existing) throw new Error("Product not found.");
+  const [row] = await db
+    .update(products)
+    .set({...availabilityFields(parsed.data.type, parsed.data.quantity ?? null, existing), updatedAt: new Date()})
+    .where(eq(products.slug, slug))
+    .returning();
+  if (!row) throw new Error("Product not found.");
   invalidateTtlCache("dashboard-stats");
   return toAdminProduct(row, await getBodyShapeById(row.bodyShapeId));
 }

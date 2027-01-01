@@ -11,6 +11,10 @@ import {OrderTotal, useMoney, withRate} from "@/components/money";
 import {formatSerial} from "@/lib/sale-shared";
 import {Toast, ToastState} from "./toast";
 import {useConfirm} from "./use-confirm";
+import {Dropdown} from "@/components/stockist/glass";
+import {mainButton, quietButton} from "@/components/stockist/ui";
+
+const rowButton = "!px-4 !py-2 !text-[0.8125rem] whitespace-nowrap";
 
 type AdminOrderItem = {id?: string; slug: string; name: string; priceIdr: number; quantity: number; config?: unknown; addons?: AddonOrderLine[]};
 
@@ -68,7 +72,7 @@ function StatusBadge({status}: {status: string}) {
 }
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleDateString(undefined, {dateStyle: "medium"});
+  return new Date(value).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
 }
 
 const stageNames: Record<string, string> = {received: "Received", in_atelier: "In the atelier", finishing: "Finishing", shipped: "Shipped"};
@@ -87,23 +91,21 @@ function StageControl({
 }) {
   const [notify, setNotify] = useState(true);
   return (
-    <div className="mt-2 space-y-1">
-      <label className="block text-[11px] text-forest-500">
-        Production stage
-        <select
-          value={order.fulfilmentStage}
-          disabled={busy || order.status === "fulfilled"}
-          onChange={(event) => (event.target.value === "shipped" ? onShip() : onChange(event.target.value, notify))}
-          className="mt-0.5 block w-full rounded-full border border-[#d4c5ab] bg-white px-3 py-1.5 text-xs text-forest-900 outline-none focus:border-forest-400 disabled:opacity-60"
-        >
-          <option value="received">Received</option>
-          <option value="in_atelier">In the atelier</option>
-          <option value="finishing">Finishing</option>
-          <option value="shipped">Shipped (add tracking)</option>
-        </select>
-      </label>
+    <div className="mt-3 w-48 space-y-2 max-md:w-full">
+      <Dropdown
+        label="Production stage"
+        options={[
+          {value: "received", label: "Received"},
+          {value: "in_atelier", label: "In the atelier"},
+          {value: "finishing", label: "Finishing"},
+          {value: "shipped", label: "Shipped", note: order.status === "fulfilled" ? undefined : "Asks for the tracking number"}
+        ]}
+        value={order.fulfilmentStage}
+        disabled={busy || order.status === "fulfilled"}
+        onChange={(stage) => (stage === "shipped" ? onShip() : onChange(stage, notify))}
+      />
       {order.status === "paid" ? (
-        <label className="flex items-center gap-1.5 text-[11px] text-forest-600">
+        <label className="flex items-center gap-2 text-[0.8125rem] text-forest-600">
           <input type="checkbox" checked={notify} onChange={(event) => setNotify(event.target.checked)} /> Email the customer
         </label>
       ) : null}
@@ -117,29 +119,31 @@ function TrackingForm({order, onSave, saving}: {order: AdminOrder; onSave: (cour
   const [notify, setNotify] = useState(true);
 
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
+    <div className="mt-3 grid w-48 gap-2 max-md:w-full">
       <input
         value={courier}
         onChange={(event) => setCourier(event.target.value)}
-        placeholder="Courier (e.g. JNE)"
-        className="w-32 rounded-full border border-[#d4c5ab] bg-white px-3 py-1.5 text-xs text-forest-900 outline-none focus:border-forest-400"
+        aria-label="Courier"
+        placeholder="Courier, e.g. JNE"
+        className="w-full rounded-lg border border-[#d4c5ab] bg-white px-3 py-2 text-sm text-forest-900 outline-none focus:border-forest-400"
       />
       <input
         value={trackingNumber}
         onChange={(event) => setTrackingNumber(event.target.value)}
+        aria-label="Tracking number"
         placeholder="Tracking number"
-        className="w-36 rounded-full border border-[#d4c5ab] bg-white px-3 py-1.5 text-xs text-forest-900 outline-none focus:border-forest-400"
+        className="w-full rounded-lg border border-[#d4c5ab] bg-white px-3 py-2 text-sm text-forest-900 outline-none focus:border-forest-400"
       />
-      <label className="flex items-center gap-1.5 text-[11px] text-forest-600">
+      <label className="flex items-center gap-2 text-[0.8125rem] text-forest-600">
         <input type="checkbox" checked={notify} onChange={(event) => setNotify(event.target.checked)} /> Email the customer
       </label>
       <button
         type="button"
         disabled={saving || !courier.trim() || !trackingNumber.trim()}
         onClick={() => onSave(courier, trackingNumber, notify)}
-        className="glass-btn-primary rounded-full px-3 py-1.5 text-xs font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+        className={`${mainButton} ${rowButton}`}
       >
-        {saving ? "Saving..." : order.status === "fulfilled" ? "Update" : "Mark Shipped"}
+        {saving ? "Saving..." : order.status === "fulfilled" ? "Update" : "Mark as shipped"}
       </button>
     </div>
   );
@@ -311,29 +315,29 @@ export function ManageOrdersPanel() {
 
   return (
     <div className="card space-y-5 p-6 sm:p-8">
-      <h2 className="font-display text-2xl text-forest-900">Orders ({orders.length})</h2>
-
       {loading ? (
         <p className="py-10 text-center text-sm text-forest-600">Loading orders...</p>
       ) : pageItems.length ? (
         <div className="overflow-x-auto">
-          <table className="stack-table w-full min-w-[820px] border-collapse text-sm">
+          <table className="stack-table w-full min-w-[700px] border-collapse text-sm">
             <thead>
-              <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-forest-500">
+              <tr className="text-left text-[0.8125rem] font-medium text-forest-600">
                 <th className="pb-3 pr-3">Order</th>
                 <th className="pb-3 pr-3">Customer</th>
                 <th className="pb-3 pr-3">Items</th>
                 <th className="pb-3 pr-3">Total</th>
                 <th className="pb-3 pr-3">Status</th>
-                <th className="pb-3 pr-3">Date</th>
-                <th className="pb-3 text-right">Actions</th>
+                <th className="relative pb-3 text-right"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {pageItems.map((order) => (
                 <tr key={order.id} className="border-t border-[#e7ddc6] align-top">
-                  <td data-stack="lead" className="py-3 pr-3 font-display text-base text-forest-900">{order.orderRef}</td>
-                  <td data-label="Customer" className="py-3 pr-3 text-forest-700">
+                  <td data-stack="lead" className="py-4 pr-4 whitespace-nowrap font-semibold text-forest-900">
+                    {order.orderRef}
+                    <span className="block text-[0.8125rem] font-normal text-forest-600">{formatDate(order.createdAt)}</span>
+                  </td>
+                  <td data-label="Customer" className="py-4 pr-4 text-forest-700">
                     <div>{order.customerName ?? "-"}</div>
                     <div className="text-xs text-forest-500">{order.customerEmail ?? "-"}</div>
                     {order.shippingPhone ? (
@@ -348,7 +352,7 @@ export function ManageOrdersPanel() {
                       </a>
                     ) : null}
                   </td>
-                  <td data-label="Items" className="py-3 pr-3 text-forest-700">
+                  <td data-label="Items" className="py-4 pr-4 text-forest-700">
                     <ul className="space-y-0.5">
                       {order.items.map((item) => (
                         <li key={item.id ?? item.slug}>
@@ -365,16 +369,16 @@ export function ManageOrdersPanel() {
                       ))}
                     </ul>
                   </td>
-                  <td data-label="Total" className="py-3 pr-3 whitespace-nowrap text-forest-700">
+                  <td data-label="Total" className="py-4 pr-4 whitespace-nowrap text-forest-700">
                     <span>
                       <OrderTotal order={order} />
                     </span>
                   </td>
-                  <td data-label="Status" className="py-3 pr-3">
+                  <td data-label="Status" className="py-4 pr-4">
                     <StatusBadge status={order.status} />
                     {order.status !== "pending_transfer" && order.confirmedByEmail ? (
-                      <p className="mt-1.5 text-[11px] leading-tight text-forest-500">
-                        confirmed by {order.confirmedByEmail}
+                      <p className="mt-1.5 text-xs leading-snug text-forest-500">
+                        Confirmed by {order.confirmedByEmail}
                         {order.confirmedAt ? (
                           <>
                             <br />
@@ -384,12 +388,12 @@ export function ManageOrdersPanel() {
                       </p>
                     ) : null}
                     {order.status === "fulfilled" && order.trackingCourier ? (
-                      <p className="mt-1 text-[11px] leading-tight text-forest-600">
+                      <p className="mt-1 text-xs leading-snug text-forest-600">
                         {order.trackingCourier} · {order.trackingNumber}
                       </p>
                     ) : null}
                     {order.status === "pending_transfer" && order.expiresAt ? (
-                      <p className="mt-1.5 text-[11px] leading-tight text-forest-500">held until {new Date(order.expiresAt).toLocaleString("en-GB", {dateStyle: "medium", timeStyle: "short"})}</p>
+                      <p className="mt-1.5 text-xs leading-snug text-forest-500">Held until {new Date(order.expiresAt).toLocaleString("en-GB", {dateStyle: "medium", timeStyle: "short"})}</p>
                     ) : null}
                     {order.status === "paid" || order.status === "fulfilled" ? (
                       <StageControl order={order} busy={busyId === order.id} onChange={(stage, notify) => changeStage(order, stage, notify)} onShip={() => setTrackingOpenId(order.id)} />
@@ -402,24 +406,23 @@ export function ManageOrdersPanel() {
                       />
                     ) : null}
                   </td>
-                  <td data-label="Date" className="py-3 pr-3 whitespace-nowrap text-forest-600">{formatDate(order.createdAt)}</td>
-                  <td data-stack="actions" className="py-3 text-right">
+                  <td data-stack="actions" className="py-4 text-right">
                     <div className="flex flex-col items-end gap-1.5">
                       {order.status === "pending_transfer" ? (
                         <button
                           type="button"
                           disabled={busyId === order.id}
                           onClick={() => markPaid(order)}
-                          className="glass-btn-primary rounded-full px-4 py-2 text-xs font-semibold text-sand-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          className={`${mainButton} ${rowButton}`}
                         >
-                          {busyId === order.id ? "Marking..." : "Mark as Paid"}
+                          {busyId === order.id ? "Marking..." : "Mark as paid"}
                         </button>
                       ) : null}
                       {(order.status === "paid" || order.status === "fulfilled") && trackingOpenId !== order.id ? (
                         <button
                           type="button"
                           onClick={() => setTrackingOpenId(order.id)}
-                          className="rounded-full border border-[#d4c5ab] px-4 py-2 text-xs font-semibold text-forest-700"
+                          className={`${quietButton} ${rowButton}`}
                         >
                           {order.status === "fulfilled" ? "Edit tracking" : "Add tracking"}
                         </button>
@@ -429,9 +432,9 @@ export function ManageOrdersPanel() {
                           type="button"
                           disabled={busyId === order.id}
                           onClick={() => extendHold(order)}
-                          className="rounded-full border border-[#d4c5ab] px-4 py-2 text-xs font-semibold text-forest-700 disabled:opacity-50"
+                          className={`${quietButton} ${rowButton}`}
                         >
-                          Extend hold (72 hours)
+                          Hold 72 hours more
                         </button>
                       ) : null}
                       {order.status === "pending_transfer" ? (
@@ -439,19 +442,10 @@ export function ManageOrdersPanel() {
                           type="button"
                           disabled={busyId === order.id}
                           onClick={() => cancelOrder(order)}
-                          className="text-xs font-medium text-red-700 hover:text-red-900 disabled:opacity-50"
+                          className="px-4 py-1.5 text-[0.8125rem] font-medium text-red-700 hover:text-red-900 disabled:opacity-50"
                         >
                           Cancel order
                         </button>
-                      ) : order.status === "paid" || order.status === "fulfilled" ? (
-                        <div className="text-right">
-                          <button type="button" disabled aria-describedby={`cancel-note-${order.id}`} className="text-xs font-medium text-forest-400 opacity-60">
-                            Cancel order
-                          </button>
-                          <p id={`cancel-note-${order.id}`} className="mt-0.5 max-w-[11rem] text-[11px] leading-tight text-forest-500">
-                            A paid order cannot be cancelled here.
-                          </p>
-                        </div>
                       ) : null}
                     </div>
                   </td>

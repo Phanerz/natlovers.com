@@ -3,7 +3,7 @@
 import Image from "next/image";
 import {useRouter} from "next/navigation";
 import {useMemo, useState} from "react";
-import {Mail, MessageCircle, Search, Users} from "lucide-react";
+import {Mail, MessageCircle, Search} from "lucide-react";
 import {CustomerListRow} from "@/lib/customers";
 
 function formatDate(iso: string): string {
@@ -50,14 +50,14 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
 
   return (
     <div className="card space-y-5 p-6 sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl text-forest-900">Customers ({customers.length})</h2>
-        <div className="relative w-full max-w-xs">
+      <div>
+        <div className="relative max-w-sm">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-400" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search customers..."
+            aria-label="Search customers"
+            placeholder="Search"
             className="w-full rounded-full border border-[#d4c5ab] bg-[#fffdf9] py-2.5 pl-11 pr-4 text-sm text-forest-900 outline-none focus:border-forest-400"
           />
         </div>
@@ -67,10 +67,10 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
         <div className="overflow-x-auto">
           <table className="stack-table w-full min-w-[760px] border-collapse text-sm">
             <thead>
-              <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.18em] text-forest-500">
+              <tr className="text-left text-[0.8125rem] font-medium text-forest-600">
                 <th className="pb-3 pr-3">Customer</th>
                 <th className="pb-3 pr-3">Contact</th>
-                <th className="pb-3 pr-3">First Order</th>
+                <th className="pb-3 pr-3">First order</th>
                 <th className="pb-3 pr-3">Orders</th>
                 <th className="pb-3 pr-3">Location</th>
               </tr>
@@ -85,7 +85,7 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                   <td data-stack="lead" className="py-3 pr-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={customer.name} email={customer.email} image={customer.image} />
-                      <span className="font-display text-base text-forest-900">{customer.name ?? "-"}</span>
+                      <span className="font-semibold text-forest-900">{customer.name ?? "-"}</span>
                     </div>
                   </td>
                   <td data-label="Contact" className="py-3 pr-3">
@@ -132,12 +132,7 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
       ) : customers.length ? (
         <p className="py-10 text-center text-sm text-forest-600">No customers match &quot;{query}&quot;.</p>
       ) : (
-        <div className="flex flex-col items-center gap-3 py-10 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#eee4cd] text-forest-700">
-            <Users className="h-5 w-5" />
-          </div>
-          <p className="text-sm text-forest-600">No customers yet.</p>
-        </div>
+        <p className="py-10 text-center text-sm text-forest-600">No customers yet.</p>
       )}
     </div>
   );

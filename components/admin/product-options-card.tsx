@@ -135,7 +135,7 @@ function PartList({parts, onChange}: {parts: Part[]; onChange: (next: Part[]) =>
   return (
     <div className="space-y-4">
       {parts.map((part, index) => (
-        <div key={part.id} className="space-y-4 rounded-xl border border-[#d4c5ab] p-4">
+        <div key={part.id} className="space-y-4 border-b border-[#d4c5ab] pb-6">
           <div className="flex items-end gap-3">
             <label className="block min-w-0 flex-1">
               <span className="text-sm text-forest-700">Name of the part</span>

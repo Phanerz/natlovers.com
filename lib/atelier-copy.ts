@@ -19,20 +19,28 @@ function numberWord(value: number, lang: Lang) {
   return words[value] ?? String(value);
 }
 
+// "two weeks", "two to three weeks", "dua minggu".
+export function weeksInWords(min: number, max: number, lang: Lang): string {
+  const range = min === max ? numberWord(min, lang) : `${numberWord(min, lang)} ${lang === "id" ? "sampai" : "to"} ${numberWord(max, lang)}`;
+  return `${range} ${lang === "id" ? "minggu" : max === 1 ? "week" : "weeks"}`;
+}
+
 export const copy = {
   en: {
     madeInSmallNumbers: "Made in small numbers, each piece by one pair of hands.",
-    readyToShip: "Ready to ship",
+    openOrder: "Made to order",
+    openOrderText: (min: number, max: number) =>
+      `Your piece is begun once your order is confirmed, and made entirely by hand in our atelier. Please allow around ${weeksInWords(min, max, "en")}.`,
+    openOrderShort: (min: number, max: number) => `Made to order, in around ${weeksInWords(min, max, "en")}`,
+    readyToShip: "Available now",
+    readyText: "A finished piece, ready to leave our atelier.",
     soldOut: "Sold out",
     stockLimit: (available: number) =>
       available <= 0
         ? "This piece is sold out for now."
         : `Only ${numberWord(available, "en")} of these ${available === 1 ? "is" : "are"} ready to ship.`,
     shipsTogether: "Your bag ships together, once the longest-made piece is ready.",
-    readyIn: (min: number, max: number) =>
-      min === max
-        ? `Made for you by hand. Ready in approximately ${min} ${min === 1 ? "week" : "weeks"}.`
-        : `Made for you by hand. Ready in approximately ${min} to ${max} weeks.`,
+    readyIn: (min: number, max: number) => `Made for you by hand, in around ${weeksInWords(min, max, "en")}.`,
     monthFull: (month: string) => `Our atelier has reached its limit for this month. Next available in ${month}.`,
     joinWaitingList: "Join the waiting list",
     waitingListIntro: "Leave your email and we will write to you once the atelier opens again. Nothing else will be sent.",
@@ -60,17 +68,19 @@ export const copy = {
   },
   id: {
     madeInSmallNumbers: "Dibuat dalam jumlah kecil, setiap karya oleh sepasang tangan.",
-    readyToShip: "Siap dikirim",
+    openOrder: "Dibuat sesuai pesanan",
+    openOrderText: (min: number, max: number) =>
+      `Karya Anda mulai dibuat setelah pesanan dikonfirmasi, seluruhnya dengan tangan di atelier kami. Mohon menunggu sekitar ${weeksInWords(min, max, "id")}.`,
+    openOrderShort: (min: number, max: number) => `Dibuat sesuai pesanan, sekitar ${weeksInWords(min, max, "id")}`,
+    readyToShip: "Tersedia sekarang",
+    readyText: "Karya yang sudah selesai dan siap dikirim dari atelier kami.",
     soldOut: "Habis terjual",
     stockLimit: (available: number) =>
       available <= 0
         ? "Karya ini sedang habis terjual."
         : `Hanya ${numberWord(available, "id")} buah yang siap dikirim.`,
     shipsTogether: "Tas Anda dikirim bersamaan, setelah karya yang paling lama dibuat selesai.",
-    readyIn: (min: number, max: number) =>
-      min === max
-        ? `Dibuat untuk Anda dengan tangan. Siap dalam sekitar ${min} minggu.`
-        : `Dibuat untuk Anda dengan tangan. Siap dalam sekitar ${min} sampai ${max} minggu.`,
+    readyIn: (min: number, max: number) => `Dibuat untuk Anda dengan tangan, dalam sekitar ${weeksInWords(min, max, "id")}.`,
     monthFull: (month: string) => `Atelier kami telah mencapai batas untuk bulan ini. Tersedia kembali pada ${month}.`,
     joinWaitingList: "Gabung daftar tunggu",
     waitingListIntro: "Tinggalkan email Anda dan kami akan menulis kepada Anda saat atelier kembali dibuka. Tidak ada email lain yang dikirim.",

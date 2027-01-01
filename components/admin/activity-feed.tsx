@@ -1,9 +1,10 @@
 "use client";
 
+import {GlassTabs} from "@/components/stockist/glass";
 import Link from "next/link";
 import type {Route} from "next";
 import {useCallback, useEffect, useMemo, useState} from "react";
-import {Heart, Receipt, ShoppingBag, Sparkles} from "lucide-react";
+import {Heart, Receipt, ShoppingBag} from "lucide-react";
 import type {ActivityItem, ActivityKind, ActivityResult} from "@/lib/activity";
 
 // A live feed of what customers are doing: ordered, put in a bag, liked. One component,
@@ -70,7 +71,7 @@ function Row({item, variant, showProduct}: {item: ActivityItem; variant: Variant
         <Avatar customer={item.customer} size={size} />
         <span
           aria-hidden
-          className={`absolute -bottom-1 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full ring-2 ring-[#fffaf1] dark:ring-[#3e3b2e] ${kind.tint}`}
+          className={`absolute -bottom-1 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full ring-2 ring-[#fffdf8] dark:ring-[#1b1e16] ${kind.tint}`}
         >
           <Icon className="h-2.5 w-2.5" strokeWidth={2.6} />
         </span>
@@ -89,7 +90,7 @@ function Row({item, variant, showProduct}: {item: ActivityItem; variant: Variant
       <span className="flex-none self-start pt-0.5 text-[11px] text-forest-500">{timeAgo(item.at)}</span>
     </>
   );
-  const className = `flex items-center gap-3 rounded-xl ${variant === "compact" ? "px-1.5 py-1.5" : "px-2 py-2.5"} transition-colors hover:bg-black/5`;
+  const className = `flex items-center gap-3 rounded-xl ${variant === "compact" ? "px-1.5 py-1.5" : "px-2 py-2.5"} transition-colors hover:bg-[rgba(140,124,84,0.09)]`;
   return item.customer.id ? (
     <Link href={`/mimin/customers/${item.customer.id}` as Route} className={className}>
       {body}
@@ -147,23 +148,13 @@ export function ActivityFeed({
 
   return (
     <div>
-      <div role="tablist" aria-label="Activity type" className={compact ? "grid grid-cols-4 gap-1" : "flex flex-wrap gap-1.5"}>
-        {tabs.map(({key, label, count}) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`rounded-full border py-1 font-medium transition-colors ${compact ? "px-0 text-center text-[11px]" : "px-2.5 text-xs"} ${
-              tab === key ? "border-transparent bg-forest-900 text-white" : "border-[#d4c5ab] text-forest-700 hover:border-forest-400"
-            }`}
-          >
-            {label}
-            {count !== null && !compact ? <span className="ml-1 opacity-70">{count}</span> : null}
-          </button>
-        ))}
-      </div>
+      <GlassTabs
+        label="Activity type"
+        className={compact ? "text-[11px]" : "max-w-xl text-xs"}
+        value={tab}
+        onChange={setTab}
+        options={tabs.map(({key, label, count}) => ({value: key, label: count !== null && !compact ? `${label} ${count}` : label}))}
+      />
 
       <div className={compact ? "mt-2" : "mt-3"}>
         {error ? (
@@ -173,12 +164,9 @@ export function ActivityFeed({
         ) : null}
         {!data && !error ? <p className="px-1 py-3 text-xs text-forest-600">Loading activity...</p> : null}
         {data && shown.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#d4c5ab] px-4 py-6 text-center">
-            <Sparkles className="h-5 w-5 text-forest-500" aria-hidden />
-            <p className="text-xs text-forest-600">
+          <p className="py-4 text-sm text-forest-600">
               {productSlug ? "Nothing yet. When someone orders, bags or likes this piece, it shows up here." : "Nothing yet. Orders, bags and likes will appear here as they happen."}
-            </p>
-          </div>
+          </p>
         ) : null}
         {shown.length ? (
           <ul className={variant === "page" ? "divide-y divide-[#d4c5ab]/40" : "space-y-0.5"}>

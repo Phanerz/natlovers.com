@@ -1,6 +1,6 @@
+import {PageHead} from "@/components/stockist/ui";
 import {ActivityFeed} from "@/components/admin/activity-feed";
 import {getVisitorCountries} from "@/lib/activity";
-import {getSession} from "@/lib/auth";
 
 // Auth is already gated by app/mimin/layout.tsx.
 export const dynamic = "force-dynamic";
@@ -14,17 +14,12 @@ function countryName(code: string) {
 }
 
 export default async function ActivityPage() {
-  const session = await getSession();
   const countries = await getVisitorCountries();
   const total = countries.reduce((sum, row) => sum + row.visits, 0);
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="muted">Admin, {session?.user?.email ?? ""}</p>
-        <h1 className="mt-2 font-display text-3xl text-forest-900">Customer Activity</h1>
-        <p className="mt-1 text-sm text-forest-700">What customers have lately ordered, put in their bag, or liked. It refreshes by itself.</p>
-      </div>
+      <PageHead title="Customer activity" intro="What customers have lately ordered, put in their bag, or liked. It refreshes by itself." />
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <section className="card p-5 sm:p-6">
@@ -36,13 +31,13 @@ export default async function ActivityPage() {
 
         <section className="card h-fit space-y-3 p-5 sm:p-6">
           <div>
-            <h2 className="font-display text-xl text-forest-900">New Visitor Sources</h2>
+            <h2 className="font-display text-xl text-forest-900">Where new visitors come from</h2>
             <p className="mt-1 text-sm text-forest-600">
               Last 30 days. Counted once per new device, only for visitors who allowed Analytics in the cookie notice. No names or identifiers are kept.
             </p>
           </div>
           {countries.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-[#d4c5ab] px-4 py-5 text-center text-sm text-forest-600">No visits recorded yet.</p>
+            <p className="py-3 text-sm text-forest-600">No visits recorded yet.</p>
           ) : (
             <ul className="space-y-2">
               {countries.map((row) => (
@@ -52,7 +47,7 @@ export default async function ActivityPage() {
                     <span className="text-forest-600">{row.visits}</span>
                   </div>
                   <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-black/10">
-                    <div className="h-full rounded-full bg-forest-700" style={{width: `${Math.max(4, (row.visits / total) * 100)}%`}} />
+                    <div className="h-full rounded-full" style={{background: "var(--ad-chart)", width: `${Math.max(4, (row.visits / total) * 100)}%`}} />
                   </div>
                 </li>
               ))}

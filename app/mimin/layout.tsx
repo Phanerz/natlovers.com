@@ -1,3 +1,4 @@
+import "@/app/admin.css";
 import {after} from "next/server";
 import {AdminSidebar} from "@/components/admin/admin-sidebar";
 import {AdminSignIn} from "@/components/admin/admin-sign-in";
@@ -35,10 +36,10 @@ export default async function MiminLayout({children}: {children: React.ReactNode
   // site. Still capped, not unbounded, so a 4K/ultrawide display doesn't
   // stretch the grid absurdly thin.
   return (
-    <main className="admin-shell mx-auto w-full max-w-[1800px] px-4 py-6 sm:px-6 sm:py-16 lg:px-8">
-      <div className="flex flex-col gap-6 lg:flex-row">
+    <main className="admin-shell mx-auto w-full px-4 py-5 sm:px-6 lg:px-8">
+      <div className="admin-frame">
         <AdminSidebar />
-        <div className="min-w-0 flex-1">{children}</div>
+        <div className="admin-page min-w-0">{children}</div>
       </div>
     </main>
   );
