@@ -1,10 +1,10 @@
-import {getBestSellingProducts, getDashboardStats, getRecentOrders, getSalesSeries, getSidebarBadgeCounts} from "../lib/dashboard-stats";
+import {getBestSellingProducts, getDashboardStats, getRecentOrders, getSidebarBadgeCounts} from "../lib/dashboard-stats";
 
 // Mirrors exactly what one /mimin page load fires: AdminSidebar's own
 // useEffect fetch (now the lightweight sidebar-badges path) running
 // concurrently with DashboardHome's fetch, which itself hits
 // /api/admin/dashboard-stats's sequential internal chain (getDashboardStats
-// -> getSalesSeries -> getRecentOrders -> getBestSellingProducts, per that
+// -> getRecentOrders -> getBestSellingProducts, per that
 // route's own deliberate sequencing).
 async function simulateMiminPageLoad(tabLabel: string) {
   const start = performance.now();
@@ -12,7 +12,6 @@ async function simulateMiminPageLoad(tabLabel: string) {
     getSidebarBadgeCounts(),
     (async () => {
       await getDashboardStats("all");
-      await getSalesSeries("all");
       await getRecentOrders(5);
       await getBestSellingProducts(5);
     })()

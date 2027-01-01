@@ -1,12 +1,7 @@
 import {NextRequest, NextResponse} from "next/server";
-import {DateRangeKey, getBestSellingProducts, getDashboardStats, getRecentOrders, getSalesSeries} from "@/lib/dashboard-stats";
+import {getBestSellingProducts, getDashboardStats, getRecentOrders} from "@/lib/dashboard-stats";
+import {isSalesPeriod} from "@/lib/sales-periods";
 import {getSession, isAdminEmail} from "@/lib/auth";
-
-const validRanges: DateRangeKey[] = ["today", "7d", "month", "year", "all"];
-
-function parseRange(value: string | null): DateRangeKey {
-  return validRanges.includes(value as DateRangeKey) ? (value as DateRangeKey) : "all";
-}
 
 export async function GET(request: NextRequest) {
   const session = await getSession();
@@ -14,7 +9,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({error: "Unauthorized."}, {status: 401});
   }
 
-  const range = parseRange(request.nextUrl.searchParams.get("range"));
+  const asked = request.nextUrl.searchParams.get("range");
+  const range = isSalesPeriod(asked) ? asked : "all";
 
   try {
     // Sequential rather than Promise.all: getDashboardStats alone already
@@ -24,10 +20,9 @@ export async function GET(request: NextRequest) {
     // pooler  -  better to trade a little latency for not being the request
     // that tips a contended pool over into everyone queuing.
     const stats = await getDashboardStats(range);
-    const salesSeries = await getSalesSeries(range);
     const recentOrders = await getRecentOrders(5);
     const bestSellingProducts = await getBestSellingProducts(5);
-    return NextResponse.json({...stats, salesSeries, recentOrders, bestSellingProducts});
+    return NextResponse.json({...stats, recentOrders, bestSellingProducts});
   } catch (error) {
     console.error("Failed to load dashboard stats:", error);
     return NextResponse.json({error: "Could not load dashboard stats."}, {status: 500});

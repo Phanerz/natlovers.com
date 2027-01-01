@@ -21,7 +21,7 @@ export default async function ActivityPage() {
 
   return (
     <div className="space-y-6">
-      <PageHead title="Customer activity" intro="What customers have lately ordered, put in their bag, or liked. It refreshes by itself." />
+      <PageHead title="Customer activity" intro="What customers ordered, have in their bag, or liked. It refreshes by itself." />
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <section className="card p-5 sm:p-6">

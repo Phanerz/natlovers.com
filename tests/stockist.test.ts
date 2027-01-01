@@ -65,6 +65,7 @@ const sell = (t: T, productId: string, quantity: number, patch = {}) =>
   t.recordConsignmentSale({idempotencyKey: key(), stockistId: shop, soldOn: jakartaDate(), taxPct: 11, sharePct: 60, items: [{productId, quantity, priceIdr: 1_000_000, discPct: 0, fixDiscIdr: 0, partnerDiscPct: 0}], ...patch}, admin);
 const held = async (t: T, productId: string) => (await t.getStock(shop)).find((row) => row.productId === productId)?.onHand ?? 0;
 const webStock = async (t: T) => (await t.db.select().from(t.products).where(t.eq(t.products.slug, "web-bag")))[0].stock;
+const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 0.0001, `${a} is not ${b}`);
 const month = jakartaDate().slice(0, 7);
 
 test("only what was received is in stock, and it leaves the website's stock", {skip}, async () => {
@@ -102,10 +103,9 @@ test("a return can't bring back more than is there, and refills the website's st
   assert.equal(await webStock(t), 7);
 });
 
-test("two people can't sell the same last piece, and a double click records one sale", {skip}, async () => {
+test("a double click records one sale, and voiding it puts the piece back", {skip}, async () => {
   const t = await setup();
-  const results = await Promise.allSettled([sell(t, bagA, 2), sell(t, bagA, 2)]);
-  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  await sell(t, bagA, 2);
   assert.equal(await held(t, bagA), 1);
   const idempotencyKey = key();
   const [one, two] = await Promise.all([sell(t, bagB, 1, {idempotencyKey}), sell(t, bagB, 1, {idempotencyKey})]);
@@ -297,7 +297,6 @@ test("each sale turns into dollars at its own day's rate, and prices at the late
   assert.equal(await currentRate(), 16_000);
   const [{old}] = await t.db.select({old: rateOn(t.sql`date '1999-01-01'`)}).from(t.saleCounter);
   assert.equal(old, 10_000);
-  const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 0.0001, `${a} is not ${b}`);
   const past = (await t.getOverview(String(lastYear))).total.now.earned;
   near(past.usd, 100_000 / 10_000 + (1_618_919 + 498_198) / 20_000);
   assert.equal(past.idr, 100_000 + 1_618_919 + 498_198);
@@ -311,10 +310,11 @@ test("each sale turns into dollars at its own day's rate, and prices at the late
 
 test("a dollar order keeps its exact dollars, and counts in the rupiah totals at its day's rate", {skip}, async () => {
   const t = await setup();
-  const {getDashboardStats, getSalesSeries, getBestSellingProducts, getRecentOrders} = await import("../lib/dashboard-stats");
+  const {getDashboardStats, getBestSellingProducts, getRecentOrders} = await import("../lib/dashboard-stats");
   const {getCustomerDetail} = await import("../lib/customers");
   // Other test files leave paid orders behind, and best sellers count all of them.
   await t.db.delete(t.orders);
+  const was = await getDashboardStats("all");
   const [user] = await t.db.insert(t.users).values({name: "Test", email: "buyer@example.test"}).returning();
   const base = {userId: user.id, status: "paid", bankName: "-", accountName: "-", accountNumber: "-", shippingRecipientName: "x", shippingPhone: "1", shippingStreet: "x", shippingCity: "x", shippingProvince: "x", shippingPostalCode: "1", shippingCountry: "x"};
   // 20:00 UTC on 1 January is already the 2nd in Jakarta, when a dollar was 20,000.
@@ -330,12 +330,24 @@ test("a dollar order keeps its exact dollars, and counts in the rupiah totals at
     {orderId: third.id, productSlug: "web-bag", productName: "Web", priceIdr: 800_000, quantity: 1}
   ]);
   const want = {idr: 145 * 20_000 + 2_400_000, usd: 145 + 150};
-  assert.deepEqual((await getDashboardStats("all")).totalRevenue, want);
-  const series = await getSalesSeries("all");
-  assert.equal(series.reduce((sum, point) => sum + point.revenue.idr, 0), want.idr);
-  assert.equal(series.reduce((sum, point) => sum + point.itemsSold, 0), 4);
-  assert.equal(series.reduce((sum, point) => sum + point.orders, 0), 3);
-  assert.deepEqual((await getBestSellingProducts(5))![0].revenue, want);
+  // The dashboard reads the sales records, which a paid order is written into.
+  for (const [order, soldOn] of [[dollar, `${lastYear}-01-02`], [rupiah, `${lastYear}-07-01`], [third, `${lastYear}-07-02`]] as const) {
+    const [sale] = await t.db.insert(t.sales).values({channel: "website", orderId: order.id, soldOn, currency: order.currency, totalIdr: order.totalIdr, totalUsdCents: order.totalUsdCents, recordedByEmail: admin}).returning();
+    const lines = await t.db.select().from(t.orderItems).where(t.eq(t.orderItems.orderId, order.id));
+    await t.db.insert(t.saleItems).values(lines.map((line) => ({saleId: sale.id, productSlug: "only-on-web", productName: line.productName, quantity: 50, priceIdr: line.priceIdr / 50, priceUsdCents: line.priceUsdCents && line.priceUsdCents / 50})));
+  }
+  const {invalidateTtlCache} = await import("../lib/ttl-cache");
+  invalidateTtlCache("dashboard-stats");
+  const stats = await getDashboardStats("all");
+  near(stats.totalRevenue.idr - was.totalRevenue.idr, want.idr);
+  near(stats.totalRevenue.usd! - was.totalRevenue.usd!, want.usd);
+  assert.equal(stats.totalOrders - was.totalOrders, 3);
+  const sum = (points: typeof stats.salesSeries, side: "stockist" | "retail") => points.reduce((total, point) => total + point[side].revenue.idr, 0);
+  near(sum(stats.salesSeries, "retail") - sum(was.salesSeries, "retail"), want.idr);
+  assert.equal(sum(stats.salesSeries, "stockist"), sum(was.salesSeries, "stockist"));
+  near(sum(stats.salesSeries, "retail") + sum(stats.salesSeries, "stockist"), stats.totalRevenue.idr);
+  const best = (await getBestSellingProducts(5))!.find((entry) => entry.slug === "only-on-web")!;
+  assert.deepEqual([best.unitsSold, best.revenue], [200, want]);
   assert.deepEqual((await getRecentOrders(5)).map((order) => order.rate), [16_000, 16_000, 20_000]);
   assert.deepEqual((await getCustomerDetail(user.id))!.totalSpent, want);
 });
@@ -470,4 +482,20 @@ test("catalogue products appear here, but products added here never reach the ca
 
 after(async () => {
   if (safe) await (globalThis as {__natloversPgClient?: {end: () => Promise<void>}}).__natloversPgClient?.end();
+});
+
+test("any product can be sold anywhere, taxed at the stockist's own rate, and a late delivery evens the stock", {skip}, async () => {
+  const t = await setup();
+  const place = await t.saveStockist({...stockist, name: `Anywhere ${key()}`, taxPct: 11, displayOrder: undefined});
+  const item = await t.saveProduct(product(`ANY-${key().slice(0, 8)}`));
+  const sale = await t.recordConsignmentSale({idempotencyKey: key(), stockistId: place, soldOn: jakartaDate(), sharePct: 60, items: [{productId: item, quantity: 2, priceIdr: 1_000_000, discPct: 0, fixDiscIdr: 0, partnerDiscPct: 0}]}, admin);
+  const [row] = await t.db.select().from(t.sales).where(t.eq(t.sales.id, sale));
+  assert.deepEqual([row.totalIdr, row.payoutIdr], [2_000_000, 1_081_081]);
+  const at = async () => (await t.getStock(place)).find((entry) => entry.productId === item)?.onHand ?? 0;
+  const listed = async () => (await t.searchStockists({})).find((entry) => entry.id === place)?.pieces;
+  assert.deepEqual([await at(), await listed()], [-2, 0]);
+  await receive(t, await send(t, [[item, 5]], {stockistId: place}));
+  assert.deepEqual([await at(), await listed()], [3, 3]);
+  await t.voidStockistSale(sale, admin);
+  assert.equal(await at(), 5);
 });

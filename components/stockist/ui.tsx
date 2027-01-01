@@ -37,6 +37,17 @@ export function PageHead({title, intro, back, children}: {title: string; intro?:
   );
 }
 
+// More can be sold than was delivered on paper, when a delivery is recorded late. That reads as none left, and says why.
+export function PiecesHeld({count}: {count: number}) {
+  if (count >= 0) return <>{count}</>;
+  return (
+    <>
+      0
+      <span className="block text-xs text-forest-500">{-count} sold without a recorded delivery</span>
+    </>
+  );
+}
+
 export function Panel({title, action, children}: {title?: ReactNode; action?: ReactNode; children: ReactNode}) {
   return (
     <section className="card min-w-0 space-y-4 p-4 sm:p-6">

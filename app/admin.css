@@ -12,7 +12,8 @@ main.admin-shell {
   --ad-line-strong: rgba(44, 52, 36, 0.24);
   --ad-ink: #1f2a1c;
   --ad-quiet: #5d6655;
-  --ad-chart: #3f5f38;
+  --year-now: #2f7d3f;
+  --year-before: #b78a34;
   --ad-chart-text: #6d7263;
   --chart-surface: var(--ad-surface);
 }
@@ -25,7 +26,8 @@ main.admin-shell {
   --ad-line-strong: rgba(238, 230, 208, 0.24);
   --ad-ink: #f5eedc;
   --ad-quiet: #b3ad98;
-  --ad-chart: #a9c79a;
+  --year-now: #58b06e;
+  --year-before: #a06c28;
   --ad-chart-text: #a7a18c;
 }
 body:has(> * main.admin-shell, > main.admin-shell) {

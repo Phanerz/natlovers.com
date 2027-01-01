@@ -10,6 +10,7 @@ import {
   checkPerOrder,
   checkStock,
   combinedLeadTime,
+  openOrderWeeks,
   isReadyToShip,
   readyAvailable,
   resolveFulfilmentType,
@@ -83,20 +84,22 @@ test("a mixed bag shows the longest lead time among its made-to-order items", ()
   assert.deepEqual(combinedLeadTime(items), {min: 4, max: 6});
   // Ready items add nothing and have none of their own.
   assert.equal(combinedLeadTime([{fulfilmentType: "ready_to_ship", min: 5, max: 5}]), null);
-  // An open order with no wait of its own takes the usual two weeks.
-  assert.deepEqual(combinedLeadTime([{fulfilmentType: "made_to_order", min: null, max: null}]), {min: 2, max: 2});
+  // An open order with no wait of its own takes the usual one to two weeks.
+  assert.deepEqual(combinedLeadTime([{fulfilmentType: "made_to_order", min: null, max: null}]), {min: 1, max: 2});
+  // A single number is always shown as a range that ends on it.
+  assert.deepEqual([1, 2, 6].map((weeks) => openOrderWeeks(weeks, weeks)), [{min: 1, max: 2}, {min: 1, max: 2}, {min: 5, max: 6}]);
   assert.equal(combinedLeadTime([]), null);
 });
 
 // ---------------------------------------------------------------------------
 // Against a scratch database.
-test("switching availability: ready stock starts at one, an open order takes about two weeks", () => {
+test("switching availability: ready stock starts at one, an open order takes one to two weeks", () => {
   const none = {min: null, max: null};
   assert.deepEqual(availabilityFields("ready_to_ship", null, none), {fulfilmentType: "ready_to_ship", stock: 1, leadTimeWeeksMin: null, leadTimeWeeksMax: null});
   // Zero is a real answer (sold out), not a missing one.
   assert.equal(availabilityFields("ready_to_ship", 0, none).stock, 0);
   assert.equal(availabilityFields("ready_to_ship", 7, {min: 3, max: 4}).stock, 7);
-  assert.deepEqual(availabilityFields("made_to_order", 5, none), {fulfilmentType: "made_to_order", stock: null, leadTimeWeeksMin: 2, leadTimeWeeksMax: 2});
+  assert.deepEqual(availabilityFields("made_to_order", 5, none), {fulfilmentType: "made_to_order", stock: null, leadTimeWeeksMin: 1, leadTimeWeeksMax: 2});
   // A wait set by hand is kept.
   assert.equal(availabilityFields("made_to_order", null, {min: 3, max: 4}).leadTimeWeeksMax, 4);
 });
@@ -214,7 +217,7 @@ test("the products table changes one product's availability and nothing else", {
 
     await setProductAvailability(slug, {type: "made_to_order"});
     row = await read();
-    assert.deepEqual([row.fulfilmentType, row.stock, row.leadTimeWeeksMin, row.leadTimeWeeksMax], ["made_to_order", null, 2, 2]);
+    assert.deepEqual([row.fulfilmentType, row.stock, row.leadTimeWeeksMin, row.leadTimeWeeksMax], ["made_to_order", null, 1, 2]);
 
     // The wait can be changed on its own, and stays when nothing new is sent.
     await setProductAvailability(slug, {type: "made_to_order", weeks: {min: 4, max: 6}});

@@ -328,7 +328,8 @@ const saleSchema = z.object({
   soldOn: soldOnSchema,
   referenceNumber: optionalText(80),
   note: optionalText(1000),
-  taxPct: percentage("the tax"),
+  // Left out by the form: then the rate set on the stockist counts.
+  taxPct: percentage("the tax").optional(),
   sharePct: percentage("the Natlovers share"),
   items: z
     .array(
@@ -344,7 +345,9 @@ const saleSchema = z.object({
 export async function recordConsignmentSale(body: unknown, adminEmail: string): Promise<string> {
   const input = parse(saleSchema, body);
   noRepeats(input.items.map((item) => item.productId));
-  const lines = input.items.map((item) => ({...item, amounts: lineAmounts({...item, taxPct: input.taxPct, sharePct: input.sharePct})}));
+  const [rate] = input.taxPct === undefined ? await db.select({taxPct: stockists.taxPct}).from(stockists).where(eq(stockists.id, input.stockistId)) : [];
+  const taxPct = input.taxPct ?? rate?.taxPct ?? 11;
+  const lines = input.items.map((item) => ({...item, amounts: lineAmounts({...item, taxPct, sharePct: input.sharePct})}));
   if (lines.some((line) => line.amounts.netIdr < 0)) throw new SaleInputError("A discount is larger than the price it comes off.");
   if (lines.some((line) => line.amounts.payoutIdr < 0)) throw new SaleInputError("The discount Natlovers carries is larger than its share.");
   const total = lines.reduce((sum, line) => sum + line.amounts.netIdr, 0);
@@ -356,13 +359,8 @@ export async function recordConsignmentSale(body: unknown, adminEmail: string): 
     return await db.transaction(async (tx) => {
       const stockist = await lockStockist(tx, input.stockistId);
       const found = await productsById(tx, lines.map((line) => line.productId));
-      const onHand = await stockAt(tx, stockist.id);
-      for (const line of lines) {
-        const product = found.get(line.productId);
-        if (!product) throw new SaleInputError("One of the products no longer exists. Choose it again.");
-        const have = onHand.get(line.productId) ?? 0;
-        if (line.quantity > have) throw new SaleInputError(`${product.name}: only ${have} at ${stockist.name}. If more are really there, correct the count on the stockist's page first.`);
-      }
+      // What was sold was there, whether or not its delivery has been recorded yet. Recording that delivery later evens the stock out.
+      if (lines.some((line) => !found.has(line.productId))) throw new SaleInputError("One of the products no longer exists. Choose it again.");
       const catalogue = await lockProducts(tx, lines.flatMap((line) => found.get(line.productId)!.productSlug ?? []));
       const serial = await takeSerial(tx);
       const [sale] = await tx
@@ -380,7 +378,7 @@ export async function recordConsignmentSale(body: unknown, adminEmail: string): 
             saleId: sale.id, stockistProductId: product.id, productSlug: product.productSlug, productName: product.name,
             productType: product.productSlug ? (catalogue.get(product.productSlug)?.productType ?? null) : null,
             sku: skuFor(product, catalogue, serial), quantity: line.quantity, priceIdr: line.priceIdr, imageUrl: product.images[0] ?? null, position,
-            taxPct: input.taxPct, sharePct: input.sharePct, discPct: line.discPct, fixDiscIdr: line.fixDiscIdr, partnerDiscPct: line.partnerDiscPct,
+            taxPct, sharePct: input.sharePct, discPct: line.discPct, fixDiscIdr: line.fixDiscIdr, partnerDiscPct: line.partnerDiscPct,
             netIdr: amounts.netIdr, shareIdr: amounts.shareIdr, partnerDiscIdr: amounts.partnerDiscIdr, payoutIdr: amounts.payoutIdr
           };
         })

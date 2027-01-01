@@ -1,4 +1,4 @@
-import {and, desc, eq, gte, inArray, sql} from "drizzle-orm";
+import {and, desc, eq, gte, inArray, lt, sql, type AnyColumn} from "drizzle-orm";
 import {cartItems, db, orderItems, orders, products, siteVisits, users, wishlistItems} from "@/lib/db";
 
 // What customers have been doing, read from the tables the shop already keeps: orders,
@@ -18,16 +18,21 @@ export type ActivityItem = {
 
 export type ActivityCounts = {order: number; bag: number; like: number};
 
-export type ActivityResult = {items: ActivityItem[]; counts: ActivityCounts; days: number};
+export type ActivityResult = {items: ActivityItem[]; counts: ActivityCounts};
 
 const STATUS_WORDS: Record<string, string> = {pending_transfer: "Awaiting payment", paid: "Paid", fulfilled: "Shipped"};
 
 const WINDOW_DAYS = 30;
 
-export async function getActivity(options: {productSlug?: string; limit?: number} = {}): Promise<ActivityResult> {
+export async function getActivity(options: {productSlug?: string; limit?: number; since?: Date | null; until?: Date | null} = {}): Promise<ActivityResult> {
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
   const slug = options.productSlug;
-  const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  // The list and the counts cover the same period.
+  const within = (at: AnyColumn, product: AnyColumn) =>
+    and(options.since ? gte(at, options.since) : undefined, options.until ? lt(at, options.until) : undefined, slug ? eq(product, slug) : undefined);
+  const ordered = within(orders.createdAt, orderItems.productSlug);
+  const bagged = within(cartItems.updatedAt, cartItems.productSlug);
+  const liked = within(wishlistItems.createdAt, wishlistItems.productSlug);
 
   const [orderRows, bagRows, likeRows, orderCount, bagCount, likeCount] = await Promise.all([
     db
@@ -47,7 +52,7 @@ export async function getActivity(options: {productSlug?: string; limit?: number
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .leftJoin(users, eq(users.id, orders.userId))
-      .where(slug ? eq(orderItems.productSlug, slug) : undefined)
+      .where(ordered)
       .orderBy(desc(orders.createdAt))
       .limit(limit),
     db
@@ -62,7 +67,7 @@ export async function getActivity(options: {productSlug?: string; limit?: number
       })
       .from(cartItems)
       .innerJoin(users, eq(users.id, cartItems.userId))
-      .where(slug ? eq(cartItems.productSlug, slug) : undefined)
+      .where(bagged)
       .orderBy(desc(cartItems.updatedAt))
       .limit(limit),
     db
@@ -76,22 +81,22 @@ export async function getActivity(options: {productSlug?: string; limit?: number
       })
       .from(wishlistItems)
       .innerJoin(users, eq(users.id, wishlistItems.userId))
-      .where(slug ? eq(wishlistItems.productSlug, slug) : undefined)
+      .where(liked)
       .orderBy(desc(wishlistItems.createdAt))
       .limit(limit),
     db
       .select({n: sql<number>`count(*)::int`})
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(and(gte(orders.createdAt, since), slug ? eq(orderItems.productSlug, slug) : undefined)),
+      .where(ordered),
     db
       .select({n: sql<number>`count(*)::int`})
       .from(cartItems)
-      .where(and(gte(cartItems.updatedAt, since), slug ? eq(cartItems.productSlug, slug) : undefined)),
+      .where(bagged),
     db
       .select({n: sql<number>`count(*)::int`})
       .from(wishlistItems)
-      .where(and(gte(wishlistItems.createdAt, since), slug ? eq(wishlistItems.productSlug, slug) : undefined))
+      .where(liked)
   ]);
 
   // Bags and likes only hold a slug, so product names come from the catalogue.
@@ -128,13 +133,11 @@ export async function getActivity(options: {productSlug?: string; limit?: number
       detail: null
     }))
   ]
-    .sort((a, b) => (a.at < b.at ? 1 : -1))
-    .slice(0, limit * 2);
+    .sort((a, b) => (a.at < b.at ? 1 : -1));
 
   return {
     items,
-    counts: {order: orderCount[0]?.n ?? 0, bag: bagCount[0]?.n ?? 0, like: likeCount[0]?.n ?? 0},
-    days: WINDOW_DAYS
+    counts: {order: orderCount[0]?.n ?? 0, bag: bagCount[0]?.n ?? 0, like: likeCount[0]?.n ?? 0}
   };
 }
 

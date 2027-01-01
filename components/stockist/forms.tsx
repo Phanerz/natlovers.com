@@ -109,7 +109,7 @@ function ProductPicker({choices, value, onChange, empty}: {choices: Choice[]; va
   const [at, setAt] = useState(0);
   const listId = useId();
   const words = (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = text === null ? [] : choices.filter((choice) => words.every((word) => `${choice.code} ${choice.name}`.toLowerCase().includes(word))).slice(0, 40);
+  const matches = text === null ? [] : choices.filter((choice) => words.every((word) => `${choice.code} ${choice.name}`.toLowerCase().includes(word))).slice(0, 300);
   const pick = (choice: Choice) => {
     onChange(choice.id);
     setText(null);
@@ -124,7 +124,7 @@ function ProductPicker({choices, value, onChange, empty}: {choices: Choice[]; va
         aria-activedescendant={matches[at] ? `${listId}-${at}` : undefined}
         autoComplete="off"
         value={text ?? (chosen ? `${chosen.code} · ${chosen.name}` : "")}
-        placeholder="Name or code"
+        placeholder="Choose a product, or type its name or code"
         onFocus={(event) => {
           setText("");
           setAt(0);
@@ -457,12 +457,20 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
   const [key] = useState(() => crypto.randomUUID());
   const blank = (): SaleLineState => ({key: crypto.randomUUID(), productId: "", quantity: "1", price: "", disc: "", fixDisc: "", partnerDisc: "", discounted: false});
   const first = stockists.find((stockist) => stockist.id === stockistId);
-  const [form, setForm] = useState({stockistId: first?.id ?? "", soldOn: jakartaDate(), referenceNumber: "", note: "", sharePct: first?.sharePct?.toString() ?? "", taxPct: (first?.taxPct ?? 11).toString()});
+  const [form, setForm] = useState({stockistId: first?.id ?? "", soldOn: jakartaDate(), referenceNumber: "", note: "", sharePct: first?.sharePct?.toString() ?? ""});
+  // The tax in the price is set once, on the stockist, and taken off before the share is worked out.
+  const taxPct = stockists.find((stockist) => stockist.id === form.stockistId)?.taxPct ?? 11;
   const [lines, setLines] = useState<SaleLineState[]>(() => [blank()]);
+  // Every product can be sold anywhere. What is known to be at this stockist comes first in the list.
   const there = stock[form.stockistId] ?? {};
+  const held = (id: string) => Math.max(0, there[id] ?? 0);
+  const choices: Choice[] = products
+    .filter((product) => product.isActive || held(product.id) > 0)
+    .sort((a, b) => Number(held(b.id) > 0) - Number(held(a.id) > 0))
+    .map((product) => ({id: product.id, code: product.code, name: product.name, note: held(product.id) ? `${held(product.id)} at this stockist` : undefined}));
   const change = (id: string, patch: Partial<SaleLineState>) => setLines((current) => current.map((line) => (line.key === id ? {...line, ...patch} : line)));
   const amounts = lines.map((line) =>
-    lineAmounts({quantity: Number(line.quantity || 0), priceIdr: Number(line.price || 0), discPct: number(line.disc) ?? 0, fixDiscIdr: Number(line.fixDisc || 0), taxPct: number(form.taxPct) ?? 0, sharePct: number(form.sharePct) ?? 0, partnerDiscPct: number(line.partnerDisc) ?? 0})
+    lineAmounts({quantity: Number(line.quantity || 0), priceIdr: Number(line.price || 0), discPct: number(line.disc) ?? 0, fixDiscIdr: Number(line.fixDisc || 0), taxPct, sharePct: number(form.sharePct) ?? 0, partnerDiscPct: number(line.partnerDisc) ?? 0})
   );
   const net = amounts.reduce((sum, line) => sum + line.netIdr, 0);
   const payout = amounts.reduce((sum, line) => sum + line.payoutIdr, 0);
@@ -471,7 +479,7 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
     await save(
       () =>
         recordSale({
-          ...form, idempotencyKey: key, taxPct: number(form.taxPct), sharePct: number(form.sharePct),
+          ...form, idempotencyKey: key, sharePct: number(form.sharePct),
           items: lines.map((line) => ({productId: line.productId, quantity: number(line.quantity), priceIdr: number(line.price), discPct: number(line.disc) ?? 0, fixDiscIdr: Number(line.fixDisc || 0), partnerDiscPct: number(line.partnerDisc) ?? 0}))
         }),
       () => `/stockist/sales?from=${form.soldOn.slice(0, 7)}-01&to=${jakartaDate()}&stockist=${form.stockistId}`
@@ -486,27 +494,22 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
             value={form.stockistId}
             onChange={(id) => {
               const stockist = stockists.find((option) => option.id === id);
-              setForm({...form, stockistId: id, sharePct: stockist?.sharePct?.toString() ?? "", taxPct: (stockist?.taxPct ?? 11).toString()});
-              setLines([blank()]);
+              setForm({...form, stockistId: id, sharePct: stockist?.sharePct?.toString() ?? ""});
             }}
           />
         </Field>
         <Field label="Date sold"><input type="date" max={jakartaDate()} value={form.soldOn} onChange={(event) => setForm({...form, soldOn: event.target.value})} className={fieldClass} /></Field>
-        <Field label="Natlovers share" hint="After tax."><Percent value={form.sharePct} onChange={(sharePct) => setForm({...form, sharePct})} /></Field>
-        <Field label="Tax in the price"><Percent value={form.taxPct} onChange={(taxPct) => setForm({...form, taxPct})} /></Field>
-        <Field label="Order number (optional)" hint="The number on the stockist's order or receipt."><input value={form.referenceNumber} onChange={(event) => setForm({...form, referenceNumber: event.target.value})} className={fieldClass} /></Field>
       </div>
       <div className="space-y-3">
         <p className="text-sm font-medium text-forest-700">Products</p>
-        {form.stockistId ? (
-          lines.map((line) => (
+        {lines.map((line) => (
             <div key={line.key} className="space-y-3 border-t border-[#e7ddc6] pt-3">
               <div className="grid grid-cols-[5rem_minmax(0,1fr)_2.75rem] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_5rem_11rem_2.75rem]">
                 <div className="col-span-full sm:col-span-1">
                   <ProductPicker
-                    choices={products.filter((product) => there[product.id] > 0).map((product) => ({id: product.id, code: product.code, name: product.name, note: `${there[product.id]} there`}))}
+                    choices={choices}
                     value={line.productId}
-                    empty="Nothing is recorded there yet. Mark a delivery as received, or count the stock on the stockist's page."
+                    empty="Add products on the Products page first."
                     onChange={(id) => change(line.key, {productId: id, price: String(products.find((product) => product.id === id)?.retailPriceIdr ?? "")})}
                   />
                 </div>
@@ -526,16 +529,17 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
                 <button type="button" onClick={() => change(line.key, {discounted: true})} className="text-xs font-medium text-forest-700 underline underline-offset-2">Sold with a discount</button>
               )}
             </div>
-          ))
-        ) : (
-          <p className="text-sm text-forest-600">Choose the stockist first to see what is there.</p>
-        )}
-        {form.stockistId ? <button type="button" onClick={() => setLines([...lines, blank()])} className={quietButton}><Plus className="h-4 w-4" /> Add another product</button> : null}
+          ))}
+        <button type="button" onClick={() => setLines([...lines, blank()])} className={quietButton}><Plus className="h-4 w-4" /> Add another product</button>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Natlovers share"><Percent value={form.sharePct} onChange={(sharePct) => setForm({...form, sharePct})} /></Field>
+        <Field label="Order number (optional)"><input value={form.referenceNumber} placeholder="From the stockist's receipt" onChange={(event) => setForm({...form, referenceNumber: event.target.value})} className={fieldClass} /></Field>
       </div>
       <Field label="Note (optional)"><textarea rows={2} value={form.note} onChange={(event) => setForm({...form, note: event.target.value})} className={fieldClass} /></Field>
       <dl className="flex flex-wrap gap-x-8 gap-y-2 border-t border-[#e7ddc6] pt-4">
         <div><dt className="text-xs text-forest-600">Retail sales</dt><dd className="text-lg font-semibold text-forest-900">{rupiah(net)}</dd></div>
-        <div><dt className="text-xs text-forest-600">Natlovers revenue</dt><dd className="text-lg font-semibold text-forest-900">{form.sharePct ? rupiah(payout) : "Fill in the share"}</dd></div>
+        <div><dt className="text-xs text-forest-600">{taxPct > 0 ? "Natlovers revenue, after tax" : "Natlovers revenue"}</dt><dd className="text-lg font-semibold text-forest-900">{form.sharePct ? rupiah(payout) : "Fill in the share"}</dd></div>
       </dl>
       <Problem>{error}</Problem>
       <button type="submit" disabled={busy} className={mainButton}>{busy ? "Saving..." : "Save sale"}</button>

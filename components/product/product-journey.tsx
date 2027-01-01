@@ -11,7 +11,7 @@ import {whatsappLink, type ContactSettings} from "@/lib/studio-contact";
 // and the full policy stay in view below it.
 // English only, like the policy it states: this is text with legal weight.
 //
-// Keep these facts when editing: payment comes first, around two weeks unless the piece says otherwise, no
+// Keep these facts when editing: payment comes first, one to two weeks unless the piece says otherwise, no
 // returns and no refunds, damaged or wrong items reported within one day, shipping paid by the buyer and
 // quoted after the order, a customised order changeable until production begins.
 

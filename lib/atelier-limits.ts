@@ -21,7 +21,7 @@ export function isReadyToShip(value: string | null | undefined): boolean {
 
 // How the two read in the admin, and the wait an open order has when nobody has set another one.
 export const AVAILABILITY_LABELS: Record<FulfilmentType, string> = {ready_to_ship: "Ready Stock", made_to_order: "Open Order"};
-export const OPEN_ORDER_WEEKS = 2;
+export const OPEN_ORDER_WAIT = {min: 1, max: 2};
 
 // What a product is saved with. Ready stock is counted and has no wait, and starts at one piece. An open
 // order is made for the customer, so it has no stock to run out of and always says how long it takes.
@@ -236,9 +236,11 @@ export function stageIndex(stage: string): number {
   return index < 0 ? 0 : index;
 }
 
-// How long an open order takes: the product's own wait, or the usual one.
+// How long an open order takes: the product's own wait, or the usual one. Always an estimate from one number
+// of weeks to another, so a single number saved earlier (2) reads as the week up to it (1 to 2).
 export function openOrderWeeks(min: number | null | undefined, max: number | null | undefined): {min: number; max: number} {
-  return leadTimeRange(min, max) ?? {min: OPEN_ORDER_WEEKS, max: OPEN_ORDER_WEEKS};
+  const range = leadTimeRange(min, max) ?? OPEN_ORDER_WAIT;
+  return range.min === range.max ? {min: Math.max(1, range.max - 1), max: Math.max(2, range.max)} : {...range};
 }
 
 // Lead time shown only when a range is set. Returns null when nothing should be shown.

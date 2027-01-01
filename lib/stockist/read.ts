@@ -54,7 +54,7 @@ export async function searchStockists(params: Params) {
       .leftJoin(locations, eq(locations.id, stockists.locationId))
       .where(where)
       .orderBy(asc(stockists.displayOrder), asc(stockists.name)),
-    db.execute<{stockist_id: string; pieces: number}>(sql`select stockist_id, sum(moved)::int as pieces from ${stockMoves} moves group by stockist_id`)
+    db.execute<{stockist_id: string; pieces: number}>(sql`select stockist_id, sum(greatest(held, 0))::int as pieces from (select stockist_id, product_id, sum(moved) as held from ${stockMoves} moves group by 1, 2) each group by stockist_id`)
   ]);
   const held = new Map([...stock].map((row) => [row.stockist_id, row.pieces]));
   return rows.map((row) => ({...row, onMap: row.onMap ?? false, pieces: held.get(row.id) ?? 0}));

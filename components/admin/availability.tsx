@@ -3,7 +3,7 @@
 import {useEffect, useRef, useState} from "react";
 import {Check, Minus, Plus} from "lucide-react";
 import {Dropdown, GlassTabs} from "@/components/stockist/glass";
-import {AVAILABILITY_LABELS, OPEN_ORDER_WEEKS, openOrderWeeks, type FulfilmentType} from "@/lib/atelier-limits";
+import {AVAILABILITY_LABELS, OPEN_ORDER_WAIT, openOrderWeeks, type FulfilmentType} from "@/lib/atelier-limits";
 import type {AdminProduct, ProductFormState} from "./types";
 
 const options = [
@@ -14,21 +14,22 @@ const options = [
 export const MAX_QUANTITY = 9999;
 
 type Weeks = {min: number; max: number};
-const WAITS: Weeks[] = [[1, 1], [2, 2], [2, 3], [3, 3], [3, 4], [4, 4], [4, 6], [6, 6], [8, 8], [12, 12]].map(([min, max]) => ({min, max}));
+// One week apart, from 1 to 2 weeks up to 7 to 8 weeks.
+const WAITS: Weeks[] = Array.from({length: 7}, (_, index) => ({min: index + 1, max: index + 2}));
 const weeksKey = (weeks: Weeks) => `${weeks.min}-${weeks.max}`;
-const weeksLabel = ({min, max}: Weeks) => (min === max ? `${min} ${min === 1 ? "week" : "weeks"}` : `${min} to ${max} weeks`);
+const weeksLabel = ({min, max}: Weeks) => `${min} to ${max} weeks`;
 
 // How long a customer waits for an open order. A wait saved earlier that is not in the list is added to it.
 export function WaitSelect({label, value, onChange}: {label: string; value: Weeks; onChange: (weeks: Weeks) => void}) {
   const listed = WAITS.some((wait) => weeksKey(wait) === weeksKey(value));
-  const waits = listed ? WAITS : [...WAITS.slice(0, -1), value].sort((a, b) => a.min - b.min || a.max - b.max);
+  const waits = listed ? WAITS : [...WAITS, value].sort((a, b) => a.min - b.min || a.max - b.max);
   return (
     <div className="wait-select pill-select">
       <Dropdown
         label={label}
         align="center"
         value={weeksKey(value)}
-        options={waits.map((wait) => ({value: weeksKey(wait), label: weeksLabel(wait), note: wait.min === OPEN_ORDER_WEEKS && wait.max === OPEN_ORDER_WEEKS ? "Standard" : undefined}))}
+        options={waits.map((wait) => ({value: weeksKey(wait), label: weeksLabel(wait), note: weeksKey(wait) === weeksKey(OPEN_ORDER_WAIT) ? "Standard" : undefined}))}
         onChange={(key) => {
           const [min, max] = key.split("-").map(Number);
           onChange({min, max});

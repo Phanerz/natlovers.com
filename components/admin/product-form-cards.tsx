@@ -128,7 +128,7 @@ export function PublishCard({
 
 export function CustomerActivityCard({product}: {product: AdminProduct}) {
   return (
-    <SectionCard title="Customer activity" description="Who ordered, bagged or liked this piece lately.">
+    <SectionCard title="Customer activity" description="Who ordered this piece, has it in a bag, or liked it.">
       <ActivityFeed productSlug={product.slug} variant="card" limit={8} />
     </SectionCard>
   );

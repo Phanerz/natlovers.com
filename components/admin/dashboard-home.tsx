@@ -8,12 +8,11 @@ import Link from "next/link";
 import type {Route} from "next";
 import {useEffect, useMemo, useState} from "react";
 import {ChevronRight} from "lucide-react";
-import {Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
-import {DateRangeKey} from "@/lib/dashboard-stats";
+import {Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
+import {SALES_PERIODS, addSums, noSum, pointLabel, type SalesPeriod, type SalesPoint, type SalesSide, type SalesSum} from "@/lib/sales-periods";
 import {orderStatusLabels} from "@/lib/order-status";
 import {DeltaLine, countDelta, percentDelta} from "@/components/admin/kpi-card";
 
-type SalesSeriesPoint = {date: string; revenue: Amount; orders: number; itemsSold: number};
 type RecentOrder = {
   id: string;
   orderRef: string;
@@ -29,7 +28,7 @@ type RecentOrder = {
 type BestSellingProduct = {slug: string; name: string; unitsSold: number; revenue: Amount};
 
 type Stats = {
-  range: DateRangeKey;
+  range: SalesPeriod;
   totalRevenue: Amount;
   totalRevenuePrevious: Amount | null;
   totalOrders: number;
@@ -43,19 +42,10 @@ type Stats = {
   ordersAwaitingTransfer: number;
   customerCount: number;
   outOfStockCount: number | null;
-  salesSeries: SalesSeriesPoint[];
+  salesSeries: SalesPoint[];
   recentOrders: RecentOrder[];
   bestSellingProducts: BestSellingProduct[] | null;
 };
-
-const rangeLabels: Record<DateRangeKey, string> = {
-  today: "Today",
-  "7d": "Last 7 days",
-  month: "This month",
-  year: "This year",
-  all: "All time"
-};
-const rangeOrder: DateRangeKey[] = ["today", "7d", "month", "year", "all"];
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
@@ -74,61 +64,122 @@ function useGreeting(): string {
   return greeting;
 }
 
-const metricLabels: Record<"revenue" | "orders" | "itemsSold", string> = {
-  revenue: "Revenue",
-  orders: "Orders",
-  itemsSold: "Items sold"
-};
+type Metric = keyof SalesSum;
+const metrics: {value: Metric; label: string}[] = [
+  {value: "revenue", label: "Revenue"},
+  {value: "orders", label: "Orders"},
+  {value: "itemsSold", label: "Items sold"}
+];
+const sources: {value: "all" | SalesSide; label: string}[] = [
+  {value: "all", label: "Combined"},
+  {value: "stockist", label: "Stockists"},
+  {value: "retail", label: "Retail"}
+];
+const sides: {side: SalesSide; label: string; color: string}[] = [
+  {side: "stockist", label: "Stockists", color: "var(--year-now)"},
+  {side: "retail", label: "Retail, website and direct", color: "var(--year-before)"}
+];
 
-function SalesOverviewChart({series}: {series: SalesSeriesPoint[]}) {
-  const [metric, setMetric] = useState<"revenue" | "orders" | "itemsSold">("revenue");
+const difference = (a: SalesSum, b: SalesSum): SalesSum => ({
+  revenue: {idr: a.revenue.idr - b.revenue.idr, usd: a.revenue.usd === null || b.revenue.usd === null ? null : a.revenue.usd - b.revenue.usd},
+  orders: a.orders - b.orders,
+  itemsSold: a.itemsSold - b.itemsSold
+});
+
+// Every sale of the period: both sides stacked, or one of them. The figures above the chart say what
+// each side came to, how much of the whole that is, and how far apart they are.
+function SalesOverviewChart({series, loading}: {series: SalesPoint[]; loading: boolean}) {
+  const [metric, setMetric] = useState<Metric>("revenue");
+  const [source, setSource] = useState<"all" | SalesSide>("all");
   const {currency, pick, format} = useMoney();
+  const worth = (sum: SalesSum) => (metric === "revenue" ? pick(sum.revenue) : sum[metric]);
+  const say = (sum: SalesSum) => (metric === "revenue" ? format(sum.revenue) : sum[metric].toLocaleString("en-GB"));
   // Kept between renders, so the chart only redraws when its figures or the currency change.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const points = useMemo(() => series.map((point) => ({...point, revenue: pick(point.revenue), said: format(point.revenue)})), [series, currency]);
-  const hasData = series.some((point) => point.revenue.idr > 0 || point.orders > 0 || point.itemsSold > 0);
+  const points = useMemo(
+    () => series.map((point) => ({label: pointLabel(point.date), stockist: worth(point.stockist), retail: worth(point.retail), point})),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [series, currency, metric]
+  );
+  const shown = sides.filter((entry) => source === "all" || source === entry.side);
+  const totals = {stockist: noSum(), retail: noSum()};
+  for (const point of series) for (const {side} of sides) totals[side] = addSums(totals[side], point[side]);
+  const whole = worth(totals.stockist) + worth(totals.retail);
+  const share = (side: SalesSide) => `${((worth(totals[side]) / whole) * 100).toLocaleString("en-GB", {maximumFractionDigits: 1})}%`;
+  const ahead: SalesSide = worth(totals.stockist) >= worth(totals.retail) ? "stockist" : "retail";
+  const gap = difference(totals[ahead], totals[ahead === "stockist" ? "retail" : "stockist"]);
+  const waiting = loading && !series.length;
+  const hasData = shown.some(({side}) => worth(totals[side]) > 0);
+  const axis = (value: number) => {
+    const sign = metric === "revenue" && currency === "USD" ? "$" : "";
+    return sign + (value >= 1e9 ? `${value / 1e9}B` : value >= 1e6 ? `${value / 1e6}M` : value >= 1e4 ? `${value / 1e3}k` : value.toLocaleString("en-GB"));
+  };
 
   return (
-    <Panel
-      title="Sales over time"
-      action={<GlassTabs label="Figure" className="w-full text-xs sm:w-80" value={metric} onChange={setMetric} options={(Object.keys(metricLabels) as Array<"revenue" | "orders" | "itemsSold">).map((key) => ({value: key, label: metricLabels[key]}))} />}
-    >
-
+    <Panel title="Sales over time">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <GlassTabs label="Sales through" className="w-full text-xs" value={source} onChange={setSource} options={sources} />
+        <GlassTabs label="Figure" className="w-full text-xs" value={metric} onChange={setMetric} options={metrics} />
+      </div>
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+        {shown.map(({side, label, color}) => (
+          <div key={side} className="max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-4">
+            <dt className="flex items-center gap-2 text-xs text-forest-600"><span aria-hidden className="h-2.5 w-2.5 flex-none rounded-[2px]" style={{background: color}} /> {label}</dt>
+            <dd className="text-base font-semibold tabular-nums text-forest-900 max-sm:text-right sm:mt-1">
+              {waiting ? "..." : say(totals[side])}
+              {whole > 0 ? <span className="block text-xs font-normal text-forest-600">{share(side)} of all sales</span> : null}
+            </dd>
+          </div>
+        ))}
+        {source === "all" ? (
+          <div className="max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-4">
+            <dt className="text-xs text-forest-600">Difference</dt>
+            <dd className="text-base font-semibold tabular-nums text-forest-900 max-sm:text-right sm:mt-1">
+              {waiting ? "..." : say(gap)}
+              {worth(gap) > 0 ? <span className="block text-xs font-normal text-forest-600">more through {ahead === "stockist" ? "stockists" : "retail"}</span> : null}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
       {!hasData ? (
-        <div className="flex h-64 flex-col items-center justify-center gap-2 text-center">
-          <p className="text-sm text-forest-500">No sales recorded in this period yet.</p>
+        <div className="flex h-64 items-center justify-center text-center">
+          <p className="text-sm text-forest-600">{loading ? "Loading..." : "No sales recorded in this period."}</p>
         </div>
       ) : (
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={points} margin={{top: 8, right: 8, left: 0, bottom: 0}}>
-              <defs>
-                <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--ad-chart)" stopOpacity={0.22} />
-                  <stop offset="100%" stopColor="var(--ad-chart)" stopOpacity={0.01} />
-                </linearGradient>
-              </defs>
+            <BarChart data={points} margin={{top: 8, right: 8, left: 0, bottom: 0}} barCategoryGap="28%" maxBarSize={44}>
               <CartesianGrid stroke="var(--ad-line)" vertical={false} />
-              <XAxis dataKey="date" tick={{fontSize: 12, fill: "var(--ad-chart-text)"}} tickLine={false} axisLine={{stroke: "var(--ad-line-strong)"}} />
-              <YAxis
-                tick={{fontSize: 12, fill: "var(--ad-chart-text)"}}
-                tickLine={false}
-                axisLine={false}
-                width={metric === "revenue" ? 64 : 36}
-                tickFormatter={(value: number) => (metric === "revenue" ? currency === "USD" ? `$${value.toLocaleString("en-GB")}` : `${Math.round(value / 1000).toLocaleString("en-GB")}k` : String(value))}
-              />
+              <XAxis dataKey="label" minTickGap={14} tick={{fontSize: 12, fill: "var(--ad-chart-text)"}} tickLine={false} axisLine={{stroke: "var(--ad-line-strong)"}} />
+              <YAxis allowDecimals={metric === "revenue"} tick={{fontSize: 12, fill: "var(--ad-chart-text)"}} tickLine={false} axisLine={false} width={metric === "revenue" ? 56 : 40} tickFormatter={axis} />
               <Tooltip
-                formatter={(value, _name, item) => (metric === "revenue" ? (item.payload as {said: string}).said : Number(value))}
-                contentStyle={{
-                  borderRadius: 12,
-                  border: "1px solid var(--ad-line-strong)",
-                  backgroundColor: "var(--ad-surface)",
-                  color: "var(--ad-ink)",
-                  fontSize: 13
+                cursor={{fill: "var(--ad-line)", opacity: 0.45}}
+                isAnimationActive={false}
+                content={({active, payload}) => {
+                  const point = active ? (payload?.[0]?.payload as (typeof points)[number] | undefined) : undefined;
+                  if (!point) return null;
+                  return (
+                    <div className="rounded-lg border border-[#d4c5ab] bg-[#fffdf9] px-3.5 py-3 text-xs text-forest-700 shadow-[0_12px_28px_-12px_rgba(20,28,16,0.45)]">
+                      <p className="mb-1.5 font-semibold text-forest-900">{point.label}</p>
+                      {shown.map(({side, label, color}) => (
+                        <p key={side} className="mt-0.5 flex items-center justify-between gap-5">
+                          <span className="flex items-center gap-2"><span aria-hidden className="h-2 w-2 rounded-[2px]" style={{background: color}} /> {side === "retail" ? "Retail" : label}</span>
+                          <span className="font-semibold tabular-nums text-forest-900">{say(point.point[side])}</span>
+                        </p>
+                      ))}
+                      {shown.length > 1 ? (
+                        <p className="mt-1.5 flex justify-between gap-5 border-t border-[#e7ddc6] pt-1.5">
+                          <span>Combined</span>
+                          <span className="font-semibold tabular-nums text-forest-900">{say(addSums(point.point.stockist, point.point.retail))}</span>
+                        </p>
+                      ) : null}
+                    </div>
+                  );
                 }}
               />
-              <Area type="monotone" dataKey={metric} stroke="var(--ad-chart)" strokeWidth={2} isAnimationActive={false} fill="url(#salesFill)" />
-            </AreaChart>
+              {shown.map(({side, color}) => (
+                <Bar key={side} dataKey={side} stackId="sales" fill={color} stroke="var(--ad-surface)" strokeWidth={1} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+              ))}
+            </BarChart>
           </ResponsiveContainer>
         </div>
       )}
@@ -238,7 +289,7 @@ function BestSellingProductsCard({products}: {products: BestSellingProduct[] | n
   return (
     <Panel title="Best-selling products">
       {products === null ? (
-        <p className="py-6 text-sm text-forest-500">There are not enough orders yet to rank products.</p>
+        <p className="py-6 text-sm text-forest-500">There are not enough sales yet to rank products.</p>
       ) : (
         <div className="admin-rows">
           {products.map((product, index) => (
@@ -258,8 +309,10 @@ function BestSellingProductsCard({products}: {products: BestSellingProduct[] | n
   );
 }
 
+const noPoints: SalesPoint[] = [];
+
 export function DashboardHome({userName}: {userName?: string | null}) {
-  const [range, setRange] = useState<DateRangeKey>("all");
+  const [range, setRange] = useState<SalesPeriod>("all");
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const greeting = useGreeting();
@@ -292,13 +345,13 @@ export function DashboardHome({userName}: {userName?: string | null}) {
     <div className="space-y-6">
       <PageHead title="Dashboard" intro={`${greeting}, ${userName?.split(" ")[0] ?? "Admin"}.`}>
         <div className="w-44 max-sm:w-full">
-          <Dropdown label="Period" options={rangeOrder.map((value) => ({value, label: rangeLabels[value]}))} value={range} onChange={(value) => setRange(value as DateRangeKey)} />
+          <Dropdown label="Period" options={SALES_PERIODS.map(({value, label}) => ({value, label}))} value={range} onChange={(value) => setRange(value as SalesPeriod)} />
         </div>
       </PageHead>
 
       <Figures
         items={[
-          {label: "Revenue", value: wait(format(stats?.totalRevenue ?? nothing)), note: <DeltaLine delta={stats ? amountDelta(stats.totalRevenue, stats.totalRevenuePrevious) : null} loading={loading} />},
+          {label: "Natlovers revenue", value: wait(format(stats?.totalRevenue ?? nothing)), note: <DeltaLine delta={stats ? amountDelta(stats.totalRevenue, stats.totalRevenuePrevious) : null} loading={loading} />},
           {label: "Orders", value: wait(String(stats?.totalOrders ?? 0)), note: <DeltaLine delta={stats ? countDelta(stats.totalOrders, stats.totalOrdersPrevious) : null} loading={loading} />},
           {label: "Items sold", value: wait(String(stats?.itemsSold ?? 0))},
           {label: "Average order", value: wait(format(stats?.averageOrderValue ?? nothing)), note: <DeltaLine delta={stats ? amountDelta(stats.averageOrderValue, stats.averageOrderValuePrevious) : null} loading={loading} />}
@@ -306,7 +359,7 @@ export function DashboardHome({userName}: {userName?: string | null}) {
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <SalesOverviewChart series={stats?.salesSeries ?? []} />
+        <SalesOverviewChart series={stats?.salesSeries ?? noPoints} loading={loading} />
         <NeedsAttentionCard stats={stats} loading={loading} />
       </div>
 

@@ -1,11 +1,13 @@
 "use client";
 
-import {GlassTabs} from "@/components/stockist/glass";
+import {Dropdown, GlassTabs} from "@/components/stockist/glass";
 import Link from "next/link";
 import type {Route} from "next";
-import {useCallback, useEffect, useMemo, useState} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {Heart, Receipt, ShoppingBag} from "lucide-react";
 import type {ActivityItem, ActivityKind, ActivityResult} from "@/lib/activity";
+import {ACTIVITY_PERIODS, type ActivityPeriod} from "@/lib/activity-period";
+import {jakartaDate} from "@/lib/sale-shared";
 
 // A live feed of what customers are doing: ordered, put in a bag, liked. One component,
 // three sizes: "card" for a product's own admin page, "compact" for the admin sidebar, and
@@ -113,20 +115,28 @@ export function ActivityFeed({
   const [data, setData] = useState<ActivityResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("all");
+  const compact = variant === "compact";
+  const [period, setPeriod] = useState<ActivityPeriod>(compact ? "all" : "30d");
+  const [dates, setDates] = useState({from: "", to: ""});
+  const [most, setMost] = useState(limit);
+  const turn = useRef(0);
 
   const load = useCallback(async () => {
+    const mine = ++turn.current;
     try {
-      const params = new URLSearchParams({limit: String(limit)});
+      const params = new URLSearchParams({limit: String(most), period, ...(period === "custom" ? dates : {})});
       if (productSlug) params.set("product", productSlug);
       const response = await fetch(`/api/admin/activity?${params}`, {cache: "no-store"});
       const body = await response.json();
+      // An answer for a period that is no longer chosen is left out.
+      if (turn.current !== mine) return;
       if (!response.ok) throw new Error(body.error ?? "Could not load activity.");
       setData(body);
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load activity.");
+      if (turn.current === mine) setError(cause instanceof Error ? cause.message : "Could not load activity.");
     }
-  }, [limit, productSlug]);
+  }, [most, productSlug, period, dates]);
 
   useEffect(() => {
     void load();
@@ -137,8 +147,8 @@ export function ActivityFeed({
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const shown = useMemo(() => (data ? data.items.filter((item) => tab === "all" || item.kind === tab).slice(0, limit) : []), [data, tab, limit]);
-  const compact = variant === "compact";
+  const shown = useMemo(() => (data ? data.items.filter((item) => tab === "all" || item.kind === tab).slice(0, most) : []), [data, tab, most]);
+  const total = data ? (tab === "all" ? data.counts.order + data.counts.bag + data.counts.like : data.counts[tab]) : 0;
   const tabs: {key: Tab; label: string; count: number | null}[] = [
     {key: "all", label: "All", count: null},
     {key: "order", label: compact ? KINDS.order.tabShort : KINDS.order.tab, count: data?.counts.order ?? null},
@@ -148,13 +158,44 @@ export function ActivityFeed({
 
   return (
     <div>
+      <div className={compact ? "" : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"}>
       <GlassTabs
         label="Activity type"
-        className={compact ? "text-[11px]" : "max-w-xl text-xs"}
+        className={compact ? "text-[11px]" : "w-full max-w-xl text-xs"}
         value={tab}
         onChange={setTab}
         options={tabs.map(({key, label, count}) => ({value: key, label: count !== null && !compact ? `${label} ${count}` : label}))}
       />
+      {compact ? null : (
+        <div className="w-full flex-none sm:w-44">
+          <Dropdown
+            label="Period"
+            value={period}
+            options={ACTIVITY_PERIODS.map((entry) => ({value: entry.value, label: entry.label}))}
+            onChange={(next) => {
+              setPeriod(next as ActivityPeriod);
+              setMost(limit);
+            }}
+          />
+        </div>
+      )}
+      </div>
+      {period === "custom" ? (
+        <div className="mt-4 grid max-w-md grid-cols-2 gap-3">
+          {(["from", "to"] as const).map((side) => (
+            <label key={side} className="block text-sm text-forest-700">
+              {side === "from" ? "From" : "To"}
+              <input
+                type="date"
+                max={jakartaDate()}
+                value={dates[side]}
+                onChange={(event) => setDates({...dates, [side]: event.target.value})}
+                className="mt-1.5 h-11 w-full min-w-0 rounded-lg border border-[#d4c5ab] bg-white px-3 text-sm text-forest-900 outline-none focus:border-forest-400"
+              />
+            </label>
+          ))}
+        </div>
+      ) : null}
 
       <div className={compact ? "mt-2" : "mt-3"}>
         {error ? (
@@ -165,7 +206,7 @@ export function ActivityFeed({
         {!data && !error ? <p className="px-1 py-3 text-xs text-forest-600">Loading activity...</p> : null}
         {data && shown.length === 0 ? (
           <p className="py-4 text-sm text-forest-600">
-              {productSlug ? "Nothing yet. When someone orders, bags or likes this piece, it shows up here." : "Nothing yet. Orders, bags and likes will appear here as they happen."}
+              {period === "all" ? "Nothing yet. Orders, bags and likes will appear here as they happen." : "Nothing in this period."}
           </p>
         ) : null}
         {shown.length ? (
@@ -177,10 +218,10 @@ export function ActivityFeed({
             ))}
           </ul>
         ) : null}
-        {data && variant === "card" ? (
-          <p className="mt-3 text-[11px] text-forest-500">
-            Last {data.days} days: {data.counts.order} ordered, {data.counts.bag} in bags now, {data.counts.like} liked.
-          </p>
+        {!compact && total > shown.length && most < 100 ? (
+          <button type="button" onClick={() => setMost((current) => Math.min(100, current + 20))} className="glass-btn-secondary mt-4 inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold text-forest-700">
+            Show more
+          </button>
         ) : null}
       </div>
     </div>

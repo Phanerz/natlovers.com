@@ -1,8 +1,10 @@
-import {and, count, desc, eq, gte, inArray, isNotNull, lt, sql} from "drizzle-orm";
-import {db, heroCards, orderItems, orders, products, users} from "@/lib/db";
+import {count, desc, eq, isNotNull, sql} from "drizzle-orm";
+import {db, heroCards, orders, products, users} from "@/lib/db";
 import {getCustomerCount} from "@/lib/customers";
 import type {Amount} from "@/lib/format";
 import {inBoth, rateAt} from "@/lib/rates";
+import {jakartaDate} from "@/lib/sale-shared";
+import {addSums, noSum, salesPoints, salesSpan, type SalesPeriod, type SalesPoint, type SalesSide, type SalesSum, type Span} from "@/lib/sales-periods";
 import {withTtlCache} from "@/lib/ttl-cache";
 
 // A product only counts toward stock KPIs once it's opted into tracking
@@ -11,12 +13,13 @@ import {withTtlCache} from "@/lib/ttl-cache";
 // count, rather than showing a hollow zero that reads as "fully stocked."
 const LOW_STOCK_THRESHOLD = 5;
 
-// What an order came to in rupiah and in dollars, at the rate of the day it was placed.
-const worth = inBoth({currency: orders.currency, idr: orders.totalIdr, usdCents: orders.totalUsdCents, rate: rateAt(orders.createdAt)});
-const lineWorth = inBoth({currency: orders.currency, idr: orderItems.priceIdr, usdCents: orderItems.priceUsdCents, rate: rateAt(orders.createdAt)});
+// Every sale is in one table, whatever it was sold through: the website, directly, or a stockist
+// (lib/sales.ts). Revenue is what Natlovers earns: the full total, or for a consignment sale the
+// Natlovers share. Each sale is converted at the rate of its own day. Voided sales never count.
+const rate = {currency: sql`s.currency`, rate: sql`idr_per_usd(s.sold_on)`};
+const earned = inBoth({...rate, idr: sql`coalesce(s.payout_idr, s.total_idr)`, usdCents: sql`s.total_usd_cents`});
+const lineEarned = inBoth({...rate, idr: sql`coalesce(i.payout_idr, i.price_idr * i.quantity)`, usdCents: sql`(i.price_usd_cents * i.quantity)`});
 const amount = (idr: number, usd: number | null): Amount => ({idr, usd: usd ?? (idr ? null : 0)});
-
-export type DateRangeKey = "today" | "7d" | "month" | "year" | "all";
 
 // The sidebar's nav badge used to be read off a full getDashboardStats("all")
 // call  -  that endpoint alone fans out ~7 queries, and the sidebar's concurrent
@@ -35,102 +38,25 @@ export async function getSidebarBadgeCounts(): Promise<{ordersAwaitingTransfer: 
   });
 }
 
-// Orders in either of these statuses represent money actually received  - 
-// "paid" covers a confirmed transfer, "fulfilled" is the same order after
-// it's also shipped, still just as paid. Revenue/AOV/items-sold all count
-// against this set; a pending_transfer order contributes to order *volume*
-// but not to revenue, since nothing's been paid yet.
-const PAID_STATUSES = ["paid", "fulfilled"] as const;
+type DayRow = {day: string; side: SalesSide; sum: SalesSum};
 
-export type ResolvedRange = {
-  start: Date | null;
-  end: Date;
-  previousStart: Date | null;
-  previousEnd: Date | null;
-};
-
-// "all" has no previous period to compare against  -  there's no meaningful
-// "vs previous all-time," so comparisons are simply not offered for it.
-export function resolveDateRange(range: DateRangeKey, now: Date = new Date()): ResolvedRange {
-  const end = now;
-
-  if (range === "all") {
-    return {start: null, end, previousStart: null, previousEnd: null};
-  }
-
-  let start: Date;
-  if (range === "today") {
-    start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-  } else if (range === "7d") {
-    start = new Date(now);
-    start.setDate(start.getDate() - 6);
-    start.setHours(0, 0, 0, 0);
-  } else if (range === "month") {
-    start = new Date(now.getFullYear(), now.getMonth(), 1);
-  } else {
-    start = new Date(now.getFullYear(), 0, 1);
-  }
-
-  const durationMs = end.getTime() - start.getTime();
-  const previousEnd = new Date(start.getTime());
-  const previousStart = new Date(start.getTime() - durationMs);
-
-  return {start, end, previousStart, previousEnd};
+async function salesByDay(span: Span | null): Promise<DayRow[]> {
+  const rows = await db.execute<{day: string; side: SalesSide; idr: number; usd: number | null; orders: number; items: number}>(sql`
+    select to_char(s.sold_on, 'YYYY-MM-DD') as day, case when s.channel in ('consignment', 'beli_putus') then 'stockist' else 'retail' end as side,
+      sum(${earned.idr})::float8 as idr, case when count(*) = count(${earned.usd}) then sum(${earned.usd})::float8 end as usd, count(*)::int as orders,
+      coalesce(sum((select sum(i.quantity) from sale_items i where i.sale_id = s.id)), 0)::int as items
+    from sales s
+    where s.status = 'confirmed' ${span ? sql`and s.sold_on between ${span.from} and ${span.to}` : sql``}
+    group by 1, 2`);
+  return [...rows].map((row) => ({day: row.day, side: row.side, sum: {revenue: amount(row.idr, row.usd), orders: row.orders, itemsSold: row.items}}));
 }
 
-type PeriodMetrics = {
-  totalOrders: number;
-  paidOrdersCount: number;
-  totalRevenue: Amount;
-  itemsSold: number;
-  averageOrderValue: Amount;
-};
-
-async function getPeriodMetrics(start: Date | null, end: Date): Promise<PeriodMetrics> {
-  const dateFilter = start ? gte(orders.createdAt, start) : undefined;
-  const endFilter = lt(orders.createdAt, end);
-  const rangeFilter = dateFilter ? and(dateFilter, endFilter) : endFilter;
-
-  // totalOrders and paid-order count/revenue used to be two separate
-  // queries against the same orders/rangeFilter  -  collapsed into one via
-  // conditional aggregation (same "count(*) filter (where ...)" pattern as
-  // the stock query below) since they're both scans of the same row set,
-  // just narrowed by a status check. See lib/db/index.ts's max:10 pool
-  // comment: every query removed from this fan-out is one less connection
-  // this endpoint competes for against the rest of the site's traffic.
-  const [[orderRow], [itemsRow]] = await Promise.all([
-    db
-      .select({
-        value: count(),
-        paid: sql<number>`count(*) filter (where ${inArray(orders.status, PAID_STATUSES)})::int`,
-        // Rupiah and dollar orders together, each converted at its own day's rate.
-        revenue: sql<number>`coalesce(sum(${worth.idr}) filter (where ${inArray(orders.status, PAID_STATUSES)}), 0)::float8`,
-        revenueUsd: sql<number | null>`(sum(${worth.usd}) filter (where ${inArray(orders.status, PAID_STATUSES)}))::float8`
-      })
-      .from(orders)
-      .where(rangeFilter),
-    db
-      .select({value: sql<number>`coalesce(sum(${orderItems.quantity}), 0)::int`})
-      .from(orderItems)
-      .innerJoin(orders, eq(orderItems.orderId, orders.id))
-      .where(and(rangeFilter, inArray(orders.status, PAID_STATUSES)))
-  ]);
-
-  const paidOrdersCount = orderRow.paid;
-  const totalRevenue = amount(orderRow.revenue, orderRow.revenueUsd);
-
-  return {
-    totalOrders: orderRow.value,
-    paidOrdersCount,
-    totalRevenue,
-    itemsSold: itemsRow.value,
-    averageOrderValue: paidOrdersCount > 0 ? {idr: Math.round(totalRevenue.idr / paidOrdersCount), usd: totalRevenue.usd === null ? null : totalRevenue.usd / paidOrdersCount} : {idr: 0, usd: 0}
-  };
-}
+const totalOf = (rows: DayRow[]) => rows.reduce((sum, row) => addSums(sum, row.sum), noSum());
+const average = ({revenue, orders: number}: SalesSum): Amount =>
+  number > 0 ? {idr: Math.round(revenue.idr / number), usd: revenue.usd === null ? null : revenue.usd / number} : {idr: 0, usd: 0};
 
 export type DashboardStats = {
-  range: DateRangeKey;
+  range: SalesPeriod;
   totalRevenue: Amount;
   totalRevenuePrevious: Amount | null;
   totalOrders: number;
@@ -146,26 +72,26 @@ export type DashboardStats = {
   customerCount: number;
   lowStockCount: number | null;
   outOfStockCount: number | null;
+  salesSeries: SalesPoint[];
 };
 
-export async function getDashboardStats(range: DateRangeKey): Promise<DashboardStats> {
+export async function getDashboardStats(range: SalesPeriod): Promise<DashboardStats> {
   // Cached briefly per range: this fans out ~9 queries across several
   // helper functions (see the pool-ceiling comment below), so repeat loads
   // of the same range within the window  -  switching admin tabs and coming
   // back, a second admin device, a page refresh  -  return instantly instead
   // of re-running the whole pipeline and re-competing for the same
   // connection pool every single time.
-  return withTtlCache(`dashboard-stats:${range}`, 15_000, () => computeDashboardStats(range));
+  return withTtlCache(`dashboard-stats:${range}`, 5_000, () => computeDashboardStats(range));
 }
 
-async function computeDashboardStats(range: DateRangeKey): Promise<DashboardStats> {
-  const resolved = resolveDateRange(range);
+async function computeDashboardStats(range: SalesPeriod): Promise<DashboardStats> {
+  const today = jakartaDate();
+  const span = salesSpan(range, today);
 
-  const [current, previous, [productsRow], [heroRow], [awaitingRow], customerCount, [stockRow]] = await Promise.all([
-    getPeriodMetrics(resolved.start, resolved.end),
-    resolved.previousStart
-      ? getPeriodMetrics(resolved.previousStart, resolved.previousEnd!)
-      : Promise.resolve(null),
+  const [rows, previousRows, [productsRow], [heroRow], [awaitingRow], customerCount, [stockRow]] = await Promise.all([
+    salesByDay(span.now),
+    span.before ? salesByDay(span.before) : null,
     // total + active used to be two separate full-table counts on the same
     // products table  -  same collapsing rationale as getPeriodMetrics above.
     db
@@ -187,18 +113,20 @@ async function computeDashboardStats(range: DateRangeKey): Promise<DashboardStat
       .where(isNotNull(products.stock))
   ]);
 
+  const current = totalOf(rows);
+  const previous = previousRows && totalOf(previousRows);
   const totalProducts = productsRow.total;
   const activeProducts = productsRow.active;
 
   return {
     range,
-    totalRevenue: current.totalRevenue,
-    totalRevenuePrevious: previous ? previous.totalRevenue : null,
-    totalOrders: current.totalOrders,
-    totalOrdersPrevious: previous ? previous.totalOrders : null,
+    totalRevenue: current.revenue,
+    totalRevenuePrevious: previous ? previous.revenue : null,
+    totalOrders: current.orders,
+    totalOrdersPrevious: previous ? previous.orders : null,
     itemsSold: current.itemsSold,
-    averageOrderValue: current.averageOrderValue,
-    averageOrderValuePrevious: previous ? previous.averageOrderValue : null,
+    averageOrderValue: average(current),
+    averageOrderValuePrevious: previous ? average(previous) : null,
     totalProducts,
     activeProducts,
     hiddenProducts: totalProducts - activeProducts,
@@ -206,44 +134,9 @@ async function computeDashboardStats(range: DateRangeKey): Promise<DashboardStat
     ordersAwaitingTransfer: awaitingRow.value,
     customerCount,
     lowStockCount: stockRow.tracked > 0 ? stockRow.lowStock : null,
-    outOfStockCount: stockRow.tracked > 0 ? stockRow.outOfStock : null
+    outOfStockCount: stockRow.tracked > 0 ? stockRow.outOfStock : null,
+    salesSeries: salesPoints(rows, span.now, today)
   };
-}
-
-export type SalesSeriesPoint = {date: string; revenue: Amount; orders: number; itemsSold: number};
-
-// Granularity follows the range: short windows (today/7d/month) are grouped
-// by day, longer ones (year/all) by month  -  a year of daily points would be
-// an unreadable comb of bars, and a week of monthly points would be a
-// single dot.
-function granularityFor(range: DateRangeKey): "day" | "month" {
-  return range === "year" || range === "all" ? "month" : "day";
-}
-
-export async function getSalesSeries(range: DateRangeKey): Promise<SalesSeriesPoint[]> {
-  const resolved = resolveDateRange(range);
-  const granularity = granularityFor(range);
-  const bucket = granularity === "day" ? sql`to_char(${orders.createdAt}, 'YYYY-MM-DD')` : sql`to_char(${orders.createdAt}, 'YYYY-MM')`;
-
-  const dateFilter = resolved.start ? gte(orders.createdAt, resolved.start) : undefined;
-  const endFilter = lt(orders.createdAt, resolved.end);
-  const rangeFilter = dateFilter ? and(dateFilter, endFilter) : endFilter;
-
-  const rows = await db
-    .select({
-      date: sql<string>`${bucket}`,
-      revenue: sql<number>`coalesce(sum(${worth.idr}), 0)::float8`,
-      revenueUsd: sql<number | null>`sum(${worth.usd})::float8`,
-      orders: count(),
-      // Counted in a query of its own: joining the lines would add an order's total once per line.
-      itemsSold: sql<number>`coalesce(sum((select sum(i.quantity) from order_items i where i.order_id = orders.id)), 0)::int`
-    })
-    .from(orders)
-    .where(and(rangeFilter, inArray(orders.status, PAID_STATUSES)))
-    .groupBy(sql`${bucket}`)
-    .orderBy(sql`${bucket}`);
-
-  return rows.map(({revenue, revenueUsd, ...row}) => ({...row, revenue: amount(revenue, revenueUsd)}));
 }
 
 export type RecentOrder = {
@@ -284,36 +177,19 @@ export async function getRecentOrders(limit = 5): Promise<RecentOrder[]> {
 
 export type BestSellingProduct = {slug: string; name: string; unitsSold: number; revenue: Amount};
 
-// Deliberately all-time (not scoped to the dashboard's selected date range)
-// and gated behind a minimum sample size  -  "best selling" out of 1-2 real
-// orders isn't a ranking, it's noise dressed up as signal. Returns null
-// below that floor so the UI shows an honest "not enough data" state
-// instead of a fake leaderboard.
-const MIN_PAID_ORDERS_FOR_BEST_SELLERS = 3;
+// All-time, through every channel, and only once there are enough sales for a ranking to mean something.
+const MIN_SALES_FOR_BEST_SELLERS = 3;
 
 export async function getBestSellingProducts(limit = 5): Promise<BestSellingProduct[] | null> {
-  const [[paidOrderCountRow]] = await Promise.all([
-    db.select({value: count()}).from(orders).where(inArray(orders.status, PAID_STATUSES))
-  ]);
-
-  if (paidOrderCountRow.value < MIN_PAID_ORDERS_FOR_BEST_SELLERS) {
-    return null;
-  }
-
-  const rows = await db
-    .select({
-      slug: orderItems.productSlug,
-      name: orderItems.productName,
-      unitsSold: sql<number>`coalesce(sum(${orderItems.quantity}), 0)::int`,
-      revenue: sql<number>`coalesce(sum(${orderItems.quantity} * ${lineWorth.idr}), 0)::float8`,
-      revenueUsd: sql<number | null>`sum(${orderItems.quantity} * ${lineWorth.usd})::float8`
-    })
-    .from(orderItems)
-    .innerJoin(orders, eq(orderItems.orderId, orders.id))
-    .where(inArray(orders.status, PAID_STATUSES))
-    .groupBy(orderItems.productSlug, orderItems.productName)
-    .orderBy(desc(sql`sum(${orderItems.quantity})`))
-    .limit(limit);
-
-  return rows.map(({revenue, revenueUsd, ...row}) => ({...row, revenue: amount(revenue, revenueUsd)}));
+  const rows = await db.execute<{key: string; name: string; units: number; idr: number; usd: number | null; total: number}>(sql`
+    select coalesce(sp.product_slug, i.product_slug, i.stockist_product_id, i.product_name) as key, max(coalesce(p.name, sp.name, i.product_name)) as name, sum(i.quantity)::int as units,
+      sum(${lineEarned.idr})::float8 as idr, sum(${lineEarned.usd})::float8 as usd, (select count(*)::int from sales where status = 'confirmed') as total
+    from sale_items i join sales s on s.id = i.sale_id
+      left join stockist_products sp on sp.id = i.stockist_product_id
+      left join products p on p.slug = coalesce(sp.product_slug, i.product_slug)
+    where s.status = 'confirmed'
+    group by 1 order by units desc, idr desc, name limit ${limit}`);
+  const list = [...rows];
+  if ((list[0]?.total ?? 0) < MIN_SALES_FOR_BEST_SELLERS) return null;
+  return list.map((row) => ({slug: row.key, name: row.name, unitsSold: row.units, revenue: amount(row.idr, row.usd)}));
 }
