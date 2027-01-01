@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {getTableColumns} from "drizzle-orm";
 import {sanitizeDescriptionHtml} from "../lib/sanitize-html";
-import {DEFAULT_PRODUCT_DESCRIPTION} from "../lib/default-description";
+import {DEFAULT_PRODUCT_DESCRIPTION, SIGNATURE_BAG_DESCRIPTION} from "../lib/default-description";
 
 const now = "2026-01-01 00:00:00";
 const stored: Record<string, unknown> = {
@@ -55,6 +55,7 @@ test("a field that was not sent is left alone, and new text is saved", async () 
   assert.equal(saved("collections"), undefined);
 });
 
-test("the default description passes through the sanitiser unchanged", () => {
+test("the default descriptions pass through the sanitiser unchanged", () => {
+  assert.equal(sanitizeDescriptionHtml(SIGNATURE_BAG_DESCRIPTION), SIGNATURE_BAG_DESCRIPTION.replace("<br>", "<br />"));
   assert.equal(sanitizeDescriptionHtml(DEFAULT_PRODUCT_DESCRIPTION), DEFAULT_PRODUCT_DESCRIPTION);
 });

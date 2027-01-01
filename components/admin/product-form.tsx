@@ -30,7 +30,7 @@ import {displaySku, materialCodes, shapeCodes, sizeCodes, skuProblem, suggestDes
 import {bodyShapeLabel} from "@/lib/size-standard";
 import {SectionCard} from "./section-card";
 import {SkuField} from "./sku-field";
-import {AdminProduct, ProductFormState, ProductStatus, bagSizeForForm, followAttributes, skuPartsFromForm} from "./types";
+import {AdminProduct, ProductFormState, ProductStatus, bagSizeForForm, followAttributes, pickBody, skuPartsFromForm} from "./types";
 
 const fieldClass =
   "w-full rounded-lg border border-[#d4c5ab] bg-[#fffdf9] px-4 py-3 text-base text-forest-900 outline-none focus:border-forest-400";
@@ -172,7 +172,7 @@ function AttributeFields({
       <BodyShapeField
         bodyShapeId={form.bodyShapeId}
         bodyShapes={bodyShapes}
-        onChange={(value) => onChange({...form, bodyShapeId: value})}
+        onChange={(value) => onChange(pickBody(form, value, bodyShapes))}
       />
     </AttributeRow>
   );

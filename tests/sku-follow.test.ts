@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {emptyForm, followAttributes, skuForForm, type ProductFormState} from "../components/admin/types";
+import {emptyForm, followAttributes, pickBody, skuForForm, type ProductFormState} from "../components/admin/types";
+import {DEFAULT_PRODUCT_DESCRIPTION, SIGNATURE_BAG_DESCRIPTION} from "../lib/default-description";
 import {shopShapes} from "../app/catalogue/shop-data";
 import type {AdminBodyShape} from "../components/admin/body-shape-types";
 
@@ -39,4 +40,34 @@ test("shapes are numbered alphabetically (Round is Rebana), buckets together and
   const order = ["Floppy", "House Shaped", "Oval Bucket", "Round Bucket", "Postman", "Round", "Rectangle", "Other"] as const;
   assert.deepEqual([...shopShapes], [...order]);
   assert.deepEqual(order.map((shape) => sku(change(bag, {shape}))?.split("-")[3][2]), ["1", "2", "3", "4", "5", "6", "7", "8"]);
+});
+
+test("picking the Eceng body fills in its settings, which can still be changed", () => {
+  for (const name of ["Rumah Eceng", "Rumah Enceng"]) {
+    const all = [...bodies, {...bodies[0], id: "eceng", name, shapeType: "box", widthCm: 20, heightCm: 25, depthCm: 15} as AdminBodyShape];
+    const pick = (form: ProductFormState, id: string) => followAttributes(form, pickBody(form, id, all), all);
+    const picked = pick({...bag, handles: ["Sling Bag"]}, "eceng");
+    assert.equal(skuForForm(picked, all), "NAT-BG-NDKB-1222-XXXX");
+    assert.deepEqual(picked.handles, ["Handbag"]);
+    const changed = {...picked, sizeOverride: "Large" as const};
+    assert.equal(skuForForm(pick(changed, "eceng"), all), "NAT-BG-NDKB-1223-XXXX");
+    assert.equal(pick(changed, "small").sizeOverride, "Large");
+    assert.equal(pick(picked, "large").sizeOverride, null);
+    assert.equal(pick({...bag, productType: "Dolls"}, "eceng").shape, "Round");
+  }
+});
+
+test("Eceng and House Shaped bags start with the signature description, never over written text", () => {
+  const all = [...bodies, {...bodies[0], id: "eceng", name: "Rumah Eceng"}];
+  const go = (form: ProductFormState, patch: Partial<ProductFormState>) => followAttributes(form, {...form, ...patch}, all);
+  const house = go(bag, {shape: "House Shaped"});
+  assert.equal(house.description, SIGNATURE_BAG_DESCRIPTION);
+  assert.equal(followAttributes(bag, pickBody(bag, "eceng", all), all).description, SIGNATURE_BAG_DESCRIPTION);
+  assert.equal(go(bag, {bodyShapeId: "eceng"}).description, SIGNATURE_BAG_DESCRIPTION);
+  assert.equal(go({...house, description: house.description.replace("<br>", "<br />")}, {shape: "Round"}).description, DEFAULT_PRODUCT_DESCRIPTION);
+  assert.equal(go({...bag, description: "<p><br></p>"}, {shape: "House Shaped"}).description, SIGNATURE_BAG_DESCRIPTION);
+  assert.equal(go({...bag, description: "<p>My own</p>"}, {shape: "House Shaped"}).description, "<p>My own</p>");
+  assert.equal(go({...house, description: "<p>My own</p>"}, {shape: "Round"}).description, "<p>My own</p>");
+  assert.equal(go({...house, description: ""}, {materials: ["Agel"]}).description, "");
+  assert.equal(go(house, {productType: "Dolls"}).description, DEFAULT_PRODUCT_DESCRIPTION);
 });

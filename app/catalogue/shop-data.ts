@@ -83,7 +83,7 @@ export const accessoryCategories: AccessoryCategory[] = ["Bracelet", "Charm", "N
 export const materialLabels: Record<ShopMaterial, BilingualLabel> = {
   Agel: {en: "Agel", id: "Agel"},
   Mendong: {en: "Mendong", id: "Mendong"},
-  "Water Hyacinth": {en: "Water Hyacinth", id: "Enceng Gondok"},
+  "Water Hyacinth": {en: "Water Hyacinth", id: "Eceng Gondok"},
   Gajih: {en: "Gajih", id: "Gajih"},
   "Woven Fabric": {en: "Tenun", id: "Tenun"},
   Patchwork: {en: "Patchwork", id: "Patchwork"}

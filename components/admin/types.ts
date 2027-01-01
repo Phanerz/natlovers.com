@@ -1,4 +1,4 @@
-import {DEFAULT_PRODUCT_DESCRIPTION} from "@/lib/default-description";
+import {DEFAULT_PRODUCT_DESCRIPTION, SIGNATURE_BAG_DESCRIPTION} from "@/lib/default-description";
 import {EMPTY_PRODUCT_OPTIONS, hasCustomisation, type ProductOptions} from "@/lib/product-options";
 import {
   AccessoryCategory,
@@ -202,7 +202,7 @@ export function skuForForm(form: ProductFormState, bodyShapes: AdminBodyShape[])
 // was being kept as-is is rebuilt once an attribute it describes changes. A size the admin
 // picked stays picked, whatever body is chosen afterwards.
 export function followAttributes(prev: ProductFormState, next: ProductFormState, bodyShapes: AdminBodyShape[]): ProductFormState {
-  let result = next;
+  let result = followDescription(prev, next, bodyShapes);
   if (result.skuLegacyCode) {
     const before = skuPartsFromForm(prev, bodyShapes);
     const after = skuPartsFromForm(result, bodyShapes);
@@ -211,6 +211,40 @@ export function followAttributes(prev: ProductFormState, next: ProductFormState,
     }
   }
   return result;
+}
+
+// An Eceng body is always made the same way (SKU numbers 1222), so picking it fills these in.
+// Each one can still be changed afterwards.
+const ecengDefaults = {materials: ["Water Hyacinth"], shape: "House Shaped", sizeOverride: "Medium", handles: ["Handbag"]} satisfies Partial<ProductFormState>;
+
+function isEcengBody(id: string, bodyShapes: AdminBodyShape[]) {
+  return /\ben?ceng\b/i.test(bodyShapes.find((shape) => shape.id === id)?.name ?? "");
+}
+
+function defaultDescription(form: ProductFormState, bodyShapes: AdminBodyShape[]) {
+  const signature = form.productType === "Bags" && (form.shape === "House Shaped" || isEcengBody(form.bodyShapeId, bodyShapes));
+  return signature ? SIGNATURE_BAG_DESCRIPTION : DEFAULT_PRODUCT_DESCRIPTION;
+}
+
+// Eceng and House Shaped bags have their own default description. It only ever replaces the
+// other default or an empty one, never anything the admin has written.
+function followDescription(prev: ProductFormState, next: ProductFormState, bodyShapes: AdminBodyShape[]): ProductFormState {
+  const before = defaultDescription(prev, bodyShapes);
+  const after = defaultDescription(next, bodyShapes);
+  if (before === after) return next;
+  // The editor and the saved copy write a line break differently.
+  const html = next.description.replace(/<br\s*\/?>/g, "<br>");
+  const empty = !html.replace(/<(?!img)[^>]+>|&nbsp;|\s/g, "");
+  return html === before || (empty && after === SIGNATURE_BAG_DESCRIPTION) ? {...next, description: after} : next;
+}
+
+export function pickBody(form: ProductFormState, bodyShapeId: string, bodyShapes: AdminBodyShape[]): ProductFormState {
+  const next = {...form, bodyShapeId};
+  if (form.productType !== "Bags" || bodyShapeId === form.bodyShapeId) return next;
+  if (isEcengBody(bodyShapeId, bodyShapes)) return {...next, ...ecengDefaults};
+  // The Medium it filled in belongs to that body, so another body goes back to its own size.
+  if (isEcengBody(form.bodyShapeId, bodyShapes) && form.sizeOverride === ecengDefaults.sizeOverride) return {...next, sizeOverride: null};
+  return next;
 }
 
 // A product with no code yet starts in generated mode. A saved code is only

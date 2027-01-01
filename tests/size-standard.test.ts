@@ -31,7 +31,7 @@ test("the real catalogue", () => {
   assert.equal(size(round("Rebana S", 24, 10)), "Small");
   assert.equal(size(round("Bumbung (BBG)", 24, 13, 26)), "Small");
   assert.equal(size(box("Palit kotak", 30, 25)), "Medium");
-  assert.equal(size(box("Rumah Enceng", 20, 25)), "Small");
+  assert.equal(size(box("Rumah Eceng", 20, 25)), "Small");
   assert.equal(size({...box("Oval Mdg INB", 35, 27), widthBottomCm: 25}), "Large");
   assert.equal(size({...none, name: "Palit lodong/bucket", shapeType: "round"}), null);
 });

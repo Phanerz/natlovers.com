@@ -9,3 +9,7 @@ export const DEFAULT_PRODUCT_DESCRIPTION =
   "<li>Dust bag included</li>" +
   "</ul>" +
   "<p><strong><em>Designed by Anita Yan</em></strong></p>";
+
+// What Eceng and House Shaped bags start with instead.
+export const SIGNATURE_BAG_DESCRIPTION =
+  "<p><strong><em>Natlovers' Signature Bag</em></strong></p><p><br></p>" + DEFAULT_PRODUCT_DESCRIPTION;
