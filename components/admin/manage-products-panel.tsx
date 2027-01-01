@@ -7,7 +7,7 @@ import Link from "next/link";
 import type {Route} from "next";
 import {usePathname, useRouter, useSearchParams} from "next/navigation";
 import {useEffect, useMemo, useState} from "react";
-import {Eye, Filter, Pencil, Search, Trash2} from "lucide-react";
+import {Eye, Filter, Pencil, Plus, Search, Trash2} from "lucide-react";
 import {ShopProductType, productTypeLabels, shopProductTypes, sizeLabels} from "@/app/catalogue/shop-data";
 import {DEFAULT_PAGE_SIZE, PageSize, PaginationBar} from "./pagination-bar";
 import {PillDropdown} from "./pill-dropdown";
@@ -175,8 +175,17 @@ export function ManageProductsPanel({
   return (
     <div className="card space-y-5 p-6 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl text-forest-900">Manage Products</h2>
-        <div className="text-sm text-forest-600">{filtered.length} of {products.length}</div>
+        <div className="flex items-baseline gap-3">
+          <h2 className="font-display text-2xl text-forest-900">Manage Products</h2>
+          <span className="text-sm text-forest-600">{filtered.length} of {products.length}</span>
+        </div>
+        <Link
+          href="/mimin?tab=add"
+          className="glass-btn-primary inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold text-sand-50"
+        >
+          <Plus className="h-4 w-4" aria-hidden />
+          Add Product
+        </Link>
       </div>
 
       <div className="flex flex-wrap gap-2">
