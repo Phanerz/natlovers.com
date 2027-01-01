@@ -74,6 +74,19 @@ test("Eceng and House Shaped bags start with the signature description, never ov
   assert.equal(go(house, {productType: "Dolls"}).description, DEFAULT_PRODUCT_DESCRIPTION);
 });
 
+test("a Rumah Eceng bag carries the signature line in its short description", () => {
+  const all = [...bodies, {...bodies[0], id: "eceng", name: "Rumah Eceng"}];
+  const pick = (form: ProductFormState, id: string) => followAttributes(form, pickBody(form, id, all), all).shortDescription;
+  const line = "Natlovers' Signature Bag";
+  assert.equal(pick(bag, "eceng"), line);
+  assert.equal(pick({...bag, shortDescription: "A little garden."}, "eceng"), `${line}. A little garden.`);
+  assert.equal(pick({...bag, shortDescription: `${line}, in green`}, "eceng"), `${line}, in green`);
+  const eceng = {...bag, bodyShapeId: "eceng"};
+  assert.equal(pick({...eceng, shortDescription: `${line}. A little garden.`}, "small"), "A little garden.");
+  assert.equal(pick({...eceng, shortDescription: line}, "small"), "");
+  assert.equal(pick(bag, "large"), "");
+});
+
 test("a new product offers customers nothing until it is switched on", () => {
   const form = emptyForm();
   assert.deepEqual([form.hasBaseColour, form.hasHandleColour, form.hasPersonalisation, hasCustomisation(form.customisation)], [false, false, false, false]);

@@ -8,9 +8,12 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 // What a modal dialog needs to be usable without a mouse: focus moves into it when it opens, Tab
 // stays inside it, Escape closes it, the page behind does not scroll, and focus goes back to
 // where it was when it closes.
-export function useDialog(open: boolean, containerRef: RefObject<HTMLElement | null>, onClose: () => void) {
+export function useDialog(open: boolean, containerRef: RefObject<HTMLElement | null>, onClose: () => void, firstFocus?: () => HTMLElement | null) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // Where the focus starts. Without it, the first control; if it finds nothing, the dialog itself.
+  const firstRef = useRef(firstFocus);
+  firstRef.current = firstFocus;
   useScrollLock(open);
 
   useEffect(() => {
@@ -21,7 +24,7 @@ export function useDialog(open: boolean, containerRef: RefObject<HTMLElement | n
 
     const focusables = () => Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((element) => element.offsetParent !== null);
     // Focus the dialog's first control a moment after it appears, once it is laid out.
-    const frame = window.requestAnimationFrame(() => (focusables()[0] ?? container).focus());
+    const frame = window.requestAnimationFrame(() => ((firstRef.current ? firstRef.current() : focusables()[0]) ?? container).focus());
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {

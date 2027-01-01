@@ -1,4 +1,4 @@
-import {DEFAULT_PRODUCT_DESCRIPTION, SIGNATURE_BAG_DESCRIPTION} from "@/lib/default-description";
+import {DEFAULT_PRODUCT_DESCRIPTION, SIGNATURE_BAG_DESCRIPTION, SIGNATURE_LINE} from "@/lib/default-description";
 import {EMPTY_PRODUCT_OPTIONS, hasCustomisation, type ProductOptions} from "@/lib/product-options";
 import {
   AccessoryCategory,
@@ -202,7 +202,7 @@ export function skuForForm(form: ProductFormState, bodyShapes: AdminBodyShape[])
 // was being kept as-is is rebuilt once an attribute it describes changes. A size the admin
 // picked stays picked, whatever body is chosen afterwards.
 export function followAttributes(prev: ProductFormState, next: ProductFormState, bodyShapes: AdminBodyShape[]): ProductFormState {
-  let result = followDescription(prev, next, bodyShapes);
+  let result = followShortDescription(prev, followDescription(prev, next, bodyShapes), bodyShapes);
   if (result.skuLegacyCode) {
     const before = skuPartsFromForm(prev, bodyShapes);
     const after = skuPartsFromForm(result, bodyShapes);
@@ -236,6 +236,18 @@ function followDescription(prev: ProductFormState, next: ProductFormState, bodyS
   const html = next.description.replace(/<br\s*\/?>/g, "<br>");
   const empty = !html.replace(/<(?!img)[^>]+>|&nbsp;|\s/g, "");
   return html === before || (empty && after === SIGNATURE_BAG_DESCRIPTION) ? {...next, description: after} : next;
+}
+
+// Choosing the Rumah Eceng body puts the signature line first in the short description, in front of anything
+// already written. Choosing another body takes it away again.
+function followShortDescription(prev: ProductFormState, next: ProductFormState, bodyShapes: AdminBodyShape[]): ProductFormState {
+  const signature = (form: ProductFormState) =>
+    form.productType === "Bags" && /\brumah\s+en?ceng\b/i.test(bodyShapes.find((shape) => shape.id === form.bodyShapeId)?.name ?? "");
+  if (signature(prev) === signature(next)) return next;
+  const text = next.shortDescription.trim();
+  const has = text.toLowerCase().startsWith(SIGNATURE_LINE.toLowerCase());
+  if (signature(next)) return has ? next : {...next, shortDescription: text ? `${SIGNATURE_LINE}. ${text}` : SIGNATURE_LINE};
+  return has ? {...next, shortDescription: text.slice(SIGNATURE_LINE.length).replace(/^[.\s]+/, "")} : next;
 }
 
 export function pickBody(form: ProductFormState, bodyShapeId: string, bodyShapes: AdminBodyShape[]): ProductFormState {

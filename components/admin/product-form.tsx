@@ -1,5 +1,6 @@
 "use client";
 
+import {SHORT_DESCRIPTION_MAX} from "@/lib/default-description";
 import Link from "next/link";
 import {FormEvent, ReactNode, useRef, useState} from "react";
 import {ChevronLeft, ChevronRight, Copy, Eye, ExternalLink, RotateCcw, Trash2} from "lucide-react";
@@ -607,11 +608,11 @@ export function ProductForm({
           <span className="muted">Short description (optional)</span>
           <textarea
             value={form.shortDescription}
-            onChange={(event) => onChange({...form, shortDescription: event.target.value.slice(0, 160)})}
+            onChange={(event) => onChange({...form, shortDescription: event.target.value.slice(0, SHORT_DESCRIPTION_MAX)})}
             rows={2}
             className={fieldClass}
           />
-          <CharCount value={form.shortDescription} max={160} />
+          <CharCount value={form.shortDescription} max={SHORT_DESCRIPTION_MAX} />
         </label>
 
         {/* A div, not a <label>: a label forwards any click inside it (including the

@@ -236,6 +236,7 @@ export function ManageProductsPanel({
         <p className="py-10 text-center text-sm text-forest-600">Loading products...</p>
       ) : pageItems.length ? (
         <>
+          <p className="text-[0.8125rem] text-forest-600">Changes to availability, waiting time and status are saved automatically.</p>
           <div className="overflow-x-auto">
             <table className="stack-table product-table w-full min-w-[680px] border-collapse text-sm">
               <thead>

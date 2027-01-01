@@ -1,3 +1,4 @@
+import {SHORT_DESCRIPTION_MAX} from "@/lib/default-description";
 import {DISPATCH_NOTE_MAX, FULFILMENT_TYPES, availabilityFields, resolveCapGroup, resolveFulfilmentType, type CapGroup, type FulfilmentType} from "@/lib/atelier-limits";
 import {and, desc, eq, like} from "drizzle-orm";
 import {DESIGN_RULE, designInCode, findDesignOwner, isDesignCode} from "@/lib/product-sku";
@@ -165,7 +166,7 @@ const shopProductInputSchema = z.object({
   materials: z.array(z.string()).optional(),
   tags: z.array(z.string().trim().min(1)).optional(),
   collections: z.array(z.string().trim().min(1)).optional(),
-  shortDescription: z.string().trim().max(160, "Short description must be 160 characters or fewer.").optional(),
+  shortDescription: z.string().trim().max(SHORT_DESCRIPTION_MAX, `Short description must be ${SHORT_DESCRIPTION_MAX} characters or fewer.`).optional(),
   subcategory: z.string().trim().optional(),
   vendor: z.string().trim().optional(),
   metaTitle: z.string().trim().optional(),

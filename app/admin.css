@@ -333,6 +333,40 @@ main.admin-shell :is(.glass-btn-primary, .glass-btn-secondary, .glass-icon-btn):
 .availability-cell .qty-stepper input {
   font-size: 0.875rem;
 }
+/* Under the quantity or waiting time: whether the change has been saved. It takes no room of its own, so rows keep still. */
+.availability-cell {
+  position: relative;
+}
+.save-note {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  grid-column: -2 / -1;
+  display: flex;
+  height: 1rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+  color: #2f6b2c;
+}
+.dark .save-note {
+  color: #a9d49b;
+}
+.save-note.is-failed {
+  color: #b3261e;
+}
+.dark .save-note.is-failed {
+  color: #ff8378;
+}
+.save-note button {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 /* A short dropdown: the value and its arrow sit together in the middle of the pill. */
 .pill-select button[aria-haspopup] {
   justify-content: center;

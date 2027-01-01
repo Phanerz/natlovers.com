@@ -6,7 +6,7 @@ import {CookieBanner} from "@/components/consent/cookie-banner";
 import {LocationModal} from "@/components/consent/location-modal";
 import {PreferencesModal} from "@/components/consent/preferences-modal";
 import {useSitePreferences} from "@/components/site-preferences-provider";
-import {useWhatsAppNeeded} from "@/components/whatsapp-gate";
+import {useWelcomeNeeded} from "@/components/welcome-gate";
 import {countryName} from "@/lib/countries";
 import {
   ConsentPreferences,
@@ -69,7 +69,7 @@ export function CookieConsent() {
   const [initialRegion, setInitialRegion] = useState<{country: string; currency: CurrencyCode} | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // One question at a time: these wait until a new account has given its WhatsApp number.
-  const waiting = useWhatsAppNeeded();
+  const waiting = useWelcomeNeeded();
   const started = useRef(false);
   const setRegionRef = useRef(setRegion);
   setRegionRef.current = setRegion;

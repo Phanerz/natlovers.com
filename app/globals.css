@@ -1530,6 +1530,23 @@ button {
   color: #a89f8a;
 }
 
+/* The country code: part of the field to look at, but not text that can be selected or typed over. */
+.natlovers-phone-input .phone-code {
+  flex: none;
+  margin-right: -0.3rem;
+  color: #172015;
+  font-variant-numeric: tabular-nums;
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dark .natlovers-phone-input .phone-code {
+  color: var(--dm-text-primary);
+}
+.dark .natlovers-phone-input .PhoneInputCountrySelectArrow {
+  border-color: var(--dm-text-primary);
+}
+
 .dark .natlovers-phone-input {
   border-color: rgba(230, 222, 199, 0.16);
   background: #3e3b2e;
@@ -8902,6 +8919,73 @@ html.scroll-locked .home-main {
   }
   .nlc-title {
     font-size: 1.65rem;
+  }
+}
+
+/* The last step of a new account: a photo of the bags, then name and WhatsApp number. */
+.welcome-dialog {
+  width: min(100%, 28rem);
+  padding: 0;
+  text-align: left;
+}
+.welcome-photo {
+  position: relative;
+  height: 11.5rem;
+  background: var(--pop-chip);
+}
+.welcome-photo img {
+  object-position: 50% 66%;
+}
+.welcome-body {
+  padding: 1.5rem 1.75rem 1.4rem;
+}
+.welcome-dialog .nlc-title {
+  margin-top: 0;
+}
+.welcome-dialog .nlc-text {
+  margin: 0.5rem 0 0;
+  max-width: none;
+}
+.welcome-label {
+  display: block;
+  margin: 1.1rem 0 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--pop-ink);
+}
+.welcome-input {
+  width: 100%;
+  border: 1px solid var(--pop-line);
+  border-radius: 0.75rem;
+  background: var(--pop-field);
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  color: var(--pop-text);
+  transition: border-color 200ms ease;
+}
+.welcome-dialog .natlovers-phone-input {
+  border-color: var(--pop-line);
+  background: var(--pop-field);
+  font-size: 1rem;
+}
+.welcome-dialog .welcome-input:focus,
+.welcome-dialog .welcome-input:focus-visible,
+.welcome-dialog .natlovers-phone-input:focus-within {
+  border-color: var(--pop-ink);
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--pop-ink);
+}
+@media (max-width: 767px) {
+  .welcome-photo {
+    height: 9rem;
+  }
+  .welcome-body {
+    padding: 1.25rem 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 620px) {
+  .welcome-photo {
+    display: none;
   }
 }
 

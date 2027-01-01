@@ -75,8 +75,8 @@ export async function POST(request: NextRequest) {
   // currency is the fallback.
   const lang: Lang = body?.lang === "id" || body?.lang === "en" ? body.lang : langForCurrency(currency);
 
-  // No order without a WhatsApp number on the account. The page asks for it at sign-in; this is the rule itself.
-  if (!session.user?.whatsapp) {
+  // No order without a name and a WhatsApp number on the account. The page asks for them at sign-in; this is the rule itself.
+  if (!session.user?.whatsapp || !session.user.name?.trim()) {
     return NextResponse.json({error: copy[lang].whatsappRequired, code: "whatsapp_required"}, {status: 403});
   }
 

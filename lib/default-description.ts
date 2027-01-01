@@ -10,6 +10,10 @@ export const DEFAULT_PRODUCT_DESCRIPTION =
   "</ul>" +
   "<p><strong><em>Designed by Anita Yan</em></strong></p>";
 
+// The line every Tas Rumah Eceng carries in its short description.
+export const SIGNATURE_LINE = "Natlovers' Signature Bag";
+export const SHORT_DESCRIPTION_MAX = 200;
+
 // What Eceng and House Shaped bags start with instead.
 export const SIGNATURE_BAG_DESCRIPTION =
   "<p><strong><em>Natlovers' Signature Bag</em></strong></p><p><br></p>" + DEFAULT_PRODUCT_DESCRIPTION;

@@ -43,7 +43,7 @@ export default async function PrivacyPage() {
             <ul>
               <li>
                 <strong>Your account.</strong> When you sign in with Google we receive your name, email address and profile picture. We also ask for your
-                WhatsApp number, which every account needs, so we can contact you about your orders.
+                full name and WhatsApp number, which every account needs, so we can contact you about your orders.
               </li>
               <li>
                 <strong>Your orders.</strong> Your name, phone number and delivery address, what you ordered, the choices you made (colours, animals, notes), the

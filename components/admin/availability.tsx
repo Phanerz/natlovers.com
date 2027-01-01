@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect, useRef, useState} from "react";
-import {Minus, Plus} from "lucide-react";
+import {Check, Minus, Plus} from "lucide-react";
 import {Dropdown, GlassTabs} from "@/components/stockist/glass";
 import {AVAILABILITY_LABELS, OPEN_ORDER_WEEKS, openOrderWeeks, type FulfilmentType} from "@/lib/atelier-limits";
 import type {AdminProduct, ProductFormState} from "./types";
@@ -107,8 +107,8 @@ export function AvailabilityFields({form, onChange}: {form: ProductFormState; on
   );
 }
 
-// In the product list: the same switch, saved as soon as it is used. What is on screen changes at once; if
-// the save fails it goes back to what is stored.
+// In the product list: the same switch, saved as soon as it is used, which the line under it says. What is on
+// screen changes at once; if the save fails it goes back to what is stored and can be tried again.
 export function AvailabilityCell({product, onSaved, onError}: {product: AdminProduct; onSaved: (product: AdminProduct) => void; onError: (message: string) => void}) {
   const stored = {
     type: (product.fulfilmentType ?? "made_to_order") as FulfilmentType,
@@ -116,6 +116,8 @@ export function AvailabilityCell({product, onSaved, onError}: {product: AdminPro
     weeks: openOrderWeeks(product.leadTimeWeeksMin, product.leadTimeWeeksMax)
   };
   const [draft, setDraft] = useState<typeof stored | null>(null);
+  const [note, setNote] = useState<"saving" | "saved" | "failed" | null>(null);
+  const failed = useRef<typeof stored | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const turn = useRef(0);
   const waiting = useRef<typeof stored | null>(null);
@@ -133,10 +135,18 @@ export function AvailabilityCell({product, onSaved, onError}: {product: AdminPro
       });
       const data = await response.json().catch(() => null);
       if (turn.current !== mine) return;
-      if (!response.ok) onError(data?.error ?? `The availability of "${product.name}" was not saved.`);
-      else onSaved(data as AdminProduct);
+      if (response.ok) {
+        onSaved(data as AdminProduct);
+        setNote("saved");
+      } else {
+        failed.current = next;
+        setNote("failed");
+        onError(data?.error ?? `The availability of "${product.name}" was not saved.`);
+      }
     } catch {
       if (turn.current !== mine) return;
+      failed.current = next;
+      setNote("failed");
       onError(`The availability of "${product.name}" was not saved. Please check your connection.`);
     }
     setDraft(null);
@@ -146,6 +156,7 @@ export function AvailabilityCell({product, onSaved, onError}: {product: AdminPro
   function change(next: typeof stored, delay: number) {
     const mine = ++turn.current;
     setDraft(next);
+    setNote("saving");
     waiting.current = next;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void save(next, mine), delay);
@@ -180,6 +191,22 @@ export function AvailabilityCell({product, onSaved, onError}: {product: AdminPro
       ) : (
         <WaitSelect label={`Estimated waiting time of ${product.name}`} value={shown.weeks} onChange={(weeks) => change({...shown, weeks}, 0)} />
       )}
+      <p role="status" className={`save-note${note === "failed" ? " is-failed" : ""}`}>
+        {note === "saving" ? "Saving..." : null}
+        {note === "saved" ? (
+          <>
+            <Check aria-hidden className="h-3.5 w-3.5" strokeWidth={2.5} /> Saved
+          </>
+        ) : null}
+        {note === "failed" ? (
+          <>
+            Not saved.
+            <button type="button" onClick={() => failed.current && change(failed.current, 0)}>
+              Try again
+            </button>
+          </>
+        ) : null}
+      </p>
     </div>
   );
 }

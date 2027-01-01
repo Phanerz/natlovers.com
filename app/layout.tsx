@@ -19,7 +19,7 @@ import {HeaderFallback} from "@/components/header-fallback";
 import {SitePreferencesProvider} from "@/components/site-preferences-provider";
 import {StorefrontProvider} from "@/components/storefront-provider";
 import {ThemeProvider} from "@/components/theme-provider";
-import {WhatsAppGate} from "@/components/whatsapp-gate";
+import {WelcomeGate} from "@/components/welcome-gate";
 
 export const metadata = {
   title: "Natlovers",
@@ -65,7 +65,7 @@ export default function RootLayout({children}: {children: ReactNode}) {
                 </ErrorBoundary>
                 {/* Every account gives a WhatsApp number, straight after its first sign-in. */}
                 <ErrorBoundary fallback={null}>
-                  <WhatsAppGate />
+                  <WelcomeGate />
                 </ErrorBoundary>
               </StorefrontProvider>
             </SitePreferencesProvider>
