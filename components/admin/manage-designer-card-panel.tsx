@@ -135,7 +135,7 @@ export function ManageDesignerCardPanel() {
                   setRemovePhoto(true);
                   if (fileInput.current) fileInput.current.value = "";
                 }}
-                className="inline-flex items-center gap-2 text-sm font-medium text-red-600"
+                className="glass-btn-secondary is-danger inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold"
               >
                 <Trash2 className="h-4 w-4" />
                 Use the default picture

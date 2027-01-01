@@ -2,8 +2,8 @@
 
 import {useEffect, useRef, useState} from "react";
 import {Minus, Plus} from "lucide-react";
-import {GlassTabs} from "@/components/stockist/glass";
-import {AVAILABILITY_LABELS, openOrderWeeks, type FulfilmentType} from "@/lib/atelier-limits";
+import {Dropdown, GlassTabs} from "@/components/stockist/glass";
+import {AVAILABILITY_LABELS, OPEN_ORDER_WEEKS, openOrderWeeks, type FulfilmentType} from "@/lib/atelier-limits";
 import type {AdminProduct, ProductFormState} from "./types";
 
 const options = [
@@ -13,10 +13,28 @@ const options = [
 
 export const MAX_QUANTITY = 9999;
 
-// "Around 2 weeks", or the longer wait a product was given before.
-export function waitLabel(min: number | null | undefined, max: number | null | undefined): string {
-  const range = openOrderWeeks(min, max);
-  return range.min === range.max ? `Around ${range.min} ${range.min === 1 ? "week" : "weeks"}` : `Around ${range.min} to ${range.max} weeks`;
+type Weeks = {min: number; max: number};
+const WAITS: Weeks[] = [[1, 1], [2, 2], [2, 3], [3, 3], [3, 4], [4, 4], [4, 6], [6, 6], [8, 8], [12, 12]].map(([min, max]) => ({min, max}));
+const weeksKey = (weeks: Weeks) => `${weeks.min}-${weeks.max}`;
+const weeksLabel = ({min, max}: Weeks) => (min === max ? `${min} ${min === 1 ? "week" : "weeks"}` : `${min} to ${max} weeks`);
+
+// How long a customer waits for an open order. A wait saved earlier that is not in the list is added to it.
+export function WaitSelect({label, value, onChange}: {label: string; value: Weeks; onChange: (weeks: Weeks) => void}) {
+  const listed = WAITS.some((wait) => weeksKey(wait) === weeksKey(value));
+  const waits = listed ? WAITS : [...WAITS.slice(0, -1), value].sort((a, b) => a.min - b.min || a.max - b.max);
+  return (
+    <div className="wait-select">
+      <Dropdown
+        label={label}
+        value={weeksKey(value)}
+        options={waits.map((wait) => ({value: weeksKey(wait), label: weeksLabel(wait), note: wait.min === OPEN_ORDER_WEEKS && wait.max === OPEN_ORDER_WEEKS ? "Standard" : undefined}))}
+        onChange={(key) => {
+          const [min, max] = key.split("-").map(Number);
+          onChange({min, max});
+        }}
+      />
+    </div>
+  );
 }
 
 // A number with a button on each side. Typing is allowed, and an emptied box goes back to what it was.
@@ -75,7 +93,14 @@ export function AvailabilityFields({form, onChange}: {form: ProductFormState; on
           </p>
         </div>
       ) : (
-        <p className="text-sm text-forest-600">Made by hand after the order is placed. Waiting time: {waitLabel(min, max).toLowerCase()}.</p>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <WaitSelect
+            label="Estimated waiting time"
+            value={openOrderWeeks(min, max)}
+            onChange={(weeks) => onChange((prev) => ({...prev, leadTimeWeeksMin: String(weeks.min), leadTimeWeeksMax: String(weeks.max)}))}
+          />
+          <p className="text-sm text-forest-600">Estimated waiting time, shown to customers before they order.</p>
+        </div>
       )}
     </div>
   );
@@ -84,7 +109,11 @@ export function AvailabilityFields({form, onChange}: {form: ProductFormState; on
 // In the product list: the same switch, saved as soon as it is used. What is on screen changes at once; if
 // the save fails it goes back to what is stored.
 export function AvailabilityCell({product, onSaved, onError}: {product: AdminProduct; onSaved: (product: AdminProduct) => void; onError: (message: string) => void}) {
-  const stored = {type: (product.fulfilmentType ?? "made_to_order") as FulfilmentType, quantity: product.stock ?? 0};
+  const stored = {
+    type: (product.fulfilmentType ?? "made_to_order") as FulfilmentType,
+    quantity: product.stock ?? 0,
+    weeks: openOrderWeeks(product.leadTimeWeeksMin, product.leadTimeWeeksMax)
+  };
   const [draft, setDraft] = useState<typeof stored | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const turn = useRef(0);
@@ -98,7 +127,7 @@ export function AvailabilityCell({product, onSaved, onError}: {product: AdminPro
       const response = await fetch(`/api/admin/products?slug=${encodeURIComponent(product.slug)}&action=availability`, {
         method: "PATCH",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(next.type === "ready_to_ship" ? next : {type: next.type}),
+        body: JSON.stringify(next.type === "ready_to_ship" ? {type: next.type, quantity: next.quantity} : {type: next.type, weeks: next.weeks}),
         keepalive: true
       });
       const data = await response.json().catch(() => null);
@@ -143,12 +172,12 @@ export function AvailabilityCell({product, onSaved, onError}: {product: AdminPro
         className="is-small"
         options={options}
         value={shown.type}
-        onChange={(type) => change({type, quantity: type === "ready_to_ship" ? 1 : 0}, 0)}
+        onChange={(type) => change({...shown, type, quantity: type === "ready_to_ship" ? 1 : 0}, 0)}
       />
       {ready ? (
-        <QuantityStepper label={`Pieces of ${product.name} in stock`} value={shown.quantity} onChange={(quantity) => change({type: "ready_to_ship", quantity}, 500)} />
+        <QuantityStepper label={`Pieces of ${product.name} in stock`} value={shown.quantity} onChange={(quantity) => change({...shown, quantity}, 500)} />
       ) : (
-        <span className="availability-wait">{waitLabel(product.leadTimeWeeksMin, product.leadTimeWeeksMax)}</span>
+        <WaitSelect label={`Estimated waiting time of ${product.name}`} value={shown.weeks} onChange={(weeks) => change({...shown, weeks}, 0)} />
       )}
     </div>
   );

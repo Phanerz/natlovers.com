@@ -4,6 +4,7 @@ import {emptyForm, followAttributes, pickBody, skuForForm, type ProductFormState
 import {DEFAULT_PRODUCT_DESCRIPTION, SIGNATURE_BAG_DESCRIPTION} from "../lib/default-description";
 import {hasCustomisation} from "../lib/product-options";
 import {shopShapes} from "../app/catalogue/shop-data";
+import {buildSku, findDesignOwner, normalizeDesign, skuProblem, suggestDesignAbbreviation} from "../lib/product-sku";
 import type {AdminBodyShape} from "../components/admin/body-shape-types";
 
 const round = (id: string, diameterCm: number, thicknessCm: number) =>
@@ -29,7 +30,7 @@ test("a size picked by hand sets its number and stays when the body changes", ()
 test("a kept older code is rebuilt once an attribute changes, and only then", () => {
   const legacy: ProductFormState = {...bag, skuDesign: "", skuLegacyCode: "OLD-001"};
   assert.equal(sku(change(legacy, {handles: []})), "OLD-001");
-  assert.equal(sku(change(legacy, {materials: ["Agel"]})), "NAT-BG-NDK-1161-XXXX");
+  assert.equal(sku(change(legacy, {materials: ["Agel"]})), "NAT-BG-NDKE-1161-XXXX");
 });
 
 test("materials are numbered alphabetically by their studio names", () => {
@@ -76,4 +77,36 @@ test("Eceng and House Shaped bags start with the signature description, never ov
 test("a new product offers customers nothing until it is switched on", () => {
   const form = emptyForm();
   assert.deepEqual([form.hasBaseColour, form.hasHandleColour, form.hasPersonalisation, hasCustomisation(form.customisation)], [false, false, false, false]);
+});
+
+test("a design code is exactly four letters and belongs to one product", () => {
+  assert.equal(normalizeDesign("nd1k-c9x"), "NDKC");
+  const parts = {productType: "Bags", variant: "1", material: "Agel", size: "Small", shape: "Round", registration: ""} as const;
+  for (const design of ["", "N", "NDK", "ND1"]) {
+    assert.equal(buildSku({...parts, design}), null, design);
+    assert.match(skuProblem({...parts, design}) ?? "", /exactly 4 letters/);
+  }
+  assert.equal(buildSku({...parts, design: "NDKC"}), "NAT-BG-NDKC-1161-XXXX");
+
+  const products = [{slug: "a", name: "A", productCode: "NAT-BG-NDKB-1461-XXXX"}, {slug: "b", name: "B", productCode: null}];
+  // The same letters count as taken whatever the other numbers or the category are.
+  assert.equal(findDesignOwner("NDKB", products)?.slug, "a");
+  assert.equal(findDesignOwner("NDKB", products, "a"), undefined);
+  assert.equal(findDesignOwner("NDKC", products), undefined);
+});
+
+test("the suggested design code is always free", () => {
+  assert.equal(suggestDesignAbbreviation("Nona di Kebun Cafe"), "NDKC");
+  assert.equal(suggestDesignAbbreviation("Nona di Kebun"), "NDKE");
+  assert.equal(suggestDesignAbbreviation("Daisy"), "DAIS");
+  assert.equal(suggestDesignAbbreviation("Bébé 2 Kelinci"), "BKEL");
+  assert.equal(suggestDesignAbbreviation("Mia"), "MIA");
+  const taken: string[] = [];
+  for (let round = 0; round < 30; round += 1) {
+    const code = suggestDesignAbbreviation("Nona di Kebun Bunga", taken);
+    assert.match(code, /^[A-Z]{4}$/);
+    assert.ok(!taken.includes(code), code);
+    taken.push(code);
+  }
+  assert.equal(taken[0], "NDKB");
 });

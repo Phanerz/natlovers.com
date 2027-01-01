@@ -7,6 +7,7 @@ import {submitFormData} from "@/lib/xhr-form-submit";
 import {AdminBodyShape, BodyShapeFormState, buildBodyShapeFormData, emptyBodyShapeForm, formFromBodyShape} from "./body-shape-types";
 import {BodyShapeForm} from "./body-shape-form";
 import {isValidColour} from "@/lib/colour-library";
+import {designInCode, suggestDesignAbbreviation} from "@/lib/product-sku";
 import {DashboardHome} from "./dashboard-home";
 import Link from "next/link";
 import type {Route} from "next";
@@ -262,7 +263,9 @@ export function AdminDashboard({userName}: {userName?: string | null}) {
   // useful starting point is enough.
   function duplicateEditingProduct() {
     if (!editingProduct) return;
-    setCreateForm({...editForm, name: `${editForm.name} (copy)`});
+    // The copy is another product, so it gets a design code of its own.
+    const taken = products.flatMap((product) => designInCode(product.productCode) ?? []);
+    setCreateForm({...editForm, name: `${editForm.name} (copy)`, skuLegacyCode: null, skuDesign: suggestDesignAbbreviation(editForm.name, taken)});
     // editingProduct stays set: clearing it while still on the edit tab would send the admin
     // to the product list instead of the new draft.
     setEditError(null);
@@ -713,6 +716,7 @@ export function AdminDashboard({userName}: {userName?: string | null}) {
             onSubmit={handleEditSubmit}
             submitting={editSubmitting}
             errorMessage={editError}
+            products={products}
             bodyShapes={bodyShapes}
             imageSlug={editingProduct.slug}
             onCancel={cancelEdit}
@@ -737,6 +741,7 @@ export function AdminDashboard({userName}: {userName?: string | null}) {
             onSubmit={handleCreate}
             submitting={creating}
             errorMessage={createError}
+            products={products}
             bodyShapes={bodyShapes}
             imageSlug={createForm.name || "new-product"}
           />

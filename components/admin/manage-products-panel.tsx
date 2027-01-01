@@ -224,7 +224,7 @@ export function ManageProductsPanel({
             <button type="button" onClick={() => runBulk(onBulkDeactivate)} className={`${quietButton} max-sm:px-2`}>
               Deactivate
             </button>
-            <button type="button" onClick={() => runBulk(onBulkDelete)} className={`${quietButton} !text-[#a4402b] max-sm:px-2`}>
+            <button type="button" onClick={() => runBulk(onBulkDelete)} className={`${quietButton} is-danger max-sm:px-2`}>
               Delete
             </button>
           </div>

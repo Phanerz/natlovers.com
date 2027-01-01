@@ -864,7 +864,7 @@ export function AddonsAdmin() {
                       </label>
                       <button
                         type="button"
-                        className={`${btn} text-red-600`}
+                        className={`${btn} is-danger`}
                         disabled={busy}
                         onClick={() => window.confirm(`Delete ${species.name}? Orders already placed keep their record. Hide it instead to keep it for later.`) && void send({op: "species.delete", id: species.id})}
                       >

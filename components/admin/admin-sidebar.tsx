@@ -130,9 +130,9 @@ function AddLink({href, active, label}: {href: Route; active: boolean; label: st
       href={href}
       aria-label={label}
       title={label}
-      className={`admin-plus ${active ? "glass-chosen" : ""}`}
+      className={`admin-plus glass-icon-btn ${active ? "glass-chosen" : ""}`}
     >
-      <Plus className="h-4 w-4" aria-hidden />
+      <Plus className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.25} aria-hidden />
     </Link>
   );
 }

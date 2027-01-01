@@ -94,7 +94,7 @@ function Row({
             disabled={busy}
             onClick={() => onArchive(shape)}
             aria-label={`Archive ${shape.name}`}
-            className="glass-icon-btn is-danger flex h-9 w-9 items-center justify-center rounded-full text-red-600 disabled:opacity-50"
+            className="glass-icon-btn flex h-9 w-9 items-center justify-center rounded-full text-forest-700 disabled:opacity-50"
           >
             <ArchiveIcon className="h-4 w-4" />
           </button>

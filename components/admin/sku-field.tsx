@@ -2,14 +2,19 @@
 
 import {ReactNode} from "react";
 import {
-  SKU_DESIGN_MAX_LENGTH,
+  DESIGN_RULE,
+  SKU_DESIGN_LENGTH,
   cleanRegistration,
+  designInCode,
+  findDesignOwner,
+  isDesignCode,
   normalizeDesign,
   normalizeVariant,
-  skuSegments
+  skuSegments,
+  suggestDesignAbbreviation
 } from "@/lib/product-sku";
 import type {AdminBodyShape} from "./body-shape-types";
-import {ProductFormState, skuPartsFromForm} from "./types";
+import {AdminProduct, ProductFormState, skuPartsFromForm} from "./types";
 
 // Colours live in .sku-* (globals.css) so dark mode can restyle every part;
 // the hard-coded utility colours were remapped there and left digits unreadable.
@@ -57,12 +62,21 @@ const dash = (
 export function SkuField({
   form,
   bodyShapes,
+  products,
+  ownSlug,
   onChange
 }: {
   form: ProductFormState;
   bodyShapes: AdminBodyShape[];
+  products: AdminProduct[];
+  ownSlug?: string;
   onChange: (updater: (prev: ProductFormState) => ProductFormState) => void;
 }) {
+  const owner = findDesignOwner(form.skuDesign, products, ownSlug);
+  const short = form.skuDesign.length > 0 && !isDesignCode(form.skuDesign);
+  const others = products.flatMap((product) => (product.slug === ownSlug ? [] : (designInCode(product.productCode) ?? [])));
+  const suggestion = owner || short ? suggestDesignAbbreviation(form.name, others) : "";
+  const offered = isDesignCode(suggestion) && !others.includes(suggestion) ? suggestion : null;
   const segments = skuSegments(skuPartsFromForm(form, bodyShapes));
   const byKey = Object.fromEntries(segments.map((segment) => [segment.key, segment]));
 
@@ -116,10 +130,12 @@ export function SkuField({
                   skuDesignTouched: true
                 }))
               }
-              maxLength={SKU_DESIGN_MAX_LENGTH}
-              aria-label="SKU design abbreviation (up to 4 characters)"
-              title="Design: abbreviation of the product name, up to 4 characters"
-              className={`${inputCell} w-[4.75rem]`}
+              maxLength={SKU_DESIGN_LENGTH}
+              aria-label="Design code, 4 letters"
+              aria-invalid={Boolean(owner) || short}
+              aria-describedby="design-code-note"
+              title="Design: 4 letters, different for every product"
+              className={`${inputCell} w-[4.75rem]${owner || short ? " is-wrong" : ""}`}
             />
           </Part>
         </Unit>
@@ -165,9 +181,24 @@ export function SkuField({
           </Part>
         </Unit>
       </div>
-      <p className="text-xs leading-relaxed text-forest-500">
-        The shaded parts fill themselves in. Design, Var and Serial No. can be changed.
-      </p>
+      <div id="design-code-note" role="status" className="min-h-5 text-[0.8125rem] leading-relaxed">
+        {owner || short ? (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium text-red-700 dark:text-[#ff9d92]">
+            {owner ? <span>{form.skuDesign} is already used by {owner.name}.</span> : <span>{DESIGN_RULE}</span>}
+            {offered ? (
+              <button
+                type="button"
+                onClick={() => onChange((prev) => ({...prev, skuDesign: offered, skuDesignTouched: true}))}
+                className="font-semibold text-forest-900 underline underline-offset-4"
+              >
+                Use {offered}
+              </button>
+            ) : null}
+          </p>
+        ) : (
+          <p className="text-forest-500">Design is 4 letters, different for every product. The shaded parts fill themselves in.</p>
+        )}
+      </div>
     </div>
   );
 }

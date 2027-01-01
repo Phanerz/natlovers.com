@@ -216,11 +216,46 @@ test("the products table changes one product's availability and nothing else", {
     row = await read();
     assert.deepEqual([row.fulfilmentType, row.stock, row.leadTimeWeeksMin, row.leadTimeWeeksMax], ["made_to_order", null, 2, 2]);
 
-    for (const wrong of [{type: "soon"}, {type: "ready_to_ship", quantity: -1}, {type: "ready_to_ship", quantity: 1.5}, {type: "ready_to_ship", quantity: 10000}, null]) {
+    // The wait can be changed on its own, and stays when nothing new is sent.
+    await setProductAvailability(slug, {type: "made_to_order", weeks: {min: 4, max: 6}});
+    await setProductAvailability(slug, {type: "made_to_order"});
+    row = await read();
+    assert.deepEqual([row.leadTimeWeeksMin, row.leadTimeWeeksMax, row.stock, row.description], [4, 6, null, "Kept"]);
+
+    for (const wrong of [{type: "made_to_order", weeks: {min: 0, max: 2}}, {type: "made_to_order", weeks: {min: 2, max: 99}}, {type: "soon"}, {type: "ready_to_ship", quantity: -1}, {type: "ready_to_ship", quantity: 1.5}, {type: "ready_to_ship", quantity: 10000}, null]) {
       await assert.rejects(setProductAvailability(slug, wrong));
     }
     await assert.rejects(setProductAvailability("no-such-product", {type: "made_to_order"}), /not found/i);
     assert.equal((await read(`${slug}-other`)).stock, null);
+  } finally {
+    await db.delete(products).where(like(products.slug, `${slug}%`));
+  }
+});
+
+test("saving a product refuses a design code that is not four letters or belongs to another", {skip: safe ? false : "needs a local scratch database (DB_POSTGRES_URL)"}, async () => {
+  const {db, products} = await import("../lib/db");
+  const {updateProduct} = await import("../lib/admin-products");
+  const {eq, like} = await import("drizzle-orm");
+  const slug = `dc-${Date.now()}`;
+  const base = {priceIdr: 100000, priceUsdCents: 1000, productType: "Apparels"};
+  await db.insert(products).values([
+    {...base, slug, name: "First", productCode: "NAT-AC-QWZA-1000-XXXX"},
+    {...base, slug: `${slug}-hidden`, name: "Hidden one", isActive: false, productCode: "NAT-BG-QWZB-1461-XXXX"}
+  ]);
+  const save = (productCode: string) => {
+    const form = new FormData();
+    form.set("productCode", productCode);
+    return updateProduct(slug, form);
+  };
+  try {
+    for (const code of ["NAT-AC-QWZ-1000-XXXX", "NAT-AC-QW1Z-1000-XXXX", "NAT-AC-QWZAB-1000-XXXX", "NAT-FREE"]) {
+      await assert.rejects(save(code), /exactly 4 letters/, code);
+    }
+    // Taken even with other numbers, another category, and when that product is not on show.
+    await assert.rejects(save("NAT-AC-QWZB-2000-XXXX"), /QWZB is already used by "Hidden one"/);
+    assert.equal((await db.select().from(products).where(eq(products.slug, slug)))[0].productCode, "NAT-AC-QWZA-1000-XXXX");
+    assert.equal((await save("NAT-AC-QWZA-2000-XXXX")).productCode, "NAT-AC-QWZA-2000-XXXX");
+    assert.equal((await save("NAT-AC-QWZC-2000-XXXX")).productCode, "NAT-AC-QWZC-2000-XXXX");
   } finally {
     await db.delete(products).where(like(products.slug, `${slug}%`));
   }

@@ -27,7 +27,7 @@ import {CustomerActivityCard, PublishCard, SeoCard} from "./product-form-cards";
 import {RichTextEditor} from "./rich-text-editor";
 import {SelectField} from "./select-field";
 import {PillMultiSelect, PillSingleSelect} from "./pill-select";
-import {displaySku, materialCodes, shapeCodes, sizeCodes, skuProblem, suggestDesignAbbreviation} from "@/lib/product-sku";
+import {designInCode, displaySku, findDesignOwner, isDesignCode, materialCodes, shapeCodes, sizeCodes, skuProblem, suggestDesignAbbreviation} from "@/lib/product-sku";
 import {bodyShapeLabel} from "@/lib/size-standard";
 import {SectionCard} from "./section-card";
 import {SkuField} from "./sku-field";
@@ -287,7 +287,8 @@ export function ProductForm({
   hasNext,
   onPreview,
   previewing,
-  bodyShapes
+  bodyShapes,
+  products
 }: {
   mode: "create" | "edit";
   form: ProductFormState;
@@ -323,28 +324,38 @@ export function ProductForm({
   onPreview?: () => void;
   previewing?: boolean;
   bodyShapes: AdminBodyShape[];
+  // Every product, to keep each design code to one of them.
+  products: AdminProduct[];
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [skuError, setSkuError] = useState<string | null>(null);
+  const [triedToSave, setTriedToSave] = useState(false);
   const [sizeError, setSizeError] = useState<string | null>(null);
   const showAttributes =
     form.productType === "Bags" || form.productType === "Dolls" || form.productType === "Accessories";
   const productUrl = product ? `natlovers.com/catalogue/${product.slug}` : null;
 
   // A new product, or one that already has a code, can't be saved with the
-  // generated SKU half-built; a legacy code is kept as-is and a code-less
-  // existing product may stay code-less.
+  // generated SKU half-built or with another product's design code; a legacy code
+  // is kept as-is and a code-less existing product may stay code-less.
+  const needsSku = !form.skuLegacyCode && (mode === "create" || Boolean(product?.productCode));
+  const designOwner = needsSku ? findDesignOwner(form.skuDesign, products, product?.slug) : undefined;
+  const skuIssue = !needsSku
+    ? null
+    : designOwner
+      ? `The design code ${form.skuDesign} is already used by "${designOwner.name}".`
+      : skuProblem(skuPartsFromForm(form, bodyShapes));
+  // The code field already says what is wrong with a design code as it is typed.
+  const saidByField = Boolean(designOwner) || (form.skuDesign.length > 0 && !isDesignCode(form.skuDesign));
+
   function handleSubmit(event: FormEvent) {
-    const needsSku = !form.skuLegacyCode && (mode === "create" || Boolean(product?.productCode));
-    const problem = needsSku ? skuProblem(skuPartsFromForm(form, bodyShapes)) : null;
-    setSkuError(problem);
+    setTriedToSave(true);
 
     // A bag needs a size (an existing one without any keeps saving as it is).
     const bag = bagSizeForForm(form, bodyShapes);
     const sizeProblem = bag && !bag.size && mode === "create" ? "Pick a size." : null;
     setSizeError(sizeProblem);
 
-    if (problem || sizeProblem) {
+    if (skuIssue || sizeProblem) {
       event.preventDefault();
       // Save is at the end of the form, so bring the message into view.
       window.requestAnimationFrame(() =>
@@ -472,7 +483,7 @@ export function ProductForm({
                 // overwrite one the admin has typed themselves.
                 onChange((prev) =>
                   mode === "create" && !prev.skuDesignTouched
-                    ? {...prev, name, skuDesign: suggestDesignAbbreviation(name)}
+                    ? {...prev, name, skuDesign: suggestDesignAbbreviation(name, products.flatMap((item) => designInCode(item.productCode) ?? []))}
                     : {...prev, name}
                 );
               }}
@@ -547,8 +558,12 @@ export function ProductForm({
 
       <SectionCard title="Product code">
         <div className="space-y-2">
-          <SkuField form={form} bodyShapes={bodyShapes} onChange={onChange} />
-          {skuError ? <p data-form-problem className="text-sm font-medium text-red-600">{skuError}</p> : null}
+          <SkuField form={form} bodyShapes={bodyShapes} products={products} ownSlug={product?.slug} onChange={onChange} />
+          {triedToSave && skuIssue ? (
+            <p data-form-problem className={saidByField ? "h-0 overflow-hidden" : "text-sm font-medium text-red-600"} aria-hidden={saidByField}>
+              {skuIssue}
+            </p>
+          ) : null}
         </div>
       </SectionCard>
 
@@ -675,7 +690,7 @@ export function ProductForm({
             <button
               type="button"
               onClick={onDelete}
-              className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium !text-[#a4402b] dark:!text-[#f0a58f]"
+              className="glass-btn-secondary flex items-center gap-2 rounded-full px-5 py-3 text-sm font-medium is-danger"
             >
               <Trash2 className="h-4 w-4" />
               Delete permanently

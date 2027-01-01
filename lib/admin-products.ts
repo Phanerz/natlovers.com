@@ -1,5 +1,6 @@
 import {DISPATCH_NOTE_MAX, FULFILMENT_TYPES, availabilityFields, resolveCapGroup, resolveFulfilmentType, type CapGroup, type FulfilmentType} from "@/lib/atelier-limits";
-import {and, desc, eq} from "drizzle-orm";
+import {and, desc, eq, like} from "drizzle-orm";
+import {DESIGN_RULE, designInCode, findDesignOwner, isDesignCode} from "@/lib/product-sku";
 import {z} from "zod";
 import {AdminBodyShape, assertBodyShapeExists, getBodyShapeById} from "@/lib/admin-body-shapes";
 import {db, bodyShapes, products} from "@/lib/db";
@@ -389,11 +390,16 @@ function computeIsActive(status: ProductStatus): boolean {
   return status === "active";
 }
 
+// A new or changed code: its design part is four letters and belongs to no other product, shown or hidden.
 async function assertProductCodeAvailable(code: string, excludeSlug?: string) {
-  const [existing] = await db.select({slug: products.slug}).from(products).where(eq(products.productCode, code));
-  if (existing && existing.slug !== excludeSlug) {
-    throw new Error(`Product code "${code}" is already in use.`);
-  }
+  const design = designInCode(code);
+  if (!design || !isDesignCode(design)) throw new Error(DESIGN_RULE);
+  const sameDesign = await db
+    .select({slug: products.slug, name: products.name, productCode: products.productCode})
+    .from(products)
+    .where(like(products.productCode, `NAT-__-${design}-%`));
+  const owner = findDesignOwner(design, sameDesign, excludeSlug);
+  if (owner) throw new Error(`The design code ${design} is already used by "${owner.name}". Each product needs its own.`);
 }
 
 // A bag's size is the one the admin picked, or else the one its body gives by the NATLOVERS
@@ -1087,11 +1093,14 @@ export async function setProductActive(slug: string, isActive: boolean): Promise
 
 const availabilityInput = z.object({
   type: z.enum(FULFILMENT_TYPES, {errorMap: () => ({message: "Choose Ready Stock or Open Order."})}),
-  quantity: z.number({invalid_type_error: "The quantity must be a whole number."}).int("The quantity must be a whole number.").min(0, "The quantity cannot be below 0.").max(9999, "The quantity can be at most 9,999.").optional()
+  quantity: z.number({invalid_type_error: "The quantity must be a whole number."}).int("The quantity must be a whole number.").min(0, "The quantity cannot be below 0.").max(9999, "The quantity can be at most 9,999.").optional(),
+  weeks: z
+    .object({min: z.number().int().min(1).max(52), max: z.number().int().min(1).max(52)}, {errorMap: () => ({message: "The waiting time must be 1 to 52 weeks."})})
+    .optional()
 });
 
 // The Ready Stock / Open Order switch in the product list. It changes nothing else about the product,
-// and an open order keeps the waiting time it already had.
+// and an open order keeps the waiting time it already had unless a new one is sent.
 export async function setProductAvailability(slug: string, input: unknown): Promise<AdminProduct> {
   const parsed = availabilityInput.safeParse(input);
   if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Choose Ready Stock or Open Order.");
@@ -1102,7 +1111,7 @@ export async function setProductAvailability(slug: string, input: unknown): Prom
   if (!existing) throw new Error("Product not found.");
   const [row] = await db
     .update(products)
-    .set({...availabilityFields(parsed.data.type, parsed.data.quantity ?? null, existing), updatedAt: new Date()})
+    .set({...availabilityFields(parsed.data.type, parsed.data.quantity ?? null, parsed.data.weeks ?? existing), updatedAt: new Date()})
     .where(eq(products.slug, slug))
     .returning();
   if (!row) throw new Error("Product not found.");

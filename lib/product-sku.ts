@@ -8,7 +8,8 @@ import type {ShopMaterial, ShopProductType, ShopShape, ShopSize} from "@/app/cat
 
 export const SKU_BRAND = "NAT";
 export const SKU_REGISTRATION_PLACEHOLDER = "XXXX";
-export const SKU_DESIGN_MAX_LENGTH = 4;
+// A design code is always exactly this many letters, and belongs to one product only.
+export const SKU_DESIGN_LENGTH = 4;
 
 // Shown for a section that applies to this product type but hasn't been
 // picked yet, vs. one that doesn't apply to the type at all (a Doll has no
@@ -74,8 +75,21 @@ export type SkuSegment = {key: string; label: string; value: string; auto: boole
 export function normalizeDesign(value: string): string {
   return value
     .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, SKU_DESIGN_MAX_LENGTH);
+    .replace(/[^A-Z]/g, "")
+    .slice(0, SKU_DESIGN_LENGTH);
+}
+
+export const DESIGN_RULE = "The design code must be exactly 4 letters.";
+export const isDesignCode = (value: string): boolean => /^[A-Z]{4}$/.test(value);
+
+// The design part of a saved code: "NAT-BG-NDKC-1172-XXXX" -> "NDKC".
+export function designInCode(code: string | null | undefined): string | null {
+  return /^NAT-[A-Z]{2}-([A-Z0-9]+)-/.exec(code ?? "")?.[1] ?? null;
+}
+
+// The other product that already has this design code, if there is one.
+export function findDesignOwner<T extends {slug: string; productCode?: string | null}>(design: string, products: readonly T[], ownSlug?: string): T | undefined {
+  return isDesignCode(design) ? products.find((product) => product.slug !== ownSlug && designInCode(product.productCode) === design) : undefined;
 }
 
 export function normalizeVariant(value: string): string {
@@ -93,19 +107,38 @@ export function normalizeRegistration(value: string): string {
   return cleanRegistration(value).padEnd(4, "X");
 }
 
-// "Nona di Kebun Cafe" -> "NDKC", "Daisy" -> "DAIS". Initials when there are
-// several words, otherwise the first letters of the single word.
-export function suggestDesignAbbreviation(name: string): string {
+// Four letters from the name that no other product has: "Nona di Kebun Cafe" -> "NDKC", "Nona di
+// Kebun" -> "NDKE", "Daisy" -> "DAIS". When that is taken, other letters of the name are tried. A name
+// with fewer than four letters gives what it has, for the admin to complete.
+export function suggestDesignAbbreviation(name: string, taken: readonly string[] = []): string {
   const words = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
-    .split(/[^A-Z0-9]+/)
+    .split(/[^A-Z]+/)
     .filter(Boolean);
   if (!words.length) return "";
-  if (words.length === 1) return words[0].slice(0, SKU_DESIGN_MAX_LENGTH);
-  return words
-    .map((word) => word[0])
-    .join("")
-    .slice(0, SKU_DESIGN_MAX_LENGTH);
+  const used = new Set(taken);
+  const free = (code: string) => code.length === SKU_DESIGN_LENGTH && !used.has(code);
+
+  const initials = words.slice(0, SKU_DESIGN_LENGTH - 1).map((word) => word[0]).join("");
+  const start = words.length >= SKU_DESIGN_LENGTH ? initials : initials.slice(0, words.length - 1);
+  const rest = words.slice(start.length).join("");
+  const need = SKU_DESIGN_LENGTH - start.length;
+  for (let at = need - 1; at < rest.length; at += 1) {
+    const code = start + rest.slice(0, need - 1) + rest[at];
+    if (free(code)) return code;
+  }
+  const all = words.join("");
+  for (let a = 1; a < all.length - 2; a += 1) {
+    for (let b = a + 1; b < all.length - 1; b += 1) {
+      for (let c = b + 1; c < all.length; c += 1) {
+        const code = all[0] + all[a] + all[b] + all[c];
+        if (free(code)) return code;
+      }
+    }
+  }
+  return all.length < SKU_DESIGN_LENGTH ? all : (start + rest).slice(0, SKU_DESIGN_LENGTH);
 }
 
 function digit<T extends string>(applies: boolean, selection: T | null, codes: Record<T, string>): string {
@@ -120,7 +153,7 @@ export function skuSegments(parts: SkuParts): SkuSegment[] {
   return [
     {key: "brand", label: "Brand", value: SKU_BRAND, auto: true, pending: false},
     {key: "category", label: "Category", value: categoryCodes[parts.productType], auto: true, pending: false},
-    {key: "design", label: "Design", value: design || "????", auto: false, pending: !design},
+    {key: "design", label: "Design", value: design.padEnd(SKU_DESIGN_LENGTH, SKU_UNSET), auto: false, pending: !isDesignCode(design)},
     {key: "variant", label: "Variant", value: variant || SKU_UNSET, auto: false, pending: !variant},
     {key: "material", label: "Material", value: digit(uses.material, parts.material, materialCodes), auto: true, pending: false},
     {key: "shape", label: "Shape", value: digit(uses.shape, parts.shape, shapeCodes), auto: true, pending: false},
@@ -151,7 +184,7 @@ export function buildSku(parts: SkuParts): string | null {
 
 // Why a code can't be built yet, phrased for the admin. Null when it can.
 export function skuProblem(parts: SkuParts): string | null {
-  if (!normalizeDesign(parts.design)) return "Add a design abbreviation (up to 4 letters or numbers) to generate the SKU.";
+  if (!isDesignCode(normalizeDesign(parts.design))) return DESIGN_RULE;
   if (!normalizeVariant(parts.variant)) return "Add a single-digit variant to generate the SKU.";
   const uses = typeUses[parts.productType];
   if (uses.material && !parts.material) return "Pick a material to complete the SKU.";

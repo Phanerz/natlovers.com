@@ -116,7 +116,8 @@ test("saving the same form twice records one sale, and a refused sale uses no nu
     [{items: [{productSlug: `${tag}-a`, quantity: 0, priceIdr: 1}]}, /at least 1/],
     [{items: [{productSlug: `${tag}-a`, quantity: 1, priceIdr: -5}]}, /below zero/],
     [{items: [{productSlug: `${tag}-a`, quantity: 1, priceIdr: 1}, {productSlug: "gone", quantity: 1, priceIdr: 1}]}, /no longer in the catalogue/],
-    [{items: [{quantity: 1, priceIdr: 1, custom: {productType: "Bags", name: "New", design: "NEW", variant: "1", material: null, shape: "Round", size: "Small"}}]}, /Pick a material/]
+    [{items: [{quantity: 1, priceIdr: 1, custom: {productType: "Bags", name: "Short", design: "NEW", variant: "1", material: "Agel", shape: "Round", size: "Small"}}]}, /exactly 4 letters/],
+    [{items: [{quantity: 1, priceIdr: 1, custom: {productType: "Bags", name: "New", design: "NEWB", variant: "1", material: null, shape: "Round", size: "Small"}}]}, /Pick a material/]
   ];
   const stock = await stockOf(t, `${tag}-a`);
   for (const [patch, message] of bad) await assert.rejects(t.createManualSale(manual(patch), admin), message);

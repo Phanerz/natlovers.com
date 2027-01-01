@@ -6,7 +6,7 @@ import type {Route} from "next";
 import {FormEvent, ReactNode, useRef, useState} from "react";
 import {Paperclip, Plus, X} from "lucide-react";
 import {bagMaterials, materialLabels, productTypeLabels, shapeLabels, shopProductTypes, shopShapes, shopSizes, sizeLabels} from "@/app/catalogue/shop-data";
-import {materialCodes, normalizeDesign, normalizeVariant, shapeCodes, sizeCodes} from "@/lib/product-sku";
+import {findDesignOwner, materialCodes, normalizeDesign, normalizeVariant, shapeCodes, sizeCodes} from "@/lib/product-sku";
 import {
   MAX_DOCUMENTS_PER_SALE,
   formatSerial,
@@ -61,6 +61,7 @@ function LineEditor({
   const product = products.find((option) => option.slug === line.product) ?? null;
   const custom = line.product === CUSTOM;
   const sku = lineSku(line, products, nextSerial);
+  const designOwner = custom ? findDesignOwner(designOf(line), products) : undefined;
   const quantity = Number(line.quantity || 0);
 
   function pickProduct(value: string) {
@@ -124,7 +125,7 @@ function LineEditor({
             <PillSingleSelect label="Size" options={shopSizes} getLabel={(option) => sizeLabels[option].en} getCode={(option) => sizeCodes[option]} value={line.size} onChange={(size) => onChange({...line, size})} />
           ) : null}
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Design code" hint="Up to 4 letters or numbers">
+            <Field label="Design code" hint={designOwner ? `Already used by ${designOwner.name}. Choose that product above, or use another code.` : "Exactly 4 letters"}>
               <input value={designOf(line)} onChange={(event) => onChange({...line, design: normalizeDesign(event.target.value)})} className={fieldClass} />
             </Field>
             <Field label="Variant" hint="One digit">

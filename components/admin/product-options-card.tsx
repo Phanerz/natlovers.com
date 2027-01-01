@@ -152,7 +152,7 @@ function PartList({parts, onChange}: {parts: Part[]; onChange: (next: Part[]) =>
                 type="button"
                 aria-label={`Remove ${part.label || "this part"}`}
                 onClick={() => onChange(parts.filter((_, i) => i !== index))}
-                className="glass-icon-btn flex h-11 w-11 flex-none items-center justify-center rounded-full text-forest-700"
+                className="glass-icon-btn is-danger flex h-11 w-11 flex-none items-center justify-center rounded-full text-forest-700"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
