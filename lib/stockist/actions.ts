@@ -44,9 +44,10 @@ export const validateDelivery = async (id: string, received: unknown) => asAdmin
 export const countStock = async (body: unknown) => asAdmin("Saving a stock count failed", (email) => done(write.countStock(body, email)));
 export const recordSale = async (body: unknown) => asAdmin("Recording a consignment sale failed", (email) => write.recordConsignmentSale(body, email));
 export const voidSale = async (id: string) => asAdmin("Voiding a stockist sale failed", (email) => done(write.voidStockistSale(String(id), email)));
+export const updateSale = async (id: string, body: unknown) => asAdmin("Updating a stockist sale failed", (email) => done(write.updateStockistSale(String(id), body, email)));
 export const createBill = async (stockistId: string, month: string) => asAdmin("Creating a bill failed", (email) => write.createBill({stockistId, month}, email));
-export const cancelBill = async (id: string) => asAdmin("Cancelling a bill failed", () => done(write.cancelBill(String(id))));
-export const setPaid = async (body: unknown) => asAdmin("Marking a payment failed", () => done(write.setPaid(body)), false);
+export const cancelBill = async (id: string) => asAdmin("Cancelling a bill failed", (email) => done(write.cancelBill(String(id), email)));
+export const setPaid = async (body: unknown) => asAdmin("Marking a payment failed", (email) => done(write.setPaid(body, email)), false);
 export const addComment = async (body: unknown) => asAdmin("Adding a note failed", (email) => done(write.addComment(body, email)));
 export const createFolder = async (name: string, parentId: string | null) => asAdmin("Making a folder failed", () => write.createFolder({name, parentId}));
 export const renameItem = async (item: unknown, name: string) => asAdmin("Renaming a document failed", () => done(write.renameItem(item, name)));

@@ -38,6 +38,7 @@ import {formatCurrency} from "@/lib/format";
 import {unitPrice} from "@/lib/pricing";
 import {DEFAULT_WIDGETS, WIDGET_CATALOG, WidgetKey} from "@/lib/admin-widgets";
 import type {CustomerTelemetry} from "@/lib/customers";
+import {LiveUpdates, useLiveTick} from "@/components/live-updates";
 import type {DashboardStats} from "@/lib/dashboard-stats";
 import {orderStatusLabels} from "@/lib/order-status";
 import {CurrencyCode, Locale, currencies, currencySymbols, locales} from "@/lib/site";
@@ -123,6 +124,23 @@ function AccountContent() {
   const [adminTelemetry, setAdminTelemetry] = useState<CustomerTelemetry | null>(null);
   const [adminStats, setAdminStats] = useState<DashboardStats | null>(null);
   const [adminWidgets, setAdminWidgets] = useState<WidgetKey[]>(DEFAULT_WIDGETS);
+  const tick = useLiveTick();
+  // An admin's figures load again when something changes. The profile being edited below is left alone.
+  useEffect(() => {
+    if (!tick || !isAdmin) return;
+    let cancelled = false;
+    fetch("/api/account", {cache: "no-store"})
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: {adminTelemetry?: CustomerTelemetry | null; adminStats?: DashboardStats | null} | null) => {
+        if (cancelled || !data?.adminTelemetry || !data.adminStats) return;
+        setAdminTelemetry(data.adminTelemetry);
+        setAdminStats(data.adminStats);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [tick, isAdmin]);
   // Bumps whenever the customer comes back to this tab, so orders and the
   // wishlist refetch and anything deleted or changed meanwhile is gone.
   const refreshTick = useRefreshOnReturn();
@@ -345,7 +363,10 @@ function AccountContent() {
           {tab === "profile" ? (
             <div className="space-y-8">
               {isAdmin && adminTelemetry && adminStats ? (
-                <AdminTelemetryRow widgets={adminWidgets} telemetry={adminTelemetry} stats={adminStats} />
+                <div>
+                  <AdminTelemetryRow widgets={adminWidgets} telemetry={adminTelemetry} stats={adminStats} />
+                  <LiveUpdates />
+                </div>
               ) : null}
 
               <ThemeToggle />

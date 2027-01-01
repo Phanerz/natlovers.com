@@ -11,6 +11,7 @@ import {signOut, useSession} from "next-auth/react";
 import {formatCurrency} from "@/lib/format";
 import {lineExtraAmount, lineUnitPrice, unitPrice} from "@/lib/pricing";
 import {basicChoiceLines, selectionExtras} from "@/lib/product-options";
+import {AdminWord} from "@/components/admin-word";
 import {BagSidebar} from "@/components/bag/bag-sidebar";
 import {getDictionary} from "@/lib/translations";
 import {FlagIcon} from "@/components/flag-icon";
@@ -201,6 +202,27 @@ export function Header() {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [activeHref, locale, inAdmin]);
+
+  // The admin pages are wider, so the logo sits further to the left there. Going in or out, it glides from
+  // one place to the other, and the controls on the other side with it.
+  const logoRef = useRef<HTMLAnchorElement | null>(null);
+  const wasInAdmin = useRef(inAdmin);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const logo = logoRef.current;
+    if (wasInAdmin.current === inAdmin || !header || !logo) return;
+    wasInAdmin.current = inAdmin;
+    if (!window.matchMedia("(min-width: 1024px) and (prefers-reduced-motion: no-preference)").matches) return;
+    const now = logo.getBoundingClientRect().left;
+    header.toggleAttribute("data-admin", !inAdmin);
+    const before = logo.getBoundingClientRect().left;
+    header.toggleAttribute("data-admin", inAdmin);
+    const distance = before - now;
+    if (!distance) return;
+    const glide = (element: Element | null, from: number) => element?.animate([{transform: `translateX(${from}px)`}, {transform: "none"}], {duration: 720, easing: "cubic-bezier(0.22, 1, 0.36, 1)"});
+    glide(logo, distance);
+    glide(logo.parentElement?.lastElementChild ?? null, -distance);
+  }, [inAdmin]);
 
   // Once a drop hands off to a different item, the pill is pinned at the
   // destination's exact position (see handleIndicatorPointerUp) while the
@@ -447,22 +469,25 @@ export function Header() {
           is either already blur-free or only mounted transiently. */}
       <header
         ref={headerRef}
+        data-admin={inAdmin || undefined}
         className="site-header sticky top-0 z-40 min-h-[var(--header-height)] bg-forest-900/80 text-sand-50 shadow-[0_16px_48px_rgba(0,0,0,0.32)] backdrop-blur-md max-lg:bg-forest-900 max-lg:shadow-none max-lg:backdrop-blur-none sm:backdrop-blur-xl"
       >
         <div className="shell flex min-h-[var(--header-height)] items-center justify-between gap-4 py-3 max-lg:grid max-lg:h-full max-lg:grid-cols-[1fr_auto_1fr] max-lg:gap-2 max-lg:py-2">
           <Link
+            ref={logoRef}
             href="/"
             aria-label="Go to Natlovers homepage"
-            className="button-lift flex items-center rounded-[1.55rem] border border-[#fff1cf]/22 bg-[#f2e7d0] px-3 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.24)] max-lg:order-2 max-lg:justify-self-center max-lg:rounded-2xl max-lg:px-3 max-lg:py-1.5 max-lg:shadow-none"
+            className="site-logo button-lift flex items-center rounded-[1.55rem] border border-[#fff1cf]/22 bg-[#f2e7d0] px-3 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.24)] max-lg:order-2 max-lg:justify-self-center max-lg:rounded-2xl max-lg:px-3 max-lg:py-1.5 max-lg:shadow-none"
           >
             <Image
               src="/natlovers-logo.avif"
               alt="Natlovers logo"
               width={220}
               height={62}
-              className="h-auto w-[148px] object-contain min-[400px]:w-[162px] sm:w-[180px] lg:w-[220px]"
+              className="site-logo-mark h-auto object-contain"
               priority
             />
+            <AdminWord />
           </Link>
 
           {inAdmin ? null : <nav

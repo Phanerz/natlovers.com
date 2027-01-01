@@ -1,5 +1,6 @@
 "use client";
 
+import {useLiveTick} from "@/components/live-updates";
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {CheckCircle2, Clock, MessageCircle, Truck} from "lucide-react";
 import {OrderItemDetails} from "@/components/order-item-details";
@@ -8,7 +9,6 @@ import {orderStatusLabels} from "@/lib/order-status";
 import {DEFAULT_PAGE_SIZE, PageSize, PaginationBar} from "./pagination-bar";
 import {toWhatsAppLink} from "@/lib/contact";
 import {OrderTotal, useMoney, withRate} from "@/components/money";
-import {formatSerial} from "@/lib/sale-shared";
 import {Toast, ToastState} from "./toast";
 import {useConfirm} from "./use-confirm";
 import {Dropdown} from "@/components/stockist/glass";
@@ -38,7 +38,7 @@ type AdminOrder = {
   trackingCourier: string | null;
   trackingNumber: string | null;
   // Set once payment is confirmed: the order's number, and the final SKU of each line.
-  serial?: number | null;
+  saleNumber?: string | null;
   skus?: Record<string, string | null>;
   items: AdminOrderItem[];
 };
@@ -151,6 +151,7 @@ function TrackingForm({order, onSave, saving}: {order: AdminOrder; onSave: (cour
 
 export function ManageOrdersPanel() {
   const {format} = useMoney();
+  const tick = useLiveTick();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -161,12 +162,13 @@ export function ManageOrdersPanel() {
   const {confirm, dialog: confirmDialog} = useConfirm();
 
   const loadOrders = useCallback(async () => {
-    setLoading(true);
     try {
       const response = await fetch("/api/admin/orders", {cache: "no-store"});
-      const data: unknown = response.ok ? await response.json().catch(() => ({orders: []})) : {orders: []};
-      const list = (data as {orders?: unknown})?.orders;
-      setOrders(Array.isArray(list) ? (list as AdminOrder[]) : []);
+      const data: unknown = response.ok ? await response.json().catch(() => null) : null;
+      const list = (data as {orders?: unknown} | null)?.orders;
+      // A failed reload keeps the orders already on screen.
+      if (Array.isArray(list)) setOrders(list as AdminOrder[]);
+    } catch {
     } finally {
       setLoading(false);
     }
@@ -174,7 +176,7 @@ export function ManageOrdersPanel() {
 
   useEffect(() => {
     loadOrders();
-  }, [loadOrders]);
+  }, [loadOrders, tick]);
 
   useEffect(() => {
     if (!toast) {
@@ -193,7 +195,7 @@ export function ManageOrdersPanel() {
         setToast({type: "error", message: data?.error ?? "Could not mark the order as paid."});
         return;
       }
-      setToast({type: "success", message: `${order.orderRef} marked as paid${data?.order?.serial ? `. Its number is ${formatSerial(data.order.serial)}` : ""}.`});
+      setToast({type: "success", message: `${order.orderRef} marked as paid${data?.order?.saleNumber ? `. Its sale number is ${data.order.saleNumber}` : ""}.`});
       await loadOrders();
     } catch {
       setToast({type: "error", message: "Could not reach the server. Please try again."});
@@ -357,7 +359,7 @@ export function ManageOrdersPanel() {
                       {order.items.map((item) => (
                         <li key={item.id ?? item.slug}>
                           {item.name} <span className="text-forest-500">×{item.quantity}</span>
-                          {order.serial ? <span className="block text-xs font-semibold text-forest-700">{(item.id && order.skus?.[item.id]) || `No. ${formatSerial(order.serial)}`}</span> : null}
+                          {order.saleNumber ? <span className="block text-xs font-semibold text-forest-700">{(item.id && order.skus?.[item.id]) || `Sale ${order.saleNumber}`}</span> : null}
                           <OrderItemDetails
                             config={item.config}
                             addons={item.addons}

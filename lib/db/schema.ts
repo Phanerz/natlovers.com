@@ -1,6 +1,7 @@
 import {sql} from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigserial,
   boolean,
   customType,
   date,
@@ -314,6 +315,8 @@ export const users = pgTable("user", {
   // safely ignored by it and only touched by our own /api/account route.
   phone: text("phone"),
   bio: text("bio"),
+  // When the account was made. Kept since January 2027; null for an account older than that.
+  createdAt: timestamp("created_at").defaultNow(),
   // Ordered list of up to 4 metric keys (see lib/admin-widgets.ts) an admin
   // has chosen to pin to their account-page overview  -  array order is
   // display order. Null/empty means "hasn't customized yet," which the app
@@ -973,6 +976,9 @@ export const sales = pgTable(
       .$defaultFn(() => crypto.randomUUID()),
     // Null only for past sales brought in from a report (source "import"): they never use up a number.
     serial: integer("serial").unique(),
+    // What people read and quote: the year and month of the sale, then the serial ("2701-0038"). Filled
+    // in by the database when the sale is saved (migration 0047) and never changed afterwards.
+    number: text("number").unique(),
     // website, direct, beli_putus or consignment.
     channel: text("channel").notNull(),
     // confirmed or void. A voided sale keeps its row and its number.
@@ -1042,8 +1048,11 @@ export const saleItems = pgTable(
     // The full SKU with the sale's serial number in it. Null only if the product had no code.
     sku: text("sku"),
     quantity: integer("quantity").notNull(),
+    // What one piece was really sold for, after any discount.
     priceIdr: integer("price_idr").notNull(),
     priceUsdCents: integer("price_usd_cents"),
+    // The price of one piece before its discount. Null when there was none.
+    listPriceIdr: integer("list_price_idr"),
     imageUrl: text("image_url"),
     // How many came off the product's tracked stock, so voiding puts back exactly that many.
     stockTaken: integer("stock_taken").notNull().default(0),
@@ -1088,6 +1097,26 @@ export const saleDocuments = pgTable(
   (table) => ({
     saleIdx: index("sale_documents_sale_idx").on(table.saleId)
   })
+).enableRLS();
+
+// Every correction or removal of a sale, its products or its proof, written by the database itself (the
+// triggers in migration 0047), so none can be made without leaving a trace. Rows here can't be changed
+// or deleted.
+export const saleChanges = pgTable(
+  "sale_changes",
+  {
+    id: bigserial("id", {mode: "number"}).primaryKey(),
+    saleId: text("sale_id").notNull(),
+    // sales, sale_items or sale_documents
+    part: text("part").notNull(),
+    action: text("action").notNull(),
+    // Only the columns that changed; everything for a removal.
+    was: jsonb("was").$type<Record<string, unknown>>().notNull(),
+    became: jsonb("became").$type<Record<string, unknown>>(),
+    changedByEmail: text("changed_by_email"),
+    changedAt: timestamp("changed_at").notNull().defaultNow()
+  },
+  (table) => ({saleIdx: index("sale_changes_sale_idx").on(table.saleId)})
 ).enableRLS();
 
 // ---------------------------------------------------------------------------

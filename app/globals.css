@@ -10052,3 +10052,109 @@ html.scroll-locked .home-main {
   font-weight: 600;
   color: var(--pdp-ink);
 }
+
+/* The window products are chosen from (components/admin/product-picker.tsx). */
+.product-window {
+  animation: productWindowShade 0.2s ease-out;
+}
+.product-window-panel {
+  background: #fffdf9;
+  box-shadow: inset 0 1px 1px #fff, 0 30px 70px -20px rgba(20, 28, 16, 0.55);
+  animation: productWindowRise 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dark .product-window-panel {
+  background: #2b2b21;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.18), 0 30px 70px -20px rgba(0, 0, 0, 0.8);
+}
+@keyframes productWindowShade {
+  from { opacity: 0; }
+}
+@keyframes productWindowRise {
+  from { opacity: 0; transform: translateY(1.25rem); }
+}
+
+/* Where the proof of a sale is added (components/admin/proof-files.tsx). */
+.proof-drop {
+  border-color: rgba(140, 124, 84, 0.55);
+  background: rgba(140, 124, 84, 0.06);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.proof-drop:hover,
+.proof-drop:focus-within,
+.proof-drop.is-over {
+  border-color: #54744c;
+  background: rgba(84, 116, 76, 0.1);
+}
+.dark .proof-drop {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+}
+.dark .proof-drop:hover,
+.dark .proof-drop:focus-within,
+.dark .proof-drop.is-over {
+  border-color: rgba(200, 222, 190, 0.7);
+  background: rgba(255, 255, 255, 0.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-window,
+  .product-window-panel {
+    animation: none;
+  }
+}
+
+/* The logo in the header, and the word ADMIN that is uncovered beside it in the admin pages. */
+.site-header {
+  --logo-width: 148px;
+}
+.site-logo-mark {
+  width: var(--logo-width);
+  max-width: none;
+}
+.admin-word {
+  display: block;
+  overflow: hidden;
+  width: 0;
+  opacity: 0;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+}
+.admin-word svg {
+  display: block;
+  /* 724 and 284 of the logo's 1400 units, after a gap of 30. */
+  width: calc(var(--logo-width) * 0.5171);
+  margin-left: calc(var(--logo-width) * 0.03);
+}
+.site-header[data-admin] .admin-word {
+  width: calc(var(--logo-width) * 0.5471);
+  opacity: 1;
+  transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.28s, opacity 0.4s ease 0.28s;
+}
+@media (min-width: 400px) {
+  .site-header {
+    --logo-width: 162px;
+  }
+}
+@media (max-width: 639px) {
+  .site-header[data-admin] {
+    --logo-width: clamp(96px, 34vw, 140px);
+  }
+}
+@media (min-width: 640px) {
+  .site-header {
+    --logo-width: 180px;
+  }
+}
+@media (min-width: 1024px) {
+  .site-header {
+    --logo-width: 220px;
+  }
+  /* Here and not in admin.css, which arrives a moment too late for the logo to glide. */
+  .site-header[data-admin] > .shell {
+    max-width: 1680px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-word,
+  .site-header[data-admin] .admin-word {
+    transition: none;
+  }
+}

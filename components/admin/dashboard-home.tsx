@@ -1,15 +1,16 @@
 "use client";
 
+import {useLiveTick} from "@/components/live-updates";
 import {OrderTotal, useMoney} from "@/components/money";
 import {Dropdown, GlassTabs} from "@/components/stockist/glass";
 import {Figures, PageHead, Panel} from "@/components/stockist/ui";
 import type {Amount} from "@/lib/format";
 import Link from "next/link";
 import type {Route} from "next";
-import {useEffect, useMemo, useState} from "react";
+import {createContext, useContext, useEffect, useMemo, useState} from "react";
 import {ChevronRight} from "lucide-react";
 import {Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
-import {SALES_PERIODS, addSums, noSum, pointLabel, type SalesPeriod, type SalesPoint, type SalesSide, type SalesSum} from "@/lib/sales-periods";
+import {addSums, noSum, periodOptions, pointLabel, type SalesPeriod, type SalesPoint, type SalesSide, type SalesSum} from "@/lib/sales-periods";
 import {orderStatusLabels} from "@/lib/order-status";
 import {DeltaLine, countDelta, percentDelta} from "@/components/admin/kpi-card";
 
@@ -29,6 +30,7 @@ type BestSellingProduct = {slug: string; name: string; unitsSold: number; revenu
 
 type Stats = {
   range: SalesPeriod;
+  firstYear: number | null;
   totalRevenue: Amount;
   totalRevenuePrevious: Amount | null;
   totalOrders: number;
@@ -42,10 +44,45 @@ type Stats = {
   ordersAwaitingTransfer: number;
   customerCount: number;
   outOfStockCount: number | null;
-  salesSeries: SalesPoint[];
   recentOrders: RecentOrder[];
-  bestSellingProducts: BestSellingProduct[] | null;
 };
+
+// How far back the single years in every period list go. Known once the first figures are in.
+const FirstYear = createContext<number | null>(null);
+function PeriodChoice({label, value, onChange}: {label: string; value: SalesPeriod; onChange: (value: SalesPeriod) => void}) {
+  const periods = periodOptions(useContext(FirstYear));
+  return (
+    <div className="w-44 max-sm:w-full">
+      <Dropdown label={label} options={periods} value={value} onChange={(next) => onChange(next as SalesPeriod)} />
+    </div>
+  );
+}
+
+// One part of the dashboard for one period. It loads again by itself when something changes, and what is
+// on screen stays there until the new figures are in.
+function useFigures<T>(part: "main" | "chart" | "best", period: SalesPeriod): {data: T | null; loading: boolean; failed: boolean} {
+  const tick = useLiveTick();
+  const [again, setAgain] = useState(0);
+  const [state, setState] = useState<{data: T | null; period: SalesPeriod | null; failed: boolean}>({data: null, period: null, failed: false});
+  useEffect(() => {
+    let cancelled = false;
+    let retry: number | undefined;
+    fetch(`/api/admin/dashboard-stats?part=${part}&range=${period}`, {cache: "no-store"})
+      .then((response) => (response.ok ? (response.json() as Promise<T>) : Promise.reject(new Error())))
+      .then((data) => !cancelled && setState({data, period, failed: false}))
+      .catch(() => {
+        if (cancelled) return;
+        setState((now) => ({...now, failed: true}));
+        retry = window.setTimeout(() => setAgain((count) => count + 1), 10_000);
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retry);
+    };
+  }, [part, period, tick, again]);
+  return {data: state.data, loading: state.period !== period && !state.failed, failed: state.failed};
+}
+const notLoaded = "These figures could not be loaded. Trying again...";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
@@ -88,7 +125,9 @@ const difference = (a: SalesSum, b: SalesSum): SalesSum => ({
 
 // Every sale of the period: both sides stacked, or one of them. The figures above the chart say what
 // each side came to, how much of the whole that is, and how far apart they are.
-function SalesOverviewChart({series, loading}: {series: SalesPoint[]; loading: boolean}) {
+function SalesOverviewChart({period, onPeriod}: {period: SalesPeriod; onPeriod: (period: SalesPeriod) => void}) {
+  const {data, loading, failed} = useFigures<{series: SalesPoint[]}>("chart", period);
+  const series = data?.series ?? noPoints;
   const [metric, setMetric] = useState<Metric>("revenue");
   const [source, setSource] = useState<"all" | SalesSide>("all");
   const {currency, pick, format} = useMoney();
@@ -115,7 +154,7 @@ function SalesOverviewChart({series, loading}: {series: SalesPoint[]; loading: b
   };
 
   return (
-    <Panel title="Sales over time">
+    <Panel title="Sales over time" action={<PeriodChoice label="Period of the chart" value={period} onChange={onPeriod} />}>
       <div className="grid gap-3 sm:grid-cols-2">
         <GlassTabs label="Sales through" className="w-full text-xs" value={source} onChange={setSource} options={sources} />
         <GlassTabs label="Figure" className="w-full text-xs" value={metric} onChange={setMetric} options={metrics} />
@@ -142,10 +181,10 @@ function SalesOverviewChart({series, loading}: {series: SalesPoint[]; loading: b
       </dl>
       {!hasData ? (
         <div className="flex h-64 items-center justify-center text-center">
-          <p className="text-sm text-forest-600">{loading ? "Loading..." : "No sales recorded in this period."}</p>
+          <p className="text-sm text-forest-600">{failed ? notLoaded : loading ? "Loading..." : "No sales recorded in this period."}</p>
         </div>
       ) : (
-        <div className="h-64 w-full">
+        <div className={`h-64 w-full transition-opacity duration-200 ${loading ? "opacity-50" : ""}`}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={points} margin={{top: 8, right: 8, left: 0, bottom: 0}} barCategoryGap="28%" maxBarSize={44}>
               <CartesianGrid stroke="var(--ad-line)" vertical={false} />
@@ -284,14 +323,16 @@ function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
   );
 }
 
-function BestSellingProductsCard({products}: {products: BestSellingProduct[] | null}) {
+function BestSellingProductsCard({period, onPeriod}: {period: SalesPeriod; onPeriod: (period: SalesPeriod) => void}) {
   const {format} = useMoney();
+  const {data, loading, failed} = useFigures<{products: BestSellingProduct[]}>("best", period);
+  const products = data?.products ?? [];
   return (
-    <Panel title="Best-selling products">
-      {products === null ? (
-        <p className="py-6 text-sm text-forest-500">There are not enough sales yet to rank products.</p>
+    <Panel title="Best-selling products" action={<PeriodChoice label="Period of the best-selling products" value={period} onChange={onPeriod} />}>
+      {!products.length ? (
+        <p className="py-6 text-sm text-forest-600">{failed ? notLoaded : loading ? "Loading..." : "No sales recorded in this period."}</p>
       ) : (
-        <div className="admin-rows">
+        <div className={`admin-rows transition-opacity duration-200 ${loading ? "opacity-50" : ""}`}>
           {products.map((product, index) => (
             <div key={product.slug} className="flex items-center justify-between gap-3 py-3.5">
               <span className="flex items-center gap-3 text-sm text-forest-800">
@@ -313,68 +354,58 @@ const noPoints: SalesPoint[] = [];
 
 export function DashboardHome({userName}: {userName?: string | null}) {
   const [range, setRange] = useState<SalesPeriod>("all");
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [loading, setLoading] = useState(true);
+  // The chart and the best sellers follow the period at the top until they are given one of their own.
+  const [chartPeriod, setChartPeriod] = useState<SalesPeriod>("all");
+  const [bestPeriod, setBestPeriod] = useState<SalesPeriod>("all");
+  const {data: stats, loading} = useFigures<Stats>("main", range);
   const greeting = useGreeting();
   const {pick, format} = useMoney();
   const nothing: Amount = {idr: 0, usd: 0};
   const amountDelta = (now: Amount, before: Amount | null) => percentDelta(pick(now), before && pick(before));
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetch(`/api/admin/dashboard-stats?range=${range}`, {cache: "no-store"})
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: Stats | null) => {
-        if (!cancelled && data) {
-          setStats(data);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [range]);
-
-  const wait = (value: string) => (loading && !stats ? "..." : value);
+  const wait = (value: string) => (stats ? value : "...");
   return (
+    <FirstYear.Provider value={stats?.firstYear ?? null}>
     <div className="space-y-6">
       <PageHead title="Dashboard" intro={`${greeting}, ${userName?.split(" ")[0] ?? "Admin"}.`}>
-        <div className="w-44 max-sm:w-full">
-          <Dropdown label="Period" options={SALES_PERIODS.map(({value, label}) => ({value, label}))} value={range} onChange={(value) => setRange(value as SalesPeriod)} />
-        </div>
+        <PeriodChoice
+          label="Period of the whole page"
+          value={range}
+          onChange={(value) => {
+            setRange(value);
+            setChartPeriod(value);
+            setBestPeriod(value);
+          }}
+        />
       </PageHead>
 
       <Figures
         items={[
           {label: "Natlovers revenue", value: wait(format(stats?.totalRevenue ?? nothing)), note: <DeltaLine delta={stats ? amountDelta(stats.totalRevenue, stats.totalRevenuePrevious) : null} loading={loading} />},
-          {label: "Orders", value: wait(String(stats?.totalOrders ?? 0)), note: <DeltaLine delta={stats ? countDelta(stats.totalOrders, stats.totalOrdersPrevious) : null} loading={loading} />},
-          {label: "Items sold", value: wait(String(stats?.itemsSold ?? 0))},
+          {label: "Orders", value: wait((stats?.totalOrders ?? 0).toLocaleString("en-GB")), note: <DeltaLine delta={stats ? countDelta(stats.totalOrders, stats.totalOrdersPrevious) : null} loading={loading} />},
+          {label: "Items sold", value: wait((stats?.itemsSold ?? 0).toLocaleString("en-GB"))},
           {label: "Average order", value: wait(format(stats?.averageOrderValue ?? nothing)), note: <DeltaLine delta={stats ? amountDelta(stats.averageOrderValue, stats.averageOrderValuePrevious) : null} loading={loading} />}
         ]}
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <SalesOverviewChart series={stats?.salesSeries ?? noPoints} loading={loading} />
+        <SalesOverviewChart period={chartPeriod} onPeriod={setChartPeriod} />
         <NeedsAttentionCard stats={stats} loading={loading} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <RecentOrdersCard orders={stats?.recentOrders ?? []} />
-        <BestSellingProductsCard products={stats?.bestSellingProducts ?? null} />
+        <BestSellingProductsCard period={bestPeriod} onPeriod={setBestPeriod} />
       </div>
 
       <Figures
         items={[
           {label: "Products in the shop", value: wait(String(stats?.activeProducts ?? 0))},
           {label: "Products hidden", value: wait(String(stats?.hiddenProducts ?? 0))},
-          {label: "Customers", value: wait(String(stats?.customerCount ?? 0))}
+          {label: "Customers", value: wait((stats?.customerCount ?? 0).toLocaleString("en-GB"))}
         ]}
       />
     </div>
+    </FirstYear.Provider>
   );
 }

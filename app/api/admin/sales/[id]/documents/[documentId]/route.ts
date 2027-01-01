@@ -23,9 +23,9 @@ export function GET(_request: Request, {params}: Params) {
 }
 
 export function DELETE(_request: Request, {params}: Params) {
-  return asAdmin("Removing a proof file failed", async () => {
+  return asAdmin("Removing a proof file failed", async (adminEmail) => {
     const {id, documentId} = await params;
-    if (!(await deleteSaleDocument(id, documentId))) return NextResponse.json({error: "File not found."}, {status: 404});
+    if (!(await deleteSaleDocument(id, documentId, adminEmail))) return NextResponse.json({error: "File not found."}, {status: 404});
     return NextResponse.json({ok: true});
   });
 }

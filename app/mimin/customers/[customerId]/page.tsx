@@ -2,6 +2,7 @@ import {Figures} from "@/components/stockist/ui";
 import Image from "next/image";
 import {Money, OrderTotal} from "@/components/money";
 import Link from "next/link";
+import type {Route} from "next";
 import {notFound} from "next/navigation";
 import {ChevronLeft, Mail, MapPin, MessageCircle} from "lucide-react";
 import {toWhatsAppLink} from "@/lib/contact";
@@ -24,13 +25,14 @@ function formatMonthYear(iso: string) {
 const statusBadgeStyles: Record<string, string> = {
   pending_transfer: "bg-[#f6ddc9] text-[#8a4a1f]",
   paid: "bg-[#dcead0] text-[#2f5b2b]",
+  direct: "bg-[#dcead0] text-[#2f5b2b]",
   fulfilled: "bg-[#dbe6f2] text-[#2a4a70]"
 };
 
 function StatusBadge({status}: {status: string}) {
   return (
     <span className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${statusBadgeStyles[status] ?? "bg-[#eee4cd] text-forest-700"}`}>
-      {orderStatusLabels[status] ?? status}
+      {status === "direct" ? "Direct sale" : (orderStatusLabels[status] ?? status)}
     </span>
   );
 }
@@ -65,7 +67,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
           <div>
             <h1 className="font-display text-3xl text-forest-900">{customer.name ?? "-"}</h1>
             <p className="muted mt-1">
-              {customer.firstOrderAt ? `Customer since ${formatMonthYear(customer.firstOrderAt)}` : "No orders yet"}
+              {customer.joinedAt ?? customer.firstOrderAt ? `Customer since ${formatMonthYear((customer.joinedAt ?? customer.firstOrderAt)!)}` : "No orders yet"}
             </p>
           </div>
         </div>
@@ -123,7 +125,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
                   {customer.orders.map((order) => (
                     <tr key={order.id} className="border-t border-[#e7ddc6]">
                       <td data-stack="lead" className="py-3 pr-3">
-                        <Link href="/mimin/orders" className="font-semibold text-forest-900 hover:underline">
+                        <Link href={(order.status === "direct" ? `/mimin/sales?q=${order.orderRef}` : "/mimin/orders") as Route} className="font-semibold text-forest-900 hover:underline">
                           {order.orderRef}
                         </Link>
                       </td>

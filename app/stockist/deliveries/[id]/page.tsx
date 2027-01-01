@@ -32,7 +32,7 @@ export default async function DeliveryPage({params}: {params: Promise<{id: strin
             ["Date", formatDay(delivery.deliveredOn)],
             ["Arrangement", isReturn ? null : dealTypeLabels[delivery.dealType as DealType]],
             ["Your own number", delivery.internalReference],
-            ["Sale number", delivery.saleSerial ? `${delivery.saleSerial}${delivery.saleStatus === "void" ? " (void)" : ""}` : null],
+            ["Sale number", delivery.saleNumber ? `${delivery.saleNumber}${delivery.saleStatus === "void" ? " (void)" : ""}` : null],
             ["Marked by", delivery.validatedByEmail],
             ["Note", delivery.note]
           ]}

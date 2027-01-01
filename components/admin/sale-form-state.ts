@@ -1,6 +1,7 @@
 import type {ShopMaterial, ShopProductType, ShopShape, ShopSize} from "@/app/catalogue/shop-data";
 import {buildSku, suggestDesignAbbreviation} from "@/lib/product-sku";
-import {isHotelChannel, jakartaDate, saleSku, type ManualSaleChannel, type SaleDocumentKind, type SaleProductOption, type SaleView} from "@/lib/sale-shared";
+import {discountedPrice, jakartaDate, saleSku, type Discount, type SaleProductOption, type SaleView} from "@/lib/sale-shared";
+import type {PendingFile} from "./proof-files";
 
 // A line's product is a catalogue slug, or CUSTOM for a piece typed in by hand.
 export const CUSTOM = "__custom__";
@@ -9,10 +10,14 @@ export type SaleLine = {
   key: string;
   product: string;
   quantity: string;
-  // Digits only.
+  // Digits only, for one piece, before any discount.
   price: string;
+  discount: string;
+  discountKind: Discount["kind"];
   productType: ShopProductType;
   name: string;
+  // For a piece that is not in the catalogue: whether it gets an SKU, and the choices that make it up.
+  withSku: boolean;
   // Null = follow the name.
   design: string | null;
   variant: string;
@@ -21,52 +26,34 @@ export type SaleLine = {
   size: ShopSize | null;
 };
 
-export type PendingFile = {key: string; file: File; kind: SaleDocumentKind};
-
 export type SaleFormState = {
   idempotencyKey: string;
-  channel: ManualSaleChannel;
   soldOn: string;
-  locationId: string;
   buyerName: string;
   buyerPhone: string;
   address: string;
-  referenceNumber: string;
+  // Null = the suggested number of that day, which the server gives out when the sale is saved.
+  nota: string | null;
   note: string;
   lines: SaleLine[];
   files: PendingFile[];
 };
 
 export function emptyLine(): SaleLine {
-  return {key: crypto.randomUUID(), product: "", quantity: "1", price: "", productType: "Bags", name: "", design: null, variant: "1", material: null, shape: null, size: null};
+  return {key: crypto.randomUUID(), product: "", quantity: "1", price: "", discount: "", discountKind: "percent", productType: "Bags", name: "", withSku: false, design: null, variant: "1", material: null, shape: null, size: null};
 }
 
-export function emptySaleForm(): SaleFormState {
-  return {
-    idempotencyKey: crypto.randomUUID(),
-    channel: "direct",
-    soldOn: jakartaDate(),
-    locationId: "",
-    buyerName: "",
-    buyerPhone: "",
-    address: "",
-    referenceNumber: "",
-    note: "",
-    lines: [emptyLine()],
-    files: []
-  };
+export function emptySaleForm(soldOn = jakartaDate()): SaleFormState {
+  return {idempotencyKey: crypto.randomUUID(), soldOn, buyerName: "", buyerPhone: "", address: "", nota: null, note: "", lines: [emptyLine()], files: []};
 }
 
 export function formFromSale(sale: SaleView): SaleFormState {
   return {
-    ...emptySaleForm(),
-    channel: sale.channel as ManualSaleChannel,
-    soldOn: sale.soldOn,
-    locationId: sale.locationId ?? "",
+    ...emptySaleForm(sale.soldOn),
     buyerName: sale.buyerName ?? "",
     buyerPhone: sale.buyerPhone ?? "",
-    address: isHotelChannel(sale.channel) ? "" : (sale.address ?? ""),
-    referenceNumber: sale.referenceNumber ?? "",
+    address: sale.address ?? "",
+    nota: sale.referenceNumber ?? "",
     note: sale.note ?? "",
     lines: []
   };
@@ -75,6 +62,7 @@ export function formFromSale(sale: SaleView): SaleFormState {
 export const designOf = (line: SaleLine): string => line.design ?? suggestDesignAbbreviation(line.name);
 
 function customParts(line: SaleLine) {
+  if (!line.withSku) return {productType: line.productType, design: "", variant: "1", material: null, shape: null, size: null};
   const bag = line.productType === "Bags";
   return {
     productType: line.productType,
@@ -88,74 +76,46 @@ function customParts(line: SaleLine) {
 
 // The SKU this line will carry, or null while it can't be built (or the product has no code).
 export function lineSku(line: SaleLine, products: SaleProductOption[], serial: number): string | null {
-  if (line.product === CUSTOM) return saleSku(buildSku({...customParts(line), registration: ""}), serial);
+  if (line.product === CUSTOM) return line.withSku ? saleSku(buildSku({...customParts(line), registration: ""}), serial) : null;
   return saleSku(products.find((product) => product.slug === line.product)?.productCode, serial);
 }
 
-export const lineTotal = (line: SaleLine): number => Number(line.price || 0) * Number(line.quantity || 0);
+export function lineDiscount(line: SaleLine): Discount | null {
+  const value = Number(line.discount);
+  return line.discount && value > 0 ? {kind: line.discountKind, value} : null;
+}
+// What one piece, and the whole line, comes to. The server works it out with the same function.
+export const finalPrice = (line: SaleLine): number => discountedPrice(Number(line.price || 0), lineDiscount(line));
+export const lineTotal = (line: SaleLine): number => finalPrice(line) * Number(line.quantity || 0);
 
 export function detailsPayload(form: SaleFormState) {
-  const hotel = isHotelChannel(form.channel);
-  return {
-    channel: form.channel,
-    soldOn: form.soldOn,
-    locationId: hotel ? form.locationId : null,
-    buyerName: form.buyerName,
-    buyerPhone: form.buyerPhone,
-    address: hotel ? null : form.address,
-    referenceNumber: form.referenceNumber,
-    note: form.note
-  };
+  return {channel: "direct", soldOn: form.soldOn, buyerName: form.buyerName, buyerPhone: form.buyerPhone, address: form.address, referenceNumber: form.nota, note: form.note};
 }
 
 export function createPayload(form: SaleFormState) {
   return {
     ...detailsPayload(form),
     idempotencyKey: form.idempotencyKey,
+    autoNota: form.nota === null,
     items: form.lines.map((line) => {
-      const shared = {quantity: line.quantity ? Number(line.quantity) : null, priceIdr: line.price ? Number(line.price) : null};
+      const shared = {quantity: line.quantity ? Number(line.quantity) : null, priceIdr: line.price ? Number(line.price) : null, discount: lineDiscount(line)};
       return line.product === CUSTOM ? {...shared, custom: {...customParts(line), name: line.name}} : {...shared, productSlug: line.product};
     })
   };
 }
 
 // What still needs filling in, in the order it appears on the form. The server checks it all again.
-export function saleFormProblem(form: SaleFormState, savedHotelName: string | null): string | null {
+export function saleFormProblem(form: SaleFormState): string | null {
   if (!form.soldOn) return "Pick the date of the sale.";
-  if (isHotelChannel(form.channel) && !form.locationId && !savedHotelName) return "Choose the hotel it was sent to.";
-  if (!isHotelChannel(form.channel) && !form.buyerName.trim()) return "Enter who it was sold to.";
+  if (!form.buyerName.trim()) return "Enter the customer's name.";
   for (const [index, line] of form.lines.entries()) {
     const label = form.lines.length > 1 ? `Product ${index + 1}: ` : "";
     if (!line.product) return `${label}Choose a product.`;
     if (line.product === CUSTOM && !line.name.trim()) return `${label}Enter the product's name.`;
     if (!Number(line.quantity)) return `${label}Enter a quantity.`;
     if (!line.price) return `${label}Enter the price.`;
+    if (line.discountKind === "percent" && Number(line.discount) > 100) return `${label}A discount can't be over 100%.`;
+    if (finalPrice(line) < 0) return `${label}The discount is larger than the price.`;
   }
   return null;
-}
-
-const SHRINK_ABOVE_BYTES = 1.5 * 1024 * 1024;
-const LONGEST_SIDE = 2400;
-
-// Phone photos are often larger than one upload may be. They are made smaller here, still sharp
-// enough to read a nota. PDFs and small pictures are sent as they are.
-export async function shrinkPhoto(file: File): Promise<File> {
-  if (!file.type.startsWith("image/") || file.size <= SHRINK_ABOVE_BYTES) return file;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, LONGEST_SIDE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const context = canvas.getContext("2d");
-    if (!context) return file;
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", {type: "image/jpeg"}) : file;
-  } catch {
-    return file;
-  }
 }

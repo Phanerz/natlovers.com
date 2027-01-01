@@ -589,6 +589,8 @@ export type AdminOrderView = OrderView & {
   // The number this order got when its payment was confirmed. Null before that, and for orders
   // confirmed before sales were numbered.
   serial: number | null;
+  // The same number as it is written on the sale: "2701-0038".
+  saleNumber: string | null;
   // The final SKU of each line, by order line id.
   skus: Record<string, string | null>;
 };
@@ -616,6 +618,7 @@ async function attachItemsForAdmin(rows: {order: OrderRow; rate: number | null; 
     shippingRecipientName: order.shippingRecipientName,
     shippingPhone: order.shippingPhone,
     serial: serials.get(order.id)?.serial ?? null,
+    saleNumber: serials.get(order.id)?.number ?? null,
     skus: Object.fromEntries(serials.get(order.id)?.skus ?? []),
     customerName,
     customerEmail

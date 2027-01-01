@@ -4,6 +4,7 @@ import {AdminSignIn} from "@/components/admin/admin-sign-in";
 import {StockistNav} from "@/components/stockist/nav";
 import {getSession, isAdminEmail} from "@/lib/auth";
 import {updateRates} from "@/lib/rates";
+import {LiveUpdates} from "@/components/live-updates";
 
 export const metadata = {title: "Stockist portal", robots: {index: false, follow: false}};
 
@@ -25,7 +26,10 @@ export default async function StockistLayout({children}: {children: React.ReactN
     <main className="admin-shell stockist-portal mx-auto w-full px-4 py-5 sm:px-6 lg:px-8">
       <div className="admin-frame">
         <StockistNav />
-        <div className="admin-page min-w-0 space-y-6">{children}</div>
+        <div className="admin-page min-w-0 space-y-6">
+          {children}
+          <LiveUpdates />
+        </div>
       </div>
     </main>
   );

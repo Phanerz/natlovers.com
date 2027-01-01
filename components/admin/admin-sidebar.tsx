@@ -1,5 +1,6 @@
 "use client";
 
+import {useLiveTick} from "@/components/live-updates";
 import Link from "next/link";
 import type {Route} from "next";
 import {usePathname, useSearchParams} from "next/navigation";
@@ -152,6 +153,7 @@ function NavLinkWithAdd({add, ...link}: React.ComponentProps<typeof NavLink> & {
 export function AdminSidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const tick = useLiveTick();
   const [ordersAwaiting, setOrdersAwaiting] = useState<number | null>(null);
   // Phones and tablets: the menu folds into one bar above the page, so the page itself is
   // what you see first. It closes again whenever you move to another page.
@@ -174,7 +176,7 @@ export function AdminSidebar() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tick]);
 
   const tab = searchParams.get("tab");
   const selectedType = searchParams.get("type");

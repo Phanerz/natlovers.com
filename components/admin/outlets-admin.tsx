@@ -3,6 +3,7 @@
 import {PageHead, mainButton} from "@/components/stockist/ui";
 import {FormEvent, useCallback, useEffect, useState} from "react";
 import {Plus} from "lucide-react";
+import {useLiveTick} from "@/components/live-updates";
 import {ManageLocationsPanel} from "./manage-locations-panel";
 import {LocationForm} from "./location-form";
 import {AdminLocation, LocationFormState, buildLocationFormData, emptyLocationForm, formFromLocation} from "./location-types";
@@ -22,7 +23,6 @@ export function OutletsAdmin() {
   const {confirm, dialog: confirmDialog} = useConfirm();
 
   const loadLocations = useCallback(async () => {
-    setLoading(true);
     try {
       const response = await fetch("/api/admin/locations", {cache: "no-store"});
       const data: unknown = response.ok ? await response.json().catch(() => []) : [];
@@ -32,9 +32,10 @@ export function OutletsAdmin() {
     }
   }, []);
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadLocations();
-  }, [loadLocations]);
+  }, [loadLocations, tick]);
 
   function openCreate() {
     setEditing(null);

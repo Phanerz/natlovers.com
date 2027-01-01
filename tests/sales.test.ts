@@ -1,7 +1,7 @@
 // The first test needs no database. The rest need the scratch one: npx tsx scripts/test-db.ts tests/sales.test.ts
 import assert from "node:assert/strict";
 import {after, test} from "node:test";
-import {documentType, formatSerial, jakartaDate, saleSku} from "../lib/sale-shared";
+import {discountedPrice, documentType, formatSerial, jakartaDate, saleNumber, saleSku} from "../lib/sale-shared";
 
 const url = process.env.DB_POSTGRES_URL ?? "";
 const dbName = url.split("/").pop()?.split("?")[0] ?? "";
@@ -73,7 +73,7 @@ test("numbers start at 0001 and only confirmed orders take one", {skip}, async (
   assert.deepEqual(await serialOf(t, cancelled), []);
   assert.equal(await stockOf(t, `${tag}-a`), 48);
   assert.equal(await stockOf(t, `${tag}-b`), null);
-  const [sale] = (await t.getSalesPageData()).sales;
+  const [sale] = (await t.listSales()).sales;
   assert.equal(sale.buyerName, "Ibu Sari");
   assert.match(sale.address ?? "", /Jl\. Mawar 1, Ubud/);
   // The catalogue code itself keeps its XXXX.
@@ -146,7 +146,7 @@ test("a hotel sale keeps the hotel, takes a piece outside the catalogue, and can
     }),
     admin
   );
-  const end = formatSerial(sale.serial);
+  const end = formatSerial(sale.serial!);
   assert.deepEqual(sale.items.map((item) => item.sku), [`NAT-BG-AAAA-1481-${end}`, `NAT-DL-BEAR-1002-${end}`]);
   assert.equal(sale.totalIdr, 1700000);
   assert.equal(sale.address, "Jl. Pantai 5, Sanur");
@@ -161,7 +161,7 @@ test("a hotel sale keeps the hotel, takes a piece outside the catalogue, and can
   assert.equal(await stockOf(t, `${tag}-a`), stock);
   assert.equal((await t.getSale(sale.id))!.status, "void");
   await assert.rejects(t.updateManualSale(sale.id, {channel: "direct", soldOn: "2026-12-01", buyerName: "X"}), /voided/);
-  assert.equal((await t.createManualSale(manual(), admin)).serial, sale.serial + 1);
+  assert.equal((await t.createManualSale(manual(), admin)).serial, sale.serial! + 1);
 });
 
 test("a website sale can't be changed by hand and survives its order being removed", {skip}, async () => {
@@ -194,6 +194,81 @@ test("proof files come back byte for byte, and only real PDFs and pictures are t
   assert.equal(await t.deleteSaleDocument("another-sale", saved.id), false);
   assert.equal(await t.deleteSaleDocument(sale.id, saved.id), true);
   assert.equal((await t.getSale(sale.id))!.documents.length, 9);
+});
+
+test("sale numbers, nota numbers and discounts", {skip}, async () => {
+  const t = await setup();
+  const day = "2026-12-05";
+  const first = await t.createManualSale(manual({soldOn: day, autoNota: true, referenceNumber: null, items: [{productSlug: `${tag}-a`, quantity: 2, priceIdr: 2_250_000, discount: {kind: "percent", value: 10}}]}), admin);
+  assert.equal(first.number, `2612-${formatSerial(first.serial!)}`);
+  assert.equal(first.number, saleNumber(day, first.serial!));
+  assert.equal(first.referenceNumber, "261205-01");
+  assert.deepEqual([first.totalIdr, first.items[0].priceIdr, first.items[0].listPriceIdr, first.items[0].discPct], [4_050_000, 2_025_000, 2_250_000, 10]);
+  // Many saved at the same moment: every one has its own nota number, without gaps.
+  const many = await Promise.all(Array.from({length: 8}, () => t.createManualSale(manual({soldOn: day, autoNota: true}), admin)));
+  assert.deepEqual(many.map((sale) => sale.referenceNumber).sort(), Array.from({length: 8}, (_, i) => `261205-0${i + 2}`));
+  // One typed by hand is kept, may be left empty, and may not be on two sales.
+  const typed = await t.createManualSale(manual({soldOn: day, referenceNumber: "A 77"}), admin);
+  assert.equal(typed.referenceNumber, "A 77");
+  await assert.rejects(t.createManualSale(manual({referenceNumber: "a 77"}), admin), new RegExp(`already on sale ${typed.number}`));
+  await assert.rejects(t.updateManualSale(first.id, {channel: "direct", soldOn: day, buyerName: "X", referenceNumber: "A 77"}, admin), /already on sale/);
+  assert.equal((await t.createManualSale(manual(), admin)).referenceNumber, null);
+  await t.voidManualSale(typed.id, admin);
+  assert.equal((await t.createManualSale(manual({referenceNumber: "A 77"}), admin)).referenceNumber, "A 77");
+  // A date corrected later leaves the number that is already on paper as it is.
+  assert.equal((await t.updateManualSale(first.id, {channel: "direct", soldOn: "2026-11-30", buyerName: "Pak Budi", referenceNumber: "261205-01"}, admin)).number, first.number);
+
+  const fixed = await t.createManualSale(manual({items: [{productSlug: `${tag}-a`, quantity: 3, priceIdr: 500_000, discount: {kind: "rupiah", value: 50_000}}, {quantity: 1, priceIdr: 99_999, discount: {kind: "percent", value: 12.5}, custom: {productType: "Accessories", name: "Key ring"}}]}), admin);
+  assert.deepEqual(fixed.items.map((item) => [item.priceIdr, item.sku === null]), [[450_000, false], [99_999 - 12_500, true]]);
+  assert.equal(fixed.totalIdr, 3 * 450_000 + 87_499);
+  const priced = (discount: unknown) => manual({items: [{productSlug: `${tag}-a`, quantity: 1, priceIdr: 100_000, discount}]});
+  await assert.rejects(t.createManualSale(priced({kind: "percent", value: 101}), admin), /over 100%/);
+  await assert.rejects(t.createManualSale(priced({kind: "rupiah", value: 100_001}), admin), /larger than the price/);
+  await assert.rejects(t.createManualSale(priced({kind: "percent", value: -1}), admin), /below zero/);
+  const plain = await t.createManualSale(priced({kind: "percent", value: 0}), admin);
+  assert.deepEqual([plain.totalIdr, plain.items[0].listPriceIdr], [100_000, null]);
+  assert.equal(discountedPrice(2_250_000, {kind: "percent", value: 33.33}), 2_250_000 - 749_925);
+});
+
+test("every correction is kept, with who made it, and can't be rubbed out", {skip}, async () => {
+  const t = await setup();
+  const sale = await t.createManualSale(manual({note: "first"}), admin);
+  assert.deepEqual(sale.changes, []);
+  await t.updateManualSale(sale.id, {channel: "direct", soldOn: sale.soldOn, buyerName: "Ibu Rina", note: "first"}, "second@example.test");
+  const file = await t.addSaleDocument(sale.id, {name: "laporan.csv", bytes: Buffer.from("a,b")}, "report", admin);
+  await t.deleteSaleDocument(sale.id, file.id, admin);
+  const after = (await t.voidManualSale(sale.id, admin))!;
+  assert.deepEqual(after.changes.map((change) => [change.text, change.by]), [
+    ["Sale voided", admin],
+    ['Proof removed: "laporan.csv"', admin],
+    ['Buyer changed from "Pak Budi" to "Ibu Rina"', "second@example.test"]
+  ]);
+  await assert.rejects(t.db.delete(t.saleChanges));
+  await assert.rejects(t.db.update(t.saleChanges).set({changedByEmail: "x"}));
+});
+
+test("the list is searched, narrowed and cut into pages by the database", {skip}, async () => {
+  const t = await setup();
+  const sale = await t.createManualSale(manual({buyerName: "Wulan Searchable", buyerPhone: "+62 812-3456-7890", soldOn: "2026-10-10", referenceNumber: "ZX-9"}), admin);
+  const ids = async (q: string, more = {}) => (await t.listSales({q, size: 100, ...more})).sales.map((row) => row.id);
+  for (const q of ["wulan", "searchable WULAN", sale.number!, "zx-9", "0812 3456", "081234567890", "+6281234567890", "62812", sale.items[0].sku!]) assert.ok((await ids(q)).includes(sale.id), q);
+  assert.ok((await ids(String(sale.serial))).includes(sale.id));
+  assert.deepEqual(await ids("wulan nobody"), []);
+  assert.deepEqual(await ids("100%_\\"), []);
+  assert.deepEqual(await ids("wulan", {side: "stockist"}), []);
+  assert.deepEqual(await ids("wulan", {side: "retail", period: "2026"}), jakartaDate().startsWith("2027") ? [sale.id] : await ids("wulan"));
+  assert.deepEqual(await ids("wulan", {period: "2025"}), []);
+  const all = await t.listSales({size: 100});
+  const pages = [];
+  for (let page = 1; page <= Math.ceil(all.total / 7); page += 1) pages.push(...(await t.listSales({page, size: 7})).sales.map((row) => row.id));
+  assert.equal(pages.length, all.total);
+  assert.equal(new Set(pages).size, all.total);
+  assert.equal((await t.listSales({page: 9999, size: 7})).sales.length > 0, true);
+  const rows = await t.db.select().from(t.sales).where(t.eq(t.sales.status, "confirmed"));
+  assert.equal(all.revenue.idr, rows.reduce((sum, row) => sum + row.totalIdr, 0));
+  const table = await t.exportSales({q: "wulan"});
+  assert.equal(table.length, 2);
+  assert.equal(table[1][1], sale.number);
 });
 
 after(() => {

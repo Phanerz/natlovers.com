@@ -1,25 +1,33 @@
-import {and, asc, count, desc, eq, inArray, isNotNull, sql} from "drizzle-orm";
+import {and, asc, count, desc, eq, gte, inArray, lte, ne, or, sql, type SQL} from "drizzle-orm";
 import {z} from "zod";
 import {bagMaterials, shopProductTypes, shopShapes, shopSizes} from "@/app/catalogue/shop-data";
 import type {ShopMaterial, ShopProductType, ShopShape, ShopSize} from "@/app/catalogue/shop-data";
-import {db, locations, orderItems, orders, products, saleCounter, saleDocuments, saleItems, sales, users} from "@/lib/db";
-import {rateOn} from "@/lib/rates";
+import {db, locations, orderItems, orders, products, saleChanges, saleCounter, saleDocuments, saleItems, sales, users} from "@/lib/db";
+import {inBoth, rateOn} from "@/lib/rates";
+import {describeChanges} from "@/lib/sale-changes";
+import {isSalesPeriod, salesSpan} from "@/lib/sales-periods";
 import type {Tx} from "@/lib/limits";
 import {buildSku, skuProblem} from "@/lib/product-sku";
 import {
   MAX_DOCUMENTS_PER_SALE,
   MAX_DOCUMENT_BYTES,
-  documentType,
+  discountedPrice,
+  fileType,
   isHotelChannel,
   jakartaDate,
   manualSaleChannels,
+  notaDay,
+  notaNumber,
   saleDocumentKinds,
+  saleName,
+  saleChannelLabels,
   saleSku,
   type SaleChannel,
   type SaleDocumentKind,
   type SaleDocumentView,
+  type SaleFormData,
   type SaleView,
-  type SalesPageData
+  type SalesListData
 } from "@/lib/sale-shared";
 
 // A refusal the admin can act on. Its message is safe to show; no other error message is.
@@ -39,6 +47,28 @@ export async function takeSerial(tx: Tx): Promise<number> {
     .onConflictDoUpdate({target: saleCounter.id, set: {lastSerial: sql`${saleCounter.lastSerial} + 1`}})
     .returning({serial: saleCounter.lastSerial});
   return row.serial;
+}
+
+// Puts a name to the changes the database writes down for this transaction (the triggers in migration 0047).
+export const actingAs = (tx: Tx, adminEmail: string) => tx.execute(sql`select set_config('natlovers.admin', ${adminEmail}, true)`);
+
+// The next free nota number of a day. Numbers of voided sales are not given out again.
+export async function nextNota(on: Tx | typeof db, soldOn: string): Promise<string> {
+  const day = notaDay(soldOn);
+  const [row] = await on.execute<{last: number}>(sql`
+    select coalesce(max(substring(reference_number from '^[0-9]{6}-([0-9]{1,6})$')::int), 0) as last from sales where reference_number like ${`${day}-%`}`);
+  return notaNumber(soldOn, row.last + 1);
+}
+
+// One nota, one sale: the same number on two sales usually means the same sale was logged twice.
+async function checkNota(tx: Tx, nota: string | null, ownId: string | null): Promise<void> {
+  if (!nota) return;
+  const [other] = await tx
+    .select({number: sales.number, referenceNumber: sales.referenceNumber, buyerName: sales.buyerName, soldOn: sales.soldOn})
+    .from(sales)
+    .where(and(eq(sales.channel, "direct"), eq(sales.status, "confirmed"), sql`lower(${sales.referenceNumber}) = lower(${nota})`, ownId ? ne(sales.id, ownId) : undefined))
+    .limit(1);
+  if (other) throw new SaleInputError(`Nota ${nota} is already on sale ${saleName(other)} (${other.buyerName ?? "no name"}, ${other.soldOn}). Check that it isn't the same sale, or give this one another nota number.`);
 }
 
 type CatalogueRow = {slug: string; name: string; productType: string; productCode: string | null; images: string[] | null};
@@ -151,6 +181,8 @@ const detailsSchema = z.object({
   buyerPhone: optionalText(60),
   address: optionalText(500),
   referenceNumber: optionalText(80),
+  // The nota number on the form is the suggested one, so the sale takes the next free one when it is saved.
+  autoNota: z.boolean().default(false),
   note: optionalText(1000)
 });
 
@@ -161,20 +193,31 @@ const wholePrice = z
   .max(1_000_000_000, "That price is too high.");
 const quantitySchema = z.number({message: "Enter a quantity for every product."}).int("Quantities are whole numbers.").min(1, "Each product needs a quantity of at least 1.").max(999, "At most 999 of one product per line.");
 
+// priceIdr is the price of one piece before the discount.
+const lineFields = {
+  quantity: quantitySchema,
+  priceIdr: wholePrice,
+  discount: z
+    .object({
+      kind: z.enum(["percent", "rupiah"]),
+      value: z.number({message: "Enter the discount as a number."}).min(0, "A discount can't be below zero.").max(1_000_000_000, "That discount is too high.")
+    })
+    .nullish()
+};
 const itemSchema = z.union([
-  z.object({productSlug: z.string().min(1), quantity: quantitySchema, priceIdr: wholePrice}),
+  z.object({productSlug: z.string().min(1), ...lineFields}),
   z.object({
     custom: z.object({
       productType: z.enum(shopProductTypes as [ShopProductType, ...ShopProductType[]]),
       name: z.string().trim().min(1, "Give every product a name.").max(160, "Product names can be up to 160 characters."),
-      design: z.string().max(20),
-      variant: z.string().max(5),
-      material: z.enum(bagMaterials as [ShopMaterial, ...ShopMaterial[]]).nullable(),
-      shape: z.enum(shopShapes as [ShopShape, ...ShopShape[]]).nullable(),
-      size: z.enum(shopSizes as [ShopSize, ...ShopSize[]]).nullable()
+      // Empty for a piece that gets no SKU of its own. It is then known by the sale number alone.
+      design: z.string().max(20).default(""),
+      variant: z.string().max(5).default("1"),
+      material: z.enum(bagMaterials as [ShopMaterial, ...ShopMaterial[]]).nullable().default(null),
+      shape: z.enum(shopShapes as [ShopShape, ...ShopShape[]]).nullable().default(null),
+      size: z.enum(shopSizes as [ShopSize, ...ShopSize[]]).nullable().default(null)
     }),
-    quantity: quantitySchema,
-    priceIdr: wholePrice
+    ...lineFields
   })
 ]);
 
@@ -190,9 +233,15 @@ export function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unk
 }
 
 // Each kind of line is checked by its own schema, so the message names the real problem.
-function parseItem(value: unknown): z.infer<typeof itemSchema> {
+function parseItem(value: unknown) {
   const isCustom = Boolean(value && typeof value === "object" && "custom" in value);
-  return parse(itemSchema.options[isCustom ? 1 : 0] as z.ZodType<z.infer<typeof itemSchema>, z.ZodTypeDef, unknown>, value);
+  const item = parse(itemSchema.options[isCustom ? 1 : 0] as z.ZodType<z.infer<typeof itemSchema>, z.ZodTypeDef, unknown>, value);
+  const discount = item.discount && item.discount.value > 0 ? item.discount : null;
+  if (discount?.kind === "percent" && discount.value > 100) throw new SaleInputError("A discount can't be over 100%.");
+  if (discount?.kind === "rupiah" && !Number.isInteger(discount.value)) throw new SaleInputError("Discounts in rupiah are whole rupiah.");
+  const finalIdr = discountedPrice(item.priceIdr, discount);
+  if (finalIdr < 0) throw new SaleInputError("A discount is larger than the price it comes off.");
+  return {...item, finalIdr, listPriceIdr: discount ? item.priceIdr : null, discPct: discount?.kind === "percent" ? discount.value : null};
 }
 
 type Details = z.infer<typeof detailsSchema>;
@@ -224,7 +273,7 @@ export const isUniqueViolation = (error: unknown): boolean => {
 export async function createManualSale(body: unknown, adminEmail: string): Promise<SaleView> {
   const input = parse(createSchema, body);
   const items = input.items.map(parseItem);
-  const totalIdr = items.reduce((sum, item) => sum + item.priceIdr * item.quantity, 0);
+  const totalIdr = items.reduce((sum, item) => sum + item.finalIdr * item.quantity, 0);
   if (totalIdr > 2_000_000_000) throw new SaleInputError("The total is too high for one sale. Split it into two.");
 
   const existingId = async () => {
@@ -243,14 +292,17 @@ export async function createManualSale(body: unknown, adminEmail: string): Promi
           if ("productSlug" in item && !catalogue.has(item.productSlug)) {
             throw new SaleInputError("One of the products is no longer in the catalogue. Refresh the page and choose again.");
           }
-          if ("custom" in item) {
+          if ("custom" in item && item.custom.design) {
             const problem = skuProblem({...item.custom, registration: ""});
             if (problem) throw new SaleInputError(`${item.custom.name}: ${problem}`);
           }
           taken.push("productSlug" in item ? await takeStock(tx, item.productSlug, item.quantity) : 0);
         }
 
+        // From here on sales are saved one at a time, so no two can take the same sale or nota number.
         const serial = await takeSerial(tx);
+        const referenceNumber = input.autoNota ? await nextNota(tx, input.soldOn) : input.referenceNumber;
+        if (input.channel === "direct" && !input.autoNota) await checkNota(tx, referenceNumber, null);
         const [sale] = await tx
           .insert(sales)
           .values({
@@ -260,7 +312,7 @@ export async function createManualSale(body: unknown, adminEmail: string): Promi
             ...destination,
             buyerName: input.buyerName,
             buyerPhone: input.buyerPhone,
-            referenceNumber: input.referenceNumber,
+            referenceNumber,
             note: input.note,
             totalIdr,
             recordedByEmail: adminEmail,
@@ -269,9 +321,9 @@ export async function createManualSale(body: unknown, adminEmail: string): Promi
           .returning({id: sales.id});
         await tx.insert(saleItems).values(
           items.map((item, position) => {
-            const shared = {saleId: sale.id, quantity: item.quantity, priceIdr: item.priceIdr, stockTaken: taken[position], position};
+            const shared = {saleId: sale.id, quantity: item.quantity, priceIdr: item.finalIdr, listPriceIdr: item.listPriceIdr, discPct: item.discPct, stockTaken: taken[position], position};
             if ("custom" in item) {
-              const code = buildSku({...item.custom, registration: ""});
+              const code = item.custom.design ? buildSku({...item.custom, registration: ""}) : null;
               return {...shared, productName: item.custom.name, productType: item.custom.productType, sku: saleSku(code, serial)};
             }
             const product = catalogue.get(item.productSlug)!;
@@ -299,15 +351,21 @@ export async function createManualSale(body: unknown, adminEmail: string): Promi
 
 // Corrects who, where, when and the notes. What was sold and its number never change: a wrong
 // product means voiding the sale and logging it again.
-export async function updateManualSale(id: string, body: unknown): Promise<SaleView> {
+export async function updateManualSale(id: string, body: unknown, adminEmail = ""): Promise<SaleView> {
   const input = parse(detailsSchema, body);
   await db.transaction(async (tx) => {
+    await actingAs(tx, adminEmail);
     const [sale] = await tx.select().from(sales).where(eq(sales.id, id)).for("update");
     if (!sale) throw new SaleNotFoundError();
     if (sale.channel === "website") throw new SaleInputError("A website sale follows its order and can't be edited here.");
     if (sale.stockistId) throw new SaleInputError("This sale belongs to the stockist portal and is looked after there.");
     if (sale.status === "void") throw new SaleInputError("This sale was voided and can't be edited.");
     const destination = await resolveDestination(tx, input, sale);
+    if (input.channel === "direct" && input.referenceNumber !== sale.referenceNumber) {
+      // The same lock a new sale takes, so a nota number can't be used by both.
+      await tx.select({id: saleCounter.id}).from(saleCounter).for("update");
+      await checkNota(tx, input.referenceNumber, id);
+    }
     await tx
       .update(sales)
       .set({
@@ -329,6 +387,7 @@ export async function updateManualSale(id: string, body: unknown): Promise<SaleV
 // given out again, and the stock it took goes back. Voiding twice does nothing the second time.
 export async function voidManualSale(id: string, adminEmail: string): Promise<SaleView> {
   await db.transaction(async (tx) => {
+    await actingAs(tx, adminEmail);
     const [sale] = await tx.select().from(sales).where(eq(sales.id, id)).for("update");
     if (!sale) throw new SaleNotFoundError();
     if (sale.channel === "website") throw new SaleInputError("A website sale follows its order and can't be voided here.");
@@ -358,8 +417,8 @@ export async function addSaleDocument(saleId: string, file: {name: string; bytes
   if (!saleDocumentKinds.includes(kind as SaleDocumentKind)) throw new SaleInputError("Choose what kind of proof this is.");
   if (!file.bytes.length) throw new SaleInputError("That file is empty.");
   if (file.bytes.length > MAX_DOCUMENT_BYTES) throw new SaleInputError("That file is over 4 MB.");
-  const contentType = documentType(file.bytes);
-  if (!contentType) throw new SaleInputError("Upload a PDF or a JPG, PNG or WEBP picture.");
+  const contentType = fileType(file.name, file.bytes);
+  if (!contentType) throw new SaleInputError("Upload a PDF or a JPG, PNG or WEBP picture, or an Excel or CSV table.");
   const fileName = file.name.replace(/[\u0000-\u001f\u007f/\\]/g, "").trim().slice(-150) || "proof";
 
   return db.transaction(async (tx) => {
@@ -383,12 +442,15 @@ export async function getSaleDocument(saleId: string, documentId: string) {
   return row ?? null;
 }
 
-export async function deleteSaleDocument(saleId: string, documentId: string): Promise<boolean> {
-  const rows = await db
-    .delete(saleDocuments)
-    .where(and(eq(saleDocuments.id, documentId), eq(saleDocuments.saleId, saleId)))
-    .returning({id: saleDocuments.id});
-  return rows.length > 0;
+export async function deleteSaleDocument(saleId: string, documentId: string, adminEmail = ""): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await actingAs(tx, adminEmail);
+    const rows = await tx
+      .delete(saleDocuments)
+      .where(and(eq(saleDocuments.id, documentId), eq(saleDocuments.saleId, saleId)))
+      .returning({id: saleDocuments.id});
+    return rows.length > 0;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -413,16 +475,25 @@ function toDocumentView(row: {id: string; kind: string; fileName: string; conten
 async function toViews(rows: (typeof sales.$inferSelect)[]): Promise<SaleView[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
-  const [rateRows, itemRows, documentRows] = await Promise.all([
+  const [rateRows, itemRows, documentRows, changeRows] = await Promise.all([
     db.select({id: sales.id, rate: rateOn(sales.soldOn)}).from(sales).where(inArray(sales.id, ids)),
     db.select().from(saleItems).where(inArray(saleItems.saleId, ids)).orderBy(asc(saleItems.position)),
-    db.select(documentColumns).from(saleDocuments).where(inArray(saleDocuments.saleId, ids)).orderBy(asc(saleDocuments.createdAt))
+    db.select(documentColumns).from(saleDocuments).where(inArray(saleDocuments.saleId, ids)).orderBy(asc(saleDocuments.createdAt)),
+    db.select().from(saleChanges).where(inArray(saleChanges.saleId, ids)).orderBy(desc(saleChanges.id))
   ]);
   const rates = new Map(rateRows.map((row) => [row.id, row.rate]));
+  const bySale = <T extends {saleId: string}>(list: T[]) => {
+    const map = new Map<string, T[]>();
+    for (const entry of list) map.set(entry.saleId, [...(map.get(entry.saleId) ?? []), entry]);
+    return (id: string) => map.get(id) ?? [];
+  };
+  const itemsOf = bySale(itemRows);
+  const documentsOf = bySale(documentRows);
+  const changesOf = bySale(changeRows);
   return rows.map((row) => ({
     id: row.id,
-    // Past sales brought into the stockist portal have no number, and are never read through here.
-    serial: row.serial ?? 0,
+    serial: row.serial,
+    number: row.number,
     channel: row.channel as SaleChannel,
     status: row.status === "void" ? "void" : "confirmed",
     orderRef: row.orderRef,
@@ -444,10 +515,11 @@ async function toViews(rows: (typeof sales.$inferSelect)[]): Promise<SaleView[]>
     voidedAt: row.voidedAt?.toISOString() ?? null,
     voidedByEmail: row.voidedByEmail,
     createdAt: row.createdAt.toISOString(),
-    items: itemRows
-      .filter((item) => item.saleId === row.id)
-      .map(({id, productSlug, productName, productType, sku, quantity, priceIdr, priceUsdCents}) => ({id, productSlug, productName, productType, sku, quantity, priceIdr, priceUsdCents})),
-    documents: documentRows.filter((document) => document.saleId === row.id).map(toDocumentView)
+    items: itemsOf(row.id).map(({id, productSlug, productName, productType, sku, quantity, priceIdr, priceUsdCents, listPriceIdr, discPct, imageUrl}) => ({
+      id, productSlug, productName, productType, sku, quantity, priceIdr, priceUsdCents, listPriceIdr, discPct, imageUrl
+    })),
+    documents: documentsOf(row.id).map(toDocumentView),
+    changes: describeChanges(changesOf(row.id))
   }));
 }
 
@@ -456,9 +528,82 @@ export async function getSale(id: string): Promise<SaleView | null> {
   return view ?? null;
 }
 
-export async function getSalesPageData(): Promise<SalesPageData> {
-  const [saleRows, productRows, hotelRows, [counter]] = await Promise.all([
-    db.select().from(sales).where(isNotNull(sales.serial)).orderBy(desc(sales.serial)),
+// The filters of the Sales page. Searching, filtering and paging all happen in the database, so the page
+// stays as quick with a hundred thousand sales as with ten.
+export type SalesFilters = {q?: string | null; side?: string | null; place?: string | null; period?: string | null; page?: number; size?: number};
+
+function salesFilter({q, side, place, period}: SalesFilters): SQL | undefined {
+  const like = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+  const words = (q ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+  const span = isSalesPeriod(period) ? salesSpan(period, jakartaDate()).now : null;
+  // A phone number is found however it is typed: 0812 3456, 62812... or +62 812-3456.
+  const digits = (q ?? "").replace(/\D/g, "");
+  const phone = /^\s*(\+|0|62)[\d\s()+-]*$/.test(q ?? "") && digits.length >= 5 ? digits.replace(/^0/, "62") : null;
+  const byWords = and(
+    ...words.map((word) => {
+      const found = like(word);
+      return sql`(concat_ws(' ', ${sales.number}, ${sales.orderRef}, ${sales.locationName}, ${sales.buyerName}, ${sales.buyerPhone}, ${sales.buyerEmail}, ${sales.address}, ${sales.referenceNumber}, ${sales.note}) ilike ${found}
+        ${/^\d{1,6}$/.test(word) ? sql`or ${sales.serial} = ${Number(word)}` : sql``}
+        or exists (select 1 from sale_items i where i.sale_id = ${sales.id} and concat_ws(' ', i.product_name, i.sku) ilike ${found}))`;
+    })
+  );
+  return and(
+    phone ? or(byWords, sql`regexp_replace(${sales.buyerPhone}, '[^0-9]', '', 'g') like ${`%${phone}%`}`) : byWords,
+    side === "retail" ? inArray(sales.channel, ["website", "direct"]) : side === "stockist" ? inArray(sales.channel, ["beli_putus", "consignment"]) : undefined,
+    place ? eq(sales.locationName, place) : undefined,
+    span ? and(gte(sales.soldOn, span.from), lte(sales.soldOn, span.to)) : undefined
+  );
+}
+
+// The first year with a sale in it, which is how far back the periods to choose from go.
+export async function firstSaleYear(): Promise<number | null> {
+  const [row] = await db.select({year: sql<number | null>`extract(year from min(${sales.soldOn}))::int`}).from(sales).where(eq(sales.status, "confirmed"));
+  return row.year;
+}
+
+export async function listSales(filters: SalesFilters = {}): Promise<SalesListData> {
+  const size = Math.min(Math.max(filters.size ?? 10, 1), 100);
+  const where = salesFilter(filters);
+  const worth = inBoth({currency: sales.currency, rate: rateOn(sales.soldOn), idr: sql`coalesce(${sales.payoutIdr}, ${sales.totalIdr})`, usdCents: sales.totalUsdCents});
+  const counts = sql`${sales.status} = 'confirmed'`;
+  const [[sum], placeRows, firstYear] = await Promise.all([
+    db
+      .select({
+        total: count(), confirmed: sql<number>`(count(*) filter (where ${counts}))::int`,
+        idr: sql<number>`coalesce(sum(${worth.idr}) filter (where ${counts}), 0)::float8`, usd: sql<number | null>`(sum(${worth.usd}) filter (where ${counts}))::float8`
+      })
+      .from(sales)
+      .where(where),
+    db.selectDistinct({name: sales.locationName}).from(sales).where(sql`${sales.locationName} is not null`).orderBy(asc(sales.locationName)),
+    firstSaleYear()
+  ]);
+  // A page that no longer exists, after a filter or a removal, becomes the last one.
+  const page = Math.min(Math.max(filters.page ?? 1, 1), Math.max(1, Math.ceil(sum.total / size)));
+  const rows = await db.select().from(sales).where(where).orderBy(desc(sales.soldOn), desc(sales.createdAt), desc(sales.serial), asc(sales.id)).limit(size).offset((page - 1) * size);
+  return {sales: await toViews(rows), total: sum.total, confirmed: sum.confirmed, revenue: {idr: sum.idr, usd: sum.usd ?? (sum.idr ? null : 0)}, page, firstYear, places: placeRows.flatMap((row) => row.name ?? [])};
+}
+
+// The same list as a table, one line for each product sold.
+export async function exportSales(filters: SalesFilters): Promise<(string | number | null)[][]> {
+  const rows = await db
+    .select({sale: sales, item: saleItems})
+    .from(sales)
+    .innerJoin(saleItems, eq(saleItems.saleId, sales.id))
+    .where(salesFilter(filters))
+    .orderBy(asc(sales.soldOn), asc(sales.createdAt), asc(sales.id), asc(saleItems.position))
+    .limit(100_000);
+  return [
+    ["Date", "Sale number", "Nota number", "Website order", "Kind", "Status", "Buyer", "Phone", "Email", "Outlet", "Address", "Product", "SKU", "Quantity", "Price before discount (Rp)", "Discount (%)", "Price sold (Rp)", "Line total (Rp)", "Currency paid", "Price sold (USD)", "Note", "Logged by", "Logged at (UTC)"],
+    ...rows.map(({sale, item}) => [
+      sale.soldOn, sale.number, sale.referenceNumber, sale.orderRef, saleChannelLabels[sale.channel as SaleChannel] ?? sale.channel, sale.status === "void" ? "Void" : "Confirmed", sale.buyerName, sale.buyerPhone, sale.buyerEmail, sale.locationName, sale.address,
+      item.productName, item.sku, item.quantity, item.listPriceIdr ?? item.priceIdr, item.discPct, item.priceIdr, item.netIdr ?? item.priceIdr * item.quantity, sale.currency, item.priceUsdCents === null ? null : item.priceUsdCents / 100, sale.note, sale.recordedByEmail, sale.createdAt.toISOString().slice(0, 19).replace("T", " ")
+    ])
+  ];
+}
+
+// What the form for a new sale needs.
+export async function getSaleFormData(): Promise<SaleFormData> {
+  const [productRows, [counter], nota] = await Promise.all([
     db
       .select({
         slug: products.slug,
@@ -467,33 +612,33 @@ export async function getSalesPageData(): Promise<SalesPageData> {
         productCode: products.productCode,
         priceIdr: products.priceIdr,
         stock: products.stock,
-        isActive: products.isActive
+        isActive: products.isActive,
+        image: sql<string | null>`${products.images}[1]`
       })
       .from(products)
       .orderBy(asc(products.name)),
-    db.select().from(locations).where(eq(locations.type, "stockist")).orderBy(asc(locations.name)),
-    db.select().from(saleCounter)
+    db.select().from(saleCounter),
+    nextNota(db, jakartaDate())
   ]);
   return {
-    sales: await toViews(saleRows),
     products: productRows,
-    hotels: hotelRows.map((row) => ({id: row.id, name: row.name, address: [row.addressLine1, row.addressLine2].filter(Boolean).join(", "), isActive: row.isActive})),
-    nextSerial: (counter?.lastSerial ?? 0) + 1
+    nextSerial: (counter?.lastSerial ?? 0) + 1,
+    nota
   };
 }
 
 // The number and SKUs of website orders, for the Orders page.
-export async function getOrderSerials(orderIds: string[]): Promise<Map<string, {serial: number; skus: Map<string, string | null>}>> {
-  const result = new Map<string, {serial: number; skus: Map<string, string | null>}>();
+export async function getOrderSerials(orderIds: string[]): Promise<Map<string, {serial: number; number: string | null; skus: Map<string, string | null>}>> {
+  const result = new Map<string, {serial: number; number: string | null; skus: Map<string, string | null>}>();
   if (!orderIds.length) return result;
   const rows = await db
-    .select({orderId: sales.orderId, serial: sales.serial, orderItemId: saleItems.orderItemId, sku: saleItems.sku})
+    .select({orderId: sales.orderId, serial: sales.serial, number: sales.number, orderItemId: saleItems.orderItemId, sku: saleItems.sku})
     .from(sales)
     .leftJoin(saleItems, eq(saleItems.saleId, sales.id))
     .where(inArray(sales.orderId, orderIds));
   for (const row of rows) {
     if (!row.orderId || row.serial === null) continue;
-    const entry = result.get(row.orderId) ?? {serial: row.serial, skus: new Map()};
+    const entry = result.get(row.orderId) ?? {serial: row.serial, number: row.number, skus: new Map()};
     if (row.orderItemId) entry.skus.set(row.orderItemId, row.sku);
     result.set(row.orderId, entry);
   }

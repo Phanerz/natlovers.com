@@ -214,7 +214,8 @@ test("a past report comes in once, takes no number, moves no stock and is not of
   assert.ok((await t.firstSaleDay()) <= `${past[0].month}-31`);
   assert.equal((await t.searchPayments({paid: "yes"})).rows[0].id, past[0].id);
   await t.setPaid({paid: false, of: {stockistId: past[0].stockistId, month: past[0].month}});
-  assert.ok((await t.getSalesPageData()).sales.every((sale) => sale.serial > 0));
+  // A past sale keeps its own order number and gets none of ours.
+  assert.ok((await t.listSales({side: "stockist", size: 100})).sales.every((sale) => (sale.serial === null) === (sale.number === null)));
   const found = await t.searchSales({from: `${lastYear}-01-01`, to: `${lastYear}-12-31`});
   assert.equal(found.totals.payout.idr, 213_514 + 1_405_405 + 498_198);
   assert.equal(found.totals.orders, 2);
@@ -346,7 +347,7 @@ test("a dollar order keeps its exact dollars, and counts in the rupiah totals at
   near(sum(stats.salesSeries, "retail") - sum(was.salesSeries, "retail"), want.idr);
   assert.equal(sum(stats.salesSeries, "stockist"), sum(was.salesSeries, "stockist"));
   near(sum(stats.salesSeries, "retail") + sum(stats.salesSeries, "stockist"), stats.totalRevenue.idr);
-  const best = (await getBestSellingProducts(5))!.find((entry) => entry.slug === "only-on-web")!;
+  const best = (await getBestSellingProducts(5)).find((entry) => entry.slug === "only-on-web")!;
   assert.deepEqual([best.unitsSold, best.revenue], [200, want]);
   assert.deepEqual((await getRecentOrders(5)).map((order) => order.rate), [16_000, 16_000, 20_000]);
   assert.deepEqual((await getCustomerDetail(user.id))!.totalSpent, want);
@@ -478,6 +479,26 @@ test("catalogue products appear here, but products added here never reach the ca
   await t.saveProduct(product("ONLY-HERE"));
   assert.equal((await t.db.select().from(t.products)).length, before);
   assert.equal((await t.searchProducts({q: "ONLY-HERE", state: "stockists"})).total, 1);
+});
+
+test("the Sarinah database is sold at Sarinah only, and a past sale takes proof and corrections", {skip}, async () => {
+  const t = await setup();
+  const hotel = await t.saveStockist({...stockist, name: "Hotel Only Catalogue", groupName: null});
+  const store = await t.saveStockist({...stockist, name: "Sarinah Only Test"});
+  await t.db.insert(t.products).values({slug: "hotel-bag", name: "Hotel bag", priceIdr: 1_000_000, productType: "Bags"});
+  const own = await t.saveProduct(product("WNT-1"));
+  const web = await t.saveProduct(product("WEB-1", {productSlug: "hotel-bag"}));
+  await assert.rejects(sell(t, own, 1, {stockistId: hotel}), /Sarinah outlets only/);
+  await assert.rejects(send(t, [[own, 1]], {stockistId: hotel}), /Sarinah outlets only/);
+  assert.ok(await sell(t, web, 1, {stockistId: hotel}));
+  assert.ok(await send(t, [[web, 1]], {stockistId: hotel}));
+  const id = await sell(t, own, 1, {stockistId: store, referenceNumber: "S1"});
+  await t.updateStockistSale(id, {referenceNumber: "S2", note: ""}, admin);
+  await t.addSaleDocument(id, {name: "resi.pdf", bytes: Buffer.from("%PDF-1.7")}, "resi", admin);
+  const sale = (await t.getStockistSale(id))!;
+  assert.deepEqual([sale.referenceNumber, sale.documents.length, sale.lines.length, sale.changes[0].text, sale.changes[0].by], ["S2", 1, 1, 'Nota or order number changed from "S1" to "S2"', admin]);
+  assert.match(sale.number!, /^\d{4}-\d{4,}$/);
+  assert.equal(await t.getStockistSale("nope"), null);
 });
 
 after(async () => {

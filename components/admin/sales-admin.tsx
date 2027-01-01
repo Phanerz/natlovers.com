@@ -1,27 +1,21 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import type {Route} from "next";
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {ChevronDown, FileText, Paperclip, Plus, Search, X} from "lucide-react";
-import {OrderTotal} from "@/components/money";
-import {Dropdown} from "@/components/stockist/glass";
+import {useCallback, useEffect, useRef, useState} from "react";
+import {ChevronDown, Download, Paperclip, Plus, Search} from "lucide-react";
+import {DaisyLoader} from "@/components/daisy-loader";
+import {useLiveTick} from "@/components/live-updates";
+import {Money, OrderTotal} from "@/components/money";
+import {Dropdown, GlassTabs} from "@/components/stockist/glass";
 import {PageHead, mainButton, quietButton} from "@/components/stockist/ui";
-import {
-  MAX_DOCUMENTS_PER_SALE,
-  formatSerial,
-  saleChannelLabels,
-  saleDocumentKindLabels,
-  saleDocumentKinds,
-  type SaleChannel,
-  type SaleDocumentKind,
-  type SaleDocumentView,
-  type SaleView,
-  type SalesPageData
-} from "@/lib/sale-shared";
+import {MAX_DOCUMENTS_PER_SALE, PROOF_TYPES, guessDocumentKind, saleChannelLabels, saleName, type SaleChannel, type SaleDocumentView, type SaleFormData, type SaleView, type SalesListData} from "@/lib/sale-shared";
+import {periodOptions} from "@/lib/sales-periods";
 import {DEFAULT_PAGE_SIZE, PageSize, PaginationBar} from "./pagination-bar";
+import {SavedProof, send, sendJson, uploadProof, type PendingFile} from "./proof-files";
 import {SaleForm, formatRupiah} from "./sale-form";
-import {SaleFormState, createPayload, detailsPayload, emptySaleForm, formFromSale, shrinkPhoto} from "./sale-form-state";
+import {SaleFormState, createPayload, detailsPayload, emptySaleForm, formFromSale} from "./sale-form-state";
 import {Toast, ToastState} from "./toast";
 import {useConfirm} from "./use-confirm";
 
@@ -32,158 +26,117 @@ const channelStyles: Record<SaleChannel, string> = {
   consignment: "bg-[#f6ddc9] text-[#8a4a1f]"
 };
 
-const OFFLINE = "Could not reach the server. Please try again.";
 const formatDay = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
-const destination = (sale: SaleView) => sale.locationName ?? sale.buyerName ?? "-";
-
-async function send<T>(url: string, init: RequestInit): Promise<{data?: T; error?: string}> {
-  try {
-    const response = await fetch(url, init);
-    const data = await response.json().catch(() => null);
-    return response.ok && data ? {data: data as T} : {error: data?.error ?? "Something went wrong. Please try again."};
-  } catch {
-    return {error: OFFLINE};
-  }
-}
-const sendJson = <T,>(url: string, method: string, body: unknown) => send<T>(url, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-
-async function uploadProof(saleId: string, file: File, kind: SaleDocumentKind) {
-  const formData = new FormData();
-  formData.set("file", await shrinkPhoto(file));
-  formData.set("kind", kind);
-  return send<{document: SaleDocumentView}>(`/api/admin/sales/${saleId}/documents`, {method: "POST", body: formData});
-}
+const formatMoment = (value: string) => new Date(value).toLocaleString("en-GB", {day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"});
+const filesFrom = (list: FileList | null): PendingFile[] => Array.from(list ?? []).map((file) => ({key: crypto.randomUUID(), file, kind: guessDocumentKind(file.name)}));
+const sayFailed = (failed: {file: PendingFile; error: string}[]) => failed.map(({file, error}) => `${file.file.name}: ${error}`).join(" ");
 
 function Detail({label, value}: {label: string; value: string | null}) {
   return value ? (
     <div className="min-w-0">
-      <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-500">{label}</dt>
+      <dt className="text-xs text-forest-600">{label}</dt>
       <dd className="mt-0.5 whitespace-pre-line break-words text-sm text-forest-900">{value}</dd>
     </div>
   ) : null;
 }
 
-function SaleRow({
-  sale,
-  open,
-  busy,
-  onToggle,
-  onEdit,
-  onVoid,
-  onAddFiles,
-  onRemoveFile
-}: {
-  sale: SaleView;
-  open: boolean;
-  busy: boolean;
-  onToggle: () => void;
-  onEdit: () => void;
-  onVoid: () => void;
-  onAddFiles: (files: File[], kind: SaleDocumentKind) => void;
-  onRemoveFile: (document: SaleDocumentView) => void;
-}) {
-  const [kind, setKind] = useState<SaleDocumentKind>("nota");
+function SaleRow({sale, open, busy, onToggle, onEdit, onVoid, onAddFiles, onRemoveFile}: {sale: SaleView; open: boolean; busy: boolean; onToggle: () => void; onEdit: () => void; onVoid: () => void; onAddFiles: (files: PendingFile[]) => void; onRemoveFile: (document: SaleDocumentView) => void}) {
   const isVoid = sale.status === "void";
   const pieces = sale.items.reduce((sum, item) => sum + item.quantity, 0);
+  const name = saleName(sale);
   return (
-    <li className="border-t border-[#e7ddc6]">
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 py-4 text-left sm:gap-5">
-        <span className={`w-14 shrink-0 text-sm font-semibold tabular-nums text-forest-900 ${isVoid ? "line-through opacity-60" : ""}`}>{formatSerial(sale.serial)}</span>
-        <span className="min-w-0 flex-1 space-y-1">
+    <li className="border-t border-[#e7ddc6] first:border-t-0">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 py-4 text-left sm:grid-cols-[6.5rem_minmax(0,1fr)_auto] sm:gap-x-6">
+        <span className="min-w-0 max-sm:col-start-1">
+          <span className={`block break-words text-sm font-semibold tabular-nums text-forest-900 ${isVoid ? "line-through opacity-60" : ""}`}>{name}</span>
+          <span className="block text-xs text-forest-600">{formatDay(sale.soldOn)}</span>
+        </span>
+        <span className="min-w-0 space-y-1 max-sm:col-span-2 max-sm:row-start-2">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-forest-900">{destination(sale)}</span>
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${channelStyles[sale.channel]}`}>{saleChannelLabels[sale.channel]}</span>
-            {isVoid ? <span className="rounded-full bg-[#ece7e1] px-2.5 py-0.5 text-[11px] font-semibold text-[#5a5248]">Void</span> : null}
+            <span className="text-sm font-semibold text-forest-900">{sale.locationName ?? sale.buyerName ?? "-"}</span>
+            <span className={`glass-chip rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${channelStyles[sale.channel]}`}>{saleChannelLabels[sale.channel]}</span>
+            {isVoid ? <span className="glass-chip rounded-full bg-[#ece7e1] px-2.5 py-0.5 text-[11px] font-semibold text-[#5a5248]">Void</span> : null}
           </span>
-          <span className="block text-sm text-forest-700">{sale.items.map((item) => `${item.productName} ×${item.quantity}`).join(", ")}</span>
-          <span className="flex flex-wrap gap-x-3 text-xs text-forest-500">
-            <span>{formatDay(sale.soldOn)}</span>
-            <span>
-              {pieces} {pieces === 1 ? "piece" : "pieces"}
-            </span>
+          <span className="block text-sm text-forest-700">{sale.items.map((item) => (item.quantity > 1 ? `${item.productName} × ${item.quantity}` : item.productName)).join(", ")}</span>
+          <span className="flex flex-wrap gap-x-3 text-xs text-forest-600">
+            {sale.referenceNumber && sale.number ? <span>{sale.stockistId ? "Order" : "Nota"} {sale.referenceNumber}</span> : null}
+            <span>{pieces} {pieces === 1 ? "piece" : "pieces"}</span>
             <span>{sale.documents.length ? `${sale.documents.length} proof ${sale.documents.length === 1 ? "file" : "files"}` : "No proof yet"}</span>
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-forest-900">
+        <span className="flex shrink-0 items-center gap-2 text-sm font-semibold tabular-nums text-forest-900 max-sm:col-start-2 max-sm:row-start-1">
           <span className={`text-right ${isVoid ? "line-through opacity-60" : ""}`}><OrderTotal order={sale} /></span>
-          <ChevronDown className={`h-4 w-4 text-forest-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+          <ChevronDown aria-hidden className={`h-4 w-4 text-forest-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
         </span>
       </button>
 
       {open ? (
-        <div className="space-y-5 pb-6 sm:pl-[4.75rem]">
-          <ul className="space-y-2">
+        <div className="space-y-6 pb-6 sm:pl-32">
+          <ul className="space-y-3">
             {sale.items.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-sm">
-                <span className="min-w-0 text-forest-900">
-                  {item.productName} <span className="text-forest-500">×{item.quantity}</span>
-                  <span className="block break-all text-xs font-semibold text-forest-700">{item.sku ?? `No. ${formatSerial(sale.serial)}`}</span>
+              <li key={item.id} className="flex items-start gap-3 text-sm">
+                {item.imageUrl ? <Image src={item.imageUrl} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg border border-[#e7ddc6] object-cover" /> : <span aria-hidden className="h-12 w-12 shrink-0 rounded-lg border border-[#e7ddc6] bg-[#eee7d8]" />}
+                <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-4 gap-y-0.5">
+                  <span className="min-w-0 text-forest-900">
+                    {item.productName} <span className="text-forest-600">× {item.quantity}</span>
+                    <span className="block break-all text-xs text-forest-600">{item.sku ?? "No SKU"}</span>
+                  </span>
+                  <span className="text-right tabular-nums text-forest-800">
+                    <OrderTotal order={{currency: sale.currency, totalIdr: item.priceIdr, totalUsdCents: item.priceUsdCents, rate: sale.rate}} /> each
+                    {item.listPriceIdr ? <span className="block text-xs text-forest-600">{formatRupiah(item.listPriceIdr)} less {item.discPct ? `${item.discPct}%` : formatRupiah(item.listPriceIdr - item.priceIdr)}</span> : null}
+                  </span>
                 </span>
-                <span className="text-forest-700"><OrderTotal order={{currency: sale.currency, totalIdr: item.priceIdr, totalUsdCents: item.priceUsdCents, rate: sale.rate}} /> each</span>
               </li>
             ))}
           </ul>
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <Detail label="Sent to" value={[sale.locationName, sale.address].filter(Boolean).join("\n") || null} />
-            <Detail label={sale.locationName ? "Contact person" : "Buyer"} value={[sale.buyerName, sale.buyerPhone, sale.buyerEmail].filter(Boolean).join("\n") || null} />
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Detail label={sale.locationName ? "Outlet" : "Delivery address"} value={[sale.locationName, sale.address].filter(Boolean).join("\n") || null} />
+            <Detail label={sale.locationName ? "Contact person" : "Customer"} value={[sale.buyerName, sale.buyerPhone, sale.buyerEmail].filter(Boolean).join("\n") || null} />
             <Detail label="Website order" value={sale.orderRef} />
-            <Detail label="Nota number" value={sale.referenceNumber} />
+            <Detail label={sale.stockistId ? "Order number" : "Nota number"} value={sale.referenceNumber} />
             <Detail label="Note" value={sale.note} />
-            <Detail label={sale.channel === "website" ? "Payment confirmed by" : "Logged by"} value={sale.recordedByEmail} />
+            <Detail label={sale.channel === "website" ? "Payment confirmed by" : "Logged by"} value={`${sale.recordedByEmail}\n${formatMoment(sale.createdAt)}`} />
             <Detail label="Voided by" value={sale.voidedByEmail} />
           </dl>
 
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-500">Proof</p>
-            {sale.documents.map((document) => (
-              <div key={document.id} className="flex items-center gap-2 text-sm">
-                <FileText className="h-4 w-4 shrink-0 text-forest-500" />
-                <a href={`/api/admin/sales/${sale.id}/documents/${document.id}`} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate font-medium text-forest-800 underline underline-offset-2">
-                  {document.fileName}
-                </a>
-                <span className="shrink-0 text-xs text-forest-500">{saleDocumentKindLabels[document.kind]}</span>
-                <button type="button" disabled={busy} aria-label={`Remove ${document.fileName}`} onClick={() => onRemoveFile(document)} className="shrink-0 p-1 text-forest-500 hover:text-red-700 disabled:opacity-50">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
+          <div className="space-y-3">
+            <p className="text-xs text-forest-600">Proof</p>
+            {sale.documents.map((document) => <SavedProof key={document.id} saleId={sale.id} document={document} disabled={busy} onRemove={() => onRemoveFile(document)} />)}
             {sale.documents.length < MAX_DOCUMENTS_PER_SALE ? (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <div className="w-44">
-                  <Dropdown label="Kind of proof" options={saleDocumentKinds.map((option) => ({value: option, label: saleDocumentKindLabels[option]}))} value={kind} onChange={(value) => setKind(value as SaleDocumentKind)} />
-                </div>
-                <label className={`${quietButton} cursor-pointer ${busy ? "pointer-events-none opacity-50" : ""}`}>
-                  <Paperclip className="h-3.5 w-3.5" /> {busy ? "Saving..." : "Add files"}
-                  <input
-                    type="file"
-                    multiple
-                    disabled={busy}
-                    accept="application/pdf,image/jpeg,image/png,image/webp"
-                    onChange={(event) => {
-                      const files = Array.from(event.target.files ?? []);
-                      event.target.value = "";
-                      if (files.length) onAddFiles(files, kind);
-                    }}
-                    className="sr-only"
-                  />
-                </label>
-              </div>
+              <label className={`${quietButton} cursor-pointer ${busy ? "pointer-events-none opacity-50" : ""}`}>
+                <Paperclip className="h-4 w-4" /> {busy ? "Saving..." : "Add photos or files"}
+                <input
+                  type="file"
+                  multiple
+                  disabled={busy}
+                  accept={PROOF_TYPES}
+                  onChange={(event) => {
+                    const files = filesFrom(event.target.files);
+                    event.target.value = "";
+                    if (files.length) onAddFiles(files);
+                  }}
+                  className="sr-only"
+                />
+              </label>
             ) : null}
           </div>
 
-          {sale.stockistId ? (
-            <Link href={"/stockist/sales?from=2000-01-01" as Route} className="text-sm font-semibold text-forest-700 underline underline-offset-2">
-              Open in the stockist portal
-            </Link>
+          {sale.changes.length ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium text-forest-700">Corrections ({sale.changes.length})</summary>
+              <ul className="mt-2 space-y-2">
+                {sale.changes.map((change) => (
+                  <li key={change.id} className="text-forest-800">{change.text}<span className="block text-xs text-forest-600">{formatMoment(change.at)}{change.by ? `, ${change.by}` : ""}</span></li>
+                ))}
+              </ul>
+            </details>
           ) : null}
-          {sale.channel !== "website" && !sale.stockistId && !isVoid ? (
-            <div className="flex flex-wrap items-center gap-4">
-              <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>
-                Edit details
-              </button>
-              <button type="button" disabled={busy} onClick={onVoid} className="text-sm font-medium text-red-700 hover:text-red-900 disabled:opacity-50">
-                Void this sale
-              </button>
+
+          {sale.stockistId ? <Link href={`/stockist/sales/${sale.id}` as Route} className="inline-block text-sm font-semibold text-forest-700 underline underline-offset-4">Open in the stockist portal</Link> : null}
+          {sale.channel === "direct" && !isVoid ? (
+            <div className="flex flex-wrap items-center gap-5">
+              <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>Edit this sale</button>
+              <button type="button" disabled={busy} onClick={onVoid} className="py-2 text-sm font-medium text-[#a4402b] hover:underline disabled:opacity-50">Void this sale</button>
             </div>
           ) : null}
         </div>
@@ -192,9 +145,28 @@ function SaleRow({
   );
 }
 
-export function SalesAdmin() {
-  const [data, setData] = useState<SalesPageData | null>(null);
+type Side = "retail" | "stockist" | "all";
+type Filters = {q: string; side: Side; place: string; period: string; page: number; size: PageSize};
+const everything = {place: "", period: "all", page: 1};
+const queryOf = ({q, side, place, period, page, size}: Filters, whole = false) => {
+  const query = new URLSearchParams({side, period});
+  if (q.trim()) query.set("q", q.trim());
+  if (place) query.set("place", place);
+  if (!whole) {
+    query.set("page", String(page));
+    query.set("size", String(size));
+  }
+  return query.toString();
+};
+
+export function SalesAdmin({startSearch = ""}: {startSearch?: string}) {
+  const [data, setData] = useState<SalesListData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  // What is typed, and what the list is asked for a moment later.
+  const [typed, setTyped] = useState(startSearch);
+  const [filters, setFilters] = useState<Filters>({q: startSearch, side: "retail", size: DEFAULT_PAGE_SIZE, ...everything});
+  const [formData, setFormData] = useState<SaleFormData | null>(null);
   const [form, setForm] = useState<SaleFormState | null>(null);
   const [editing, setEditing] = useState<SaleView | null>(null);
   const [submitting, setSubmitting] = useState<string | null>(null);
@@ -202,57 +174,64 @@ export function SalesAdmin() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
-  const [search, setSearch] = useState("");
-  const [channel, setChannel] = useState<SaleChannel | "">("");
-  const [hotel, setHotel] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE);
   const {confirm, dialog} = useConfirm();
   const top = useRef<HTMLDivElement>(null);
-  // Set the instant Save is pressed, so a fast second press can't send the files again.
+  const tick = useLiveTick();
+  // Set the instant Save is pressed, so a fast second press can't send the sale again.
   const saving = useRef(false);
+  // Only the answer to the last question counts, however late an earlier one comes in.
+  const asked = useRef(0);
 
-  const load = useCallback(async () => {
-    const result = await send<SalesPageData>("/api/admin/sales", {cache: "no-store"});
+  const load = useCallback(async (wanted: Filters) => {
+    const turn = (asked.current += 1);
+    setLoading(true);
+    const result = await send<SalesListData>(`/api/admin/sales?${queryOf(wanted)}`, {cache: "no-store"});
+    if (turn !== asked.current) return;
     if (result.data) setData(result.data);
     setLoadError(result.error ?? null);
+    setLoading(false);
+  }, []);
+  const loadForm = useCallback(async () => {
+    const result = await send<SaleFormData>("/api/admin/sales/form", {cache: "no-store"});
+    if (result.data) setFormData(result.data);
+    return result;
   }, []);
 
+  useEffect(() => void load(filters), [load, filters, tick]);
+  // Another admin's sale moves the next numbers on, also while the form is open.
+  useEffect(() => void loadForm(), [loadForm, tick]);
   useEffect(() => {
-    load();
-  }, [load]);
-
+    if (typed === filters.q) return;
+    const timeout = window.setTimeout(() => setFilters((now) => ({...now, q: typed, page: 1})), 250);
+    return () => window.clearTimeout(timeout);
+  }, [typed, filters.q]);
   useEffect(() => {
     // An error stays until it is dismissed: it may name a file that still has to be added.
     if (toast?.type !== "success") return;
-    const timeout = window.setTimeout(() => setToast(null), 4500);
+    const timeout = window.setTimeout(() => setToast(null), 7000);
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  function openForm(next: SaleFormState, sale: SaleView | null) {
+  const narrow = (patch: Partial<Filters>) => setFilters((now) => ({...now, page: 1, ...patch}));
+  const toTop = () => window.requestAnimationFrame(() => top.current?.scrollIntoView({behavior: "smooth", block: "start"}));
+
+  async function openForm(next: SaleFormState, sale: SaleView | null) {
+    setErrorMessage(null);
+    if (!formData) {
+      const {error} = await loadForm();
+      if (error) return setToast({type: "error", message: error});
+    }
     setForm(next);
     setEditing(sale);
-    setErrorMessage(null);
-    window.requestAnimationFrame(() => top.current?.scrollIntoView({behavior: "smooth", block: "start"}));
+    toTop();
   }
-
   function closeForm() {
     setForm(null);
     setEditing(null);
+    setErrorMessage(null);
   }
 
-  // Sends files one at a time and returns what went wrong, if anything.
-  async function uploadAll(saleId: string, files: {file: File; kind: SaleDocumentKind}[], onProgress?: (done: number) => void): Promise<string[]> {
-    const failed: string[] = [];
-    for (const [index, item] of files.entries()) {
-      onProgress?.(index + 1);
-      const result = await uploadProof(saleId, item.file, item.kind);
-      if (result.error) failed.push(`${item.file.name}: ${result.error}`);
-    }
-    return failed;
-  }
-
-  async function submit() {
+  async function submit(another: boolean) {
     if (!form || saving.current) return;
     saving.current = true;
     setSubmitting("Saving...");
@@ -261,189 +240,151 @@ export function SalesAdmin() {
       ? await sendJson<{sale: SaleView}>(`/api/admin/sales/${editing.id}`, "PATCH", detailsPayload(form))
       : await sendJson<{sale: SaleView}>("/api/admin/sales", "POST", createPayload(form));
     if (!result.data) {
-      setErrorMessage(result.error ?? OFFLINE);
+      setErrorMessage(result.error ?? null);
       setSubmitting(null);
       saving.current = false;
       return;
     }
     const {sale} = result.data;
-    const failed = editing ? [] : await uploadAll(sale.id, form.files, (done) => setSubmitting(`Uploading proof ${done} of ${form.files.length}...`));
-    const label = `Sale ${formatSerial(sale.serial)}`;
-    setToast(failed.length ? {type: "error", message: `${label} is saved, but not all of its proof. ${failed.join(" ")} Add it again from the sale below.`} : {type: "success", message: `${label} saved.`});
-    setSearch("");
-    setChannel("");
-    setHotel("");
-    if (!editing) setPage(1);
-    setOpenId(sale.id);
-    await load();
+    const failed = await uploadProof(sale.id, form.files, (done) => setSubmitting(`Uploading proof ${done} of ${form.files.length}...`));
+    const label = `Sale ${saleName(sale)}${sale.referenceNumber ? `, nota ${sale.referenceNumber},` : ""}`;
+    setToast(failed.length ? {type: "error", message: `${label} is saved, but not all of its proof. ${sayFailed(failed)} Open the sale to add it again.`} : {type: "success", message: `${label} is saved.`});
+    if (another) {
+      setForm(emptySaleForm(form.soldOn));
+      toTop();
+    } else {
+      closeForm();
+      setOpenId(sale.id);
+      // Shown whatever the list was narrowed to before.
+      if (!editing) {
+        setTyped("");
+        setFilters((now) => ({...now, ...everything, q: "", side: "retail"}));
+      }
+      toTop();
+    }
+    await Promise.all([load(editing ? filters : {...filters, ...everything, q: "", side: "retail"}), loadForm()]);
     setSubmitting(null);
     saving.current = false;
-    closeForm();
   }
 
   async function act(saleId: string, work: () => Promise<string | null>, done: string) {
     setBusyId(saleId);
     const error = await work();
     setToast(error ? {type: "error", message: error} : {type: "success", message: done});
-    await load();
+    await load(filters);
     setBusyId(null);
+    return !error;
   }
 
   async function voidSale(sale: SaleView) {
     const confirmed = await confirm({
-      title: `Void sale ${formatSerial(sale.serial)}?`,
+      title: `Void sale ${saleName(sale)}?`,
       description: "It stays in the list marked Void, its number is not used again, and any stock it took is put back. This cannot be undone.",
       confirmLabel: "Void sale",
       tone: "danger"
     });
-    if (confirmed) await act(sale.id, async () => (await sendJson(`/api/admin/sales/${sale.id}`, "PATCH", {action: "void"})).error ?? null, `Sale ${formatSerial(sale.serial)} voided.`);
+    if (confirmed) await act(sale.id, async () => (await sendJson(`/api/admin/sales/${sale.id}`, "PATCH", {action: "void"})).error ?? null, `Sale ${saleName(sale)} voided.`);
   }
 
   async function removeFile(sale: SaleView, document: SaleDocumentView) {
     const confirmed = await confirm({title: "Remove this proof?", description: `"${document.fileName}" will be deleted for good.`, confirmLabel: "Remove", tone: "danger"});
-    if (confirmed) await act(sale.id, async () => (await send(`/api/admin/sales/${sale.id}/documents/${document.id}`, {method: "DELETE"})).error ?? null, "Proof removed.");
+    if (!confirmed) return;
+    const removed = await act(sale.id, async () => (await send(`/api/admin/sales/${sale.id}/documents/${document.id}`, {method: "DELETE"})).error ?? null, "Proof removed.");
+    if (removed) setEditing((now) => (now?.id === sale.id ? {...now, documents: now.documents.filter((item) => item.id !== document.id)} : now));
   }
 
-  const sales = useMemo(() => data?.sales ?? [], [data]);
-  // Hotels are matched by name, so one since removed from the map can still be looked up.
-  const hotelNames = useMemo(() => [...new Set(sales.flatMap((sale) => (sale.locationName ? [sale.locationName] : [])))].sort(), [sales]);
-  const filtered = useMemo(() => {
-    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return sales.filter((sale) => {
-      if (channel && sale.channel !== channel) return false;
-      if (hotel && sale.locationName !== hotel) return false;
-      const text = [formatSerial(sale.serial), sale.orderRef, sale.locationName, sale.buyerName, sale.buyerPhone, sale.buyerEmail, sale.address, sale.referenceNumber, sale.note, ...sale.items.flatMap((item) => [item.productName, item.sku])]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return words.every((word) => text.includes(word));
-    });
-  }, [sales, search, channel, hotel]);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const pageItems = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-
-  return (
-    <div ref={top} className="scroll-mt-28 space-y-6">
-      {form && data ? (
+  if (form && formData) {
+    return (
+      <div ref={top} className="scroll-mt-28">
         <SaleForm
           key={editing?.id ?? form.idempotencyKey}
           form={form}
           onChange={setForm}
           onSubmit={submit}
           onCancel={closeForm}
-          products={data.products}
-          hotels={data.hotels}
-          nextSerial={data.nextSerial}
+          data={formData}
           editing={editing}
           submitting={submitting}
           errorMessage={errorMessage}
+          onRemoveDocument={(document) => editing && removeFile(editing, document)}
         />
-      ) : (
-        <>
-        <PageHead
-          title="Sales"
-          intro={data ? `${sales.filter((sale) => sale.status === "confirmed").length} confirmed sales. The next one is number ${formatSerial(data.nextSerial)}.` : undefined}
-        >
-          <button type="button" disabled={!data} onClick={() => openForm(emptySaleForm(), null)} className={`${mainButton} h-11`}>
-            <Plus className="h-4 w-4" aria-hidden /> Log a sale
-          </button>
-        </PageHead>
-        <div className="card space-y-5 p-5 sm:px-7 sm:py-6">
-          {sales.length ? (
-            <div className="flex flex-wrap gap-3">
-              <label className="relative min-w-0 flex-1 basis-56">
-                <span className="sr-only">Search by number, SKU, product, buyer or hotel</span>
-                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-500" />
-                <input
-                  type="search"
-                  placeholder="Search by number, product, buyer or hotel"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setPage(1);
-                  }}
-                  className="w-full rounded-full border border-[#d4c5ab] bg-[#fffdf9] py-2.5 pl-10 pr-4 text-sm text-forest-900 outline-none focus:border-forest-400"
-                />
-              </label>
-              <div className="w-48 max-sm:w-full">
-                <Dropdown
-                  label="Kind of sale"
-                  options={[{value: "", label: "Every kind"}, ...(Object.keys(saleChannelLabels) as SaleChannel[]).map((option) => ({value: option, label: saleChannelLabels[option]}))]}
-                  value={channel}
-                  onChange={(value) => {
-                    setChannel(value as SaleChannel | "");
-                    setPage(1);
-                  }}
-                />
-              </div>
-              {hotelNames.length ? (
-                <div className="w-64 max-sm:w-full">
-                  <Dropdown
-                    label="Hotel"
-                    options={[{value: "", label: "Every hotel"}, ...hotelNames.map((name) => ({value: name, label: name}))]}
-                    value={hotel}
-                    onChange={(value) => {
-                      setHotel(value);
-                      setPage(1);
-                    }}
-                  />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+        {dialog}
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </div>
+    );
+  }
 
-          {loadError ? (
-            <div className="space-y-3 py-6 text-center text-sm text-red-600">
-              <p role="alert">{data ? `This list may be out of date. ${loadError}` : loadError}</p>
-              <button type="button" onClick={load} className={quietButton}>
-                Try again
-              </button>
-            </div>
-          ) : null}
-          {!data && !loadError ? <p className="py-10 text-center text-sm text-forest-600">Loading sales...</p> : null}
-          {data && !sales.length ? (
-            <p className="py-10 text-center text-sm text-forest-600">No sales yet. Website orders appear here once you mark them as paid.</p>
-          ) : null}
-          {sales.length && !filtered.length ? <p className="py-10 text-center text-sm text-forest-600">No sale matches that.</p> : null}
-
-          {pageItems.length ? (
-            <ul>
-              {pageItems.map((sale) => (
-                <SaleRow
-                  key={sale.id}
-                  sale={sale}
-                  open={openId === sale.id}
-                  busy={busyId === sale.id}
-                  onToggle={() => setOpenId(openId === sale.id ? null : sale.id)}
-                  onEdit={() => openForm(formFromSale(sale), sale)}
-                  onVoid={() => voidSale(sale)}
-                  onAddFiles={(files, kind) =>
-                    act(sale.id, async () => (await uploadAll(sale.id, files.map((file) => ({file, kind})))).join(" ") || null, files.length === 1 ? "Proof added." : `${files.length} files added.`)
-                  }
-                  onRemoveFile={(document) => removeFile(sale, document)}
-                />
-              ))}
-            </ul>
-          ) : null}
-
-          {filtered.length ? (
-            <PaginationBar
-              page={currentPage}
-              totalPages={totalPages}
-              totalItems={filtered.length}
-              pageSize={pageSize}
-              onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
-            />
-          ) : null}
+  const filtering = Boolean(filters.q || filters.place || filters.period !== "all");
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / filters.size));
+  return (
+    <div ref={top} className="scroll-mt-28 space-y-6">
+      <PageHead title="Sales" intro="Retail sales: website orders once they are paid, and sales made directly to a customer. Stockist sales can be seen here too.">
+        {data?.total ? <a href={`/api/admin/sales/export?${queryOf(filters, true)}`} className={`${quietButton} h-11`}><Download className="h-4 w-4" aria-hidden /> Download</a> : null}
+        <button type="button" onClick={() => openForm(emptySaleForm(), null)} className={`${mainButton} h-11`}><Plus className="h-4 w-4" aria-hidden /> Log a sale</button>
+      </PageHead>
+      <div className="card space-y-5 p-5 sm:px-7 sm:py-6">
+        <div className={`grid gap-3 ${filters.side === "retail" ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_minmax(0,3fr)]" : "lg:grid-cols-2"}`}>
+          <GlassTabs
+            label="Sales through"
+            className="w-full"
+            value={filters.side}
+            options={[{value: "retail", label: "Retail"}, {value: "stockist", label: "Stockists"}, {value: "all", label: "All sales"}]}
+            onChange={(side) => narrow({side, place: ""})}
+          />
+          <label className="relative block min-w-0">
+            <span className="sr-only">Search by number, SKU, product, customer or phone</span>
+            <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-500" />
+            <input type="search" placeholder="Search number, product, customer or phone" value={typed} onChange={(event) => setTyped(event.target.value)} className="glass-field h-11 w-full rounded-full pl-10 pr-4 text-sm text-forest-900 outline-none" />
+          </label>
+          <Dropdown label="Period" options={periodOptions(data?.firstYear ?? null)} value={filters.period} onChange={(period) => narrow({period})} />
+          {filters.side === "retail" ? null : (
+            <Dropdown label="Outlet" options={[{value: "", label: "All outlets"}, ...(data?.places ?? []).map((name) => ({value: name, label: name}))]} value={filters.place} onChange={(place) => narrow({place})} />
+          )}
         </div>
-        </>
-      )}
 
+        {loadError ? (
+          <div className="space-y-3 py-6 text-center text-sm text-[#a4402b]">
+            <p role="alert">{data ? `This list may be out of date. ${loadError}` : loadError}</p>
+            <button type="button" onClick={() => load(filters)} className={quietButton}>Try again</button>
+          </div>
+        ) : null}
+        {!data && !loadError ? <div className="py-10"><DaisyLoader /></div> : null}
+
+        {data ? (
+          <div className={`space-y-4 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`}>
+            {data.total ? (
+              <p className="text-sm text-forest-700">
+                <span className="font-semibold text-forest-900">{data.confirmed.toLocaleString("en-GB")}</span> {data.confirmed === 1 ? "sale" : "sales"}, <span className="font-semibold text-forest-900"><Money {...data.revenue} /></span> Natlovers revenue
+                {data.total > data.confirmed ? `. ${data.total - data.confirmed} void, not counted` : ""}
+              </p>
+            ) : (
+              <p className="py-10 text-center text-sm text-forest-600">
+                {filtering ? "No sale matches that." : filters.side === "retail" ? "No retail sales yet. Website orders appear here once they are marked as paid, and direct sales once they are logged." : "No sales yet."}
+              </p>
+            )}
+            {data.sales.length ? (
+              <ul>
+                {data.sales.map((sale) => (
+                  <SaleRow
+                    key={sale.id}
+                    sale={sale}
+                    open={openId === sale.id}
+                    busy={busyId === sale.id}
+                    onToggle={() => setOpenId(openId === sale.id ? null : sale.id)}
+                    onEdit={() => openForm(formFromSale(sale), sale)}
+                    onVoid={() => voidSale(sale)}
+                    onAddFiles={(files) => act(sale.id, async () => sayFailed(await uploadProof(sale.id, files)) || null, files.length === 1 ? "Proof added." : `${files.length} files added.`)}
+                    onRemoveFile={(document) => removeFile(sale, document)}
+                  />
+                ))}
+              </ul>
+            ) : null}
+            {data.total ? (
+              <PaginationBar page={data.page} totalPages={totalPages} totalItems={data.total} pageSize={filters.size} onPageChange={(page) => setFilters((now) => ({...now, page}))} onPageSizeChange={(size) => narrow({size})} />
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       {dialog}
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>

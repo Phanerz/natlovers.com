@@ -1,11 +1,13 @@
 "use client";
 
 import Image from "next/image";
+import type {Route} from "next";
 import {useRouter} from "next/navigation";
 import {useMemo, useState} from "react";
 import {Mail, MessageCircle, Search} from "lucide-react";
 import {toWhatsAppLink} from "@/lib/contact";
-import {CustomerListRow} from "@/lib/customers";
+import type {CustomerListRow} from "@/lib/customers";
+import {DEFAULT_PAGE_SIZE, PaginationBar, type PageSize} from "./pagination-bar";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
@@ -28,6 +30,8 @@ function Avatar({name, email, image}: {name: string | null; email: string | null
 export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -35,9 +39,11 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
       return customers;
     }
     return customers.filter(
-      (customer) => customer.name?.toLowerCase().includes(term) || customer.email?.toLowerCase().includes(term)
+      (customer) => [customer.name, customer.email, customer.phone, customer.city, customer.country].some((text) => text?.toLowerCase().includes(term))
     );
   }, [customers, query]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
 
   return (
     <div className="card space-y-5 p-6 sm:p-8">
@@ -46,9 +52,12 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-400" />
           <input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
             aria-label="Search customers"
-            placeholder="Search"
+            placeholder="Search by name, phone, email or place"
             className="w-full rounded-full border border-[#d4c5ab] bg-[#fffdf9] py-2.5 pl-11 pr-4 text-sm text-forest-900 outline-none focus:border-forest-400"
           />
         </div>
@@ -61,22 +70,26 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
               <tr className="text-left text-[0.8125rem] font-medium text-forest-600">
                 <th className="pb-3 pr-3">Customer</th>
                 <th className="pb-3 pr-3">Contact</th>
-                <th className="pb-3 pr-3">First order</th>
-                <th className="pb-3 pr-3">Orders</th>
+                <th className="pb-3 pr-3">First purchase</th>
+                <th className="pb-3 pr-3">Purchases</th>
                 <th className="pb-3 pr-3">Location</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((customer) => (
+              {filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((customer) => (
                 <tr
                   key={customer.id}
-                  onClick={() => router.push(`/mimin/customers/${customer.id}`)}
+                  // Someone without an account has no page of their own, so their sales are shown.
+                  onClick={() => router.push((customer.hasAccount ? `/mimin/customers/${customer.id}` : `/mimin/sales?q=${encodeURIComponent((customer.phone ?? customer.name ?? "").replace(/^\+/, ""))}`) as Route)}
                   className="cursor-pointer border-t border-[#e7ddc6] transition-colors duration-150 hover:bg-[#f6efdd]"
                 >
                   <td data-stack="lead" className="py-3 pr-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={customer.name} email={customer.email} image={customer.image} />
-                      <span className="font-semibold text-forest-900">{customer.name ?? "-"}</span>
+                      <span className="min-w-0">
+                        <span className="block font-semibold text-forest-900">{customer.name ?? "-"}</span>
+                        {customer.isAdmin || !customer.hasAccount ? <span className="block text-xs text-forest-500">{customer.isAdmin ? "Admin" : "Direct buyer, no account"}</span> : null}
+                      </span>
                     </div>
                   </td>
                   <td data-label="Contact" className="py-3 pr-3">
@@ -109,19 +122,30 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                       ) : null}
                     </div>
                   </td>
-                  <td data-label="First order" className="py-3 pr-3 whitespace-nowrap text-forest-700">
-                    {customer.firstOrderAt ? formatDate(customer.firstOrderAt) : <span className="text-forest-400">-</span>}
+                  <td data-label="First purchase" className="py-3 pr-3 whitespace-nowrap text-forest-700">
+                    {customer.firstPurchaseOn ? formatDate(customer.firstPurchaseOn) : <span className="text-forest-400">-</span>}
                   </td>
-                  <td data-label="Orders" className="py-3 pr-3 whitespace-nowrap text-forest-700">
-                    {customer.orderCount} order{customer.orderCount === 1 ? "" : "s"}
+                  <td data-label="Purchases" className="py-3 pr-3 whitespace-nowrap text-forest-700">
+                    {customer.purchases}
                   </td>
                   <td data-label="Location" className="py-3 pr-3 text-forest-700">
-                    {customer.city ?? <span className="text-forest-400">-</span>}
+                    {[customer.city, customer.country].filter(Boolean).join(", ") || <span className="text-forest-400">-</span>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          <PaginationBar
+            page={currentPage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       ) : customers.length ? (
         <p className="py-10 text-center text-sm text-forest-600">No customers match &quot;{query}&quot;.</p>

@@ -56,19 +56,19 @@ export const WIDGET_CATALOG: Record<WidgetKey, WidgetMeta> = {
     label: "New Customers",
     icon: UserPlus,
     iconTone: "green",
-    getValue: ({telemetry}) => ({value: String(telemetry.newThisMonth), subtext: "This calendar month"})
+    getValue: ({telemetry}) => ({value: String(telemetry.newThisMonth), subtext: "This month"})
   },
   returningCustomers: {
     label: "Returning Customers",
     icon: UserCheck,
     iconTone: "neutral",
-    getValue: ({telemetry}) => ({value: String(telemetry.returningCustomers), subtext: "Ordered 2+ times"})
+    getValue: ({telemetry}) => ({value: String(telemetry.returningCustomers), subtext: "Bought more than once"})
   },
   repeatPurchaseRate: {
     label: "Repeat Purchase Rate",
     icon: Repeat,
     iconTone: "green",
-    getValue: ({telemetry}) => ({value: `${telemetry.repeatPurchaseRate}%`, subtext: "Customers who returned"})
+    getValue: ({telemetry}) => ({value: `${telemetry.repeatPurchaseRate}%`, subtext: telemetry.buyers ? `Of ${telemetry.buyers} who have bought` : "No purchases yet"})
   },
   totalRevenue: {
     label: "Total Revenue",

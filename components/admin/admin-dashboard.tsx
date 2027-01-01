@@ -1,5 +1,6 @@
 "use client";
 
+import {useLiveTick} from "@/components/live-updates";
 import {FormEvent, useEffect, useState} from "react";
 import {useRouter, useSearchParams} from "next/navigation";
 import {Plus} from "lucide-react";
@@ -154,11 +155,12 @@ export function AdminDashboard({userName}: {userName?: string | null}) {
   const [editBodyShapeError, setEditBodyShapeError] = useState<string | null>(null);
 
   async function loadProducts() {
-    setLoadingList(true);
     try {
       const response = await fetch("/api/admin/products?scope=all", {cache: "no-store"});
-      const data: unknown = response.ok ? await response.json().catch(() => []) : [];
-      setProducts(Array.isArray(data) ? (data as AdminProduct[]) : []);
+      const data: unknown = response.ok ? await response.json().catch(() => null) : null;
+      // A failed reload keeps what is already on screen.
+      if (Array.isArray(data)) setProducts(data as AdminProduct[]);
+    } catch {
     } finally {
       setLoadingList(false);
     }
@@ -186,8 +188,11 @@ export function AdminDashboard({userName}: {userName?: string | null}) {
     }
   }
 
+  const tick = useLiveTick();
   useEffect(() => {
     loadProducts();
+  }, [tick]);
+  useEffect(() => {
     loadHeroCards();
     loadBodyShapes();
   }, []);

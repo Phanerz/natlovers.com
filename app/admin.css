@@ -43,11 +43,6 @@ body:has(main.admin-shell) .site-header {
   background-color: #17211a;
   box-shadow: none;
 }
-@media (min-width: 1024px) {
-  body:has(main.admin-shell) .site-header > .shell {
-    max-width: 1680px;
-  }
-}
 
 /* ---------- type ---------- */
 main.admin-shell h1 {

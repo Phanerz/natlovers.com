@@ -1,10 +1,12 @@
 import {count, desc, eq, isNotNull, sql} from "drizzle-orm";
 import {db, heroCards, orders, products, users} from "@/lib/db";
+import {changeStamp} from "@/lib/change-stamp";
 import {getCustomerCount} from "@/lib/customers";
 import type {Amount} from "@/lib/format";
 import {inBoth, rateAt} from "@/lib/rates";
 import {jakartaDate} from "@/lib/sale-shared";
 import {addSums, noSum, salesPoints, salesSpan, type SalesPeriod, type SalesPoint, type SalesSide, type SalesSum, type Span} from "@/lib/sales-periods";
+import {firstSaleYear} from "@/lib/sales";
 import {withTtlCache} from "@/lib/ttl-cache";
 
 // A product only counts toward stock KPIs once it's opted into tracking
@@ -29,13 +31,8 @@ const amount = (idr: number, usd: number | null): Amount => ({idr, usd: usd ?? (
 // fought before). The sidebar only needs this one indexed count, so it gets its
 // own single-query path.
 export async function getSidebarBadgeCounts(): Promise<{ordersAwaitingTransfer: number}> {
-  // Cached briefly: every admin page nav re-mounts the sidebar, which
-  // re-fires this fetch  -  without a cache, clicking between admin pages
-  // re-runs the count on every single click for no reason.
-  return withTtlCache("sidebar-badges", 10_000, async () => {
-    const [awaitingRow] = await db.select({value: count()}).from(orders).where(eq(orders.status, "pending_transfer"));
-    return {ordersAwaitingTransfer: awaitingRow.value};
-  });
+  const [awaitingRow] = await db.select({value: count()}).from(orders).where(eq(orders.status, "pending_transfer"));
+  return {ordersAwaitingTransfer: awaitingRow.value};
 }
 
 type DayRow = {day: string; side: SalesSide; sum: SalesSum};
@@ -57,6 +54,7 @@ const average = ({revenue, orders: number}: SalesSum): Amount =>
 
 export type DashboardStats = {
   range: SalesPeriod;
+  firstYear: number | null;
   totalRevenue: Amount;
   totalRevenuePrevious: Amount | null;
   totalOrders: number;
@@ -76,20 +74,16 @@ export type DashboardStats = {
 };
 
 export async function getDashboardStats(range: SalesPeriod): Promise<DashboardStats> {
-  // Cached briefly per range: this fans out ~9 queries across several
-  // helper functions (see the pool-ceiling comment below), so repeat loads
-  // of the same range within the window  -  switching admin tabs and coming
-  // back, a second admin device, a page refresh  -  return instantly instead
-  // of re-running the whole pipeline and re-competing for the same
-  // connection pool every single time.
-  return withTtlCache(`dashboard-stats:${range}`, 5_000, () => computeDashboardStats(range));
+  // Kept for a moment under the newest change, so several pages asking at once share one answer, and an
+  // answer from before a change is never given after it.
+  return withTtlCache(`dashboard-stats:${range}:${await changeStamp()}`, 3_000, () => computeDashboardStats(range));
 }
 
 async function computeDashboardStats(range: SalesPeriod): Promise<DashboardStats> {
   const today = jakartaDate();
   const span = salesSpan(range, today);
 
-  const [rows, previousRows, [productsRow], [heroRow], [awaitingRow], customerCount, [stockRow]] = await Promise.all([
+  const [rows, previousRows, [productsRow], [heroRow], [awaitingRow], customerCount, [stockRow], firstYear] = await Promise.all([
     salesByDay(span.now),
     span.before ? salesByDay(span.before) : null,
     // total + active used to be two separate full-table counts on the same
@@ -110,7 +104,8 @@ async function computeDashboardStats(range: SalesPeriod): Promise<DashboardStats
         lowStock: sql<number>`count(*) filter (where ${products.stock} > 0 and ${products.stock} <= ${LOW_STOCK_THRESHOLD})::int`
       })
       .from(products)
-      .where(isNotNull(products.stock))
+      .where(isNotNull(products.stock)),
+    firstSaleYear()
   ]);
 
   const current = totalOf(rows);
@@ -120,6 +115,7 @@ async function computeDashboardStats(range: SalesPeriod): Promise<DashboardStats
 
   return {
     range,
+    firstYear,
     totalRevenue: current.revenue,
     totalRevenuePrevious: previous ? previous.revenue : null,
     totalOrders: current.orders,
@@ -137,6 +133,13 @@ async function computeDashboardStats(range: SalesPeriod): Promise<DashboardStats
     outOfStockCount: stockRow.tracked > 0 ? stockRow.outOfStock : null,
     salesSeries: salesPoints(rows, span.now, today)
   };
+}
+
+// The chart on its own, for a period other than that of the figures above it.
+export async function getSalesSeries(range: SalesPeriod): Promise<SalesPoint[]> {
+  const today = jakartaDate();
+  const span = salesSpan(range, today).now;
+  return salesPoints(await salesByDay(span), span, today);
 }
 
 export type RecentOrder = {
@@ -177,19 +180,16 @@ export async function getRecentOrders(limit = 5): Promise<RecentOrder[]> {
 
 export type BestSellingProduct = {slug: string; name: string; unitsSold: number; revenue: Amount};
 
-// All-time, through every channel, and only once there are enough sales for a ranking to mean something.
-const MIN_SALES_FOR_BEST_SELLERS = 3;
-
-export async function getBestSellingProducts(limit = 5): Promise<BestSellingProduct[] | null> {
-  const rows = await db.execute<{key: string; name: string; units: number; idr: number; usd: number | null; total: number}>(sql`
+// Through every channel, by pieces sold in the period.
+export async function getBestSellingProducts(limit = 5, range: SalesPeriod = "all"): Promise<BestSellingProduct[]> {
+  const span = salesSpan(range, jakartaDate()).now;
+  const rows = await db.execute<{key: string; name: string; units: number; idr: number; usd: number | null}>(sql`
     select coalesce(sp.product_slug, i.product_slug, i.stockist_product_id, i.product_name) as key, max(coalesce(p.name, sp.name, i.product_name)) as name, sum(i.quantity)::int as units,
-      sum(${lineEarned.idr})::float8 as idr, sum(${lineEarned.usd})::float8 as usd, (select count(*)::int from sales where status = 'confirmed') as total
+      sum(${lineEarned.idr})::float8 as idr, sum(${lineEarned.usd})::float8 as usd
     from sale_items i join sales s on s.id = i.sale_id
       left join stockist_products sp on sp.id = i.stockist_product_id
       left join products p on p.slug = coalesce(sp.product_slug, i.product_slug)
-    where s.status = 'confirmed'
+    where s.status = 'confirmed' ${span ? sql`and s.sold_on between ${span.from} and ${span.to}` : sql``}
     group by 1 order by units desc, idr desc, name limit ${limit}`);
-  const list = [...rows];
-  if ((list[0]?.total ?? 0) < MIN_SALES_FOR_BEST_SELLERS) return null;
-  return list.map((row) => ({slug: row.key, name: row.name, unitsSold: row.units, revenue: amount(row.idr, row.usd)}));
+  return [...rows].map((row) => ({slug: row.key, name: row.name, unitsSold: row.units, revenue: amount(row.idr, row.usd)}));
 }

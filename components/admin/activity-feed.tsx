@@ -1,5 +1,6 @@
 "use client";
 
+import {useLiveTick} from "@/components/live-updates";
 import {Dropdown, GlassTabs} from "@/components/stockist/glass";
 import Link from "next/link";
 import type {Route} from "next";
@@ -120,6 +121,7 @@ export function ActivityFeed({
   const [dates, setDates] = useState({from: "", to: ""});
   const [most, setMost] = useState(limit);
   const turn = useRef(0);
+  const tick = useLiveTick();
 
   const load = useCallback(async () => {
     const mine = ++turn.current;
@@ -140,12 +142,8 @@ export function ActivityFeed({
 
   useEffect(() => {
     void load();
-    // Refreshes quietly every minute while the tab is open and visible.
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [load]);
+    // Loads again by itself when anything changes.
+  }, [load, tick]);
 
   const shown = useMemo(() => (data ? data.items.filter((item) => tab === "all" || item.kind === tab).slice(0, most) : []), [data, tab, most]);
   const total = data ? (tab === "all" ? data.counts.order + data.counts.bag + data.counts.like : data.counts[tab]) : 0;

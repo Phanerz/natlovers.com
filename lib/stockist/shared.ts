@@ -1,6 +1,11 @@
 // The parts of the stockist portal that both the server and the screens use. No database here.
 
 export type DealType = "consignment" | "beli_putus";
+// What came over from Sarinah's own system is sold at Sarinah only. Every other outlet sells what is in
+// the website's catalogue, which is every product with a slug.
+export const isSarinah = (groupName: string | null | undefined): boolean => /^sarinah\b/i.test(groupName?.trim() ?? "");
+export const soldAt = (groupName: string | null | undefined, product: {productSlug: string | null}): boolean => isSarinah(groupName) || Boolean(product.productSlug);
+
 export const dealTypes: DealType[] = ["consignment", "beli_putus"];
 export const dealTypeLabels: Record<DealType, string> = {consignment: "Consignment", beli_putus: "Outright purchase"};
 

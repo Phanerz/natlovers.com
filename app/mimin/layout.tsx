@@ -4,6 +4,7 @@ import {AdminSidebar} from "@/components/admin/admin-sidebar";
 import {AdminSignIn} from "@/components/admin/admin-sign-in";
 import {getSession, isAdminEmail} from "@/lib/auth";
 import {updateRates} from "@/lib/rates";
+import {LiveUpdates} from "@/components/live-updates";
 
 export const metadata = {
   robots: {index: false, follow: false}
@@ -39,7 +40,10 @@ export default async function MiminLayout({children}: {children: React.ReactNode
     <main className="admin-shell mx-auto w-full px-4 py-5 sm:px-6 lg:px-8">
       <div className="admin-frame">
         <AdminSidebar />
-        <div className="admin-page min-w-0">{children}</div>
+        <div className="admin-page min-w-0">
+          {children}
+          <LiveUpdates />
+        </div>
       </div>
     </main>
   );

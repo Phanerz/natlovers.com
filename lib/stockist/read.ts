@@ -3,6 +3,7 @@ import {db, locations, products, saleItems, sales, stockistBills, stockistCommen
 import type {Amount} from "@/lib/format";
 import {inBoth, rateOn} from "@/lib/rates";
 import {jakartaDate} from "@/lib/sale-shared";
+import {getSale} from "@/lib/sales";
 import {addWaiting, type OverviewRow, type Waiting} from "@/lib/stockist/overview";
 import {pageSize, parseDay, type DeliveryKind} from "./shared";
 import {stockMoves} from "./write";
@@ -82,8 +83,12 @@ export async function getAllStock(): Promise<Record<string, Record<string, numbe
 
 export const productOptions = () =>
   db
-    .select({id: stockistProducts.id, code: stockistProducts.code, name: stockistProducts.name, retailPriceIdr: stockistProducts.retailPriceIdr, vendorPriceIdr: stockistProducts.vendorPriceIdr, isActive: stockistProducts.isActive})
+    .select({
+      id: stockistProducts.id, code: stockistProducts.code, name: stockistProducts.name, retailPriceIdr: stockistProducts.retailPriceIdr, vendorPriceIdr: stockistProducts.vendorPriceIdr, isActive: stockistProducts.isActive,
+      productSlug: stockistProducts.productSlug, productType: products.productType, image: sql<string | null>`coalesce(${stockistProducts.images}[1], ${products.images}[1])`
+    })
     .from(stockistProducts)
+    .leftJoin(products, eq(products.slug, stockistProducts.productSlug))
     .where(eq(stockistProducts.status, "validated"))
     .orderBy(asc(stockistProducts.name));
 export type ProductOption = Awaited<ReturnType<typeof productOptions>>[number];
@@ -153,7 +158,7 @@ export async function searchDeliveries(kind: DeliveryKind, params: Params) {
 
 export async function getDelivery(id: string) {
   const [row] = await db
-    .select({delivery: stockistDeliveries, rate: rateOn(stockistDeliveries.deliveredOn), stockist: stockists, saleSerial: sales.serial, saleStatus: sales.status})
+    .select({delivery: stockistDeliveries, rate: rateOn(stockistDeliveries.deliveredOn), stockist: stockists, saleNumber: sales.number, saleStatus: sales.status})
     .from(stockistDeliveries)
     .innerJoin(stockists, eq(stockists.id, stockistDeliveries.stockistId))
     .leftJoin(sales, eq(sales.id, stockistDeliveries.saleId))
@@ -172,7 +177,7 @@ export async function getDelivery(id: string) {
     getStock(row.stockist.id)
   ]);
   const onHand = new Map(stock.map((item) => [item.productId, item.onHand]));
-  return {...row.delivery, rate: row.rate, stockist: row.stockist, saleSerial: row.saleSerial, saleStatus: row.saleStatus, items: items.map((item) => ({...item, onHand: onHand.get(item.productId) ?? 0}))};
+  return {...row.delivery, rate: row.rate, stockist: row.stockist, saleNumber: row.saleNumber, saleStatus: row.saleStatus, items: items.map((item) => ({...item, onHand: onHand.get(item.productId) ?? 0}))};
 }
 
 // ---- Sales report ----
@@ -198,12 +203,12 @@ function salesWhere(params: Params) {
     lte(sales.soldOn, to),
     paid === "yes" || paid === "no" ? eq(sales.paid, paid === "yes") : undefined,
     stockistId ? eq(sales.stockistId, stockistId) : undefined,
-    search(one(params, "q"), [saleItems.productName, saleItems.sku, sales.referenceNumber, stockists.name])
+    search(one(params, "q"), [saleItems.productName, saleItems.sku, sales.referenceNumber, sales.number, stockists.name])
   );
 }
 
 const lineColumns = {
-  id: saleItems.id, saleId: sales.id, serial: sales.serial, soldOn: sales.soldOn, orderNumber: sales.referenceNumber, sku: saleItems.sku, productName: saleItems.productName, stockistName: stockists.name,
+  id: saleItems.id, saleId: sales.id, number: sales.number, proofs: sql<number>`(select count(*)::int from sale_documents d where d.sale_id = ${sales.id})`, soldOn: sales.soldOn, orderNumber: sales.referenceNumber, sku: saleItems.sku, productName: saleItems.productName, stockistName: stockists.name,
   channel: sales.channel, status: sales.status, paid: sales.paid, paidOn: sales.paidOn, billId: sales.billId, billNumber: stockistBills.number, quantity: saleItems.quantity, priceIdr: saleItems.priceIdr,
   taxPct: saleItems.taxPct, discPct: saleItems.discPct, fixDiscIdr: saleItems.fixDiscIdr, partnerDiscPct: saleItems.partnerDiscPct, sharePct: saleItems.sharePct,
   shareIdr: saleItems.shareIdr, partnerDiscIdr: saleItems.partnerDiscIdr, netIdr: lineNet, payoutIdr: linePayout, rate: rateOn(sales.soldOn),
@@ -244,6 +249,17 @@ export async function searchSales(params: Params) {
   ]);
   const {lines, orders, pieces, gross, net, netUsd, payout, payoutUsd, unpaid, unpaidUsd} = totals;
   return {rows, total: lines, totals: {orders, pieces, gross, net: summed(net, netUsd), payout: summed(payout, payoutUsd), unpaid: summed(unpaid, unpaidUsd)}, page, ...salesPeriod(params)};
+}
+
+// One sale with its products, its proof and what was corrected since.
+export async function getStockistSale(id: string) {
+  const [sale, [row], lines] = await Promise.all([
+    getSale(id),
+    db.select({paid: sales.paid, paidOn: sales.paidOn, billId: sales.billId, billNumber: stockistBills.number}).from(sales).leftJoin(stockistBills, eq(stockistBills.id, sales.billId)).where(eq(sales.id, id)),
+    salesLines(eq(sales.id, id))
+  ]);
+  if (!sale?.stockistId || !row) return null;
+  return {...sale, lines, paid: row.paid, paidOn: row.paidOn, bill: row.billId ? {id: row.billId, number: row.billNumber} : null};
 }
 
 export const allSalesLines = (params: Params) => salesLines(salesWhere(params)).limit(50_000);

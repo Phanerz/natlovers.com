@@ -1,11 +1,16 @@
 import {NextResponse} from "next/server";
 import {asAdmin} from "@/lib/sales-api";
-import {createManualSale, getSalesPageData} from "@/lib/sales";
+import {createManualSale, listSales} from "@/lib/sales";
 
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  return asAdmin("Loading sales failed", async () => NextResponse.json(await getSalesPageData(), {headers: {"Cache-Control": "no-store"}}));
+export function GET(request: Request) {
+  return asAdmin("Loading sales failed", async () => {
+    const params = new URL(request.url).searchParams;
+    const whole = (name: string) => Math.trunc(Number(params.get(name))) || undefined;
+    const data = await listSales({q: params.get("q"), side: params.get("side"), place: params.get("place"), period: params.get("period"), page: whole("page"), size: whole("size")});
+    return NextResponse.json(data, {headers: {"Cache-Control": "no-store"}});
+  });
 }
 
 export function POST(request: Request) {

@@ -14,9 +14,23 @@ export const saleChannelLabels: Record<SaleChannel, string> = {
 
 export const isHotelChannel = (channel: string): boolean => channel === "beli_putus" || channel === "consignment";
 
-export type SaleDocumentKind = "nota" | "kwitansi" | "email" | "other";
-export const saleDocumentKinds: SaleDocumentKind[] = ["nota", "kwitansi", "email", "other"];
-export const saleDocumentKindLabels: Record<SaleDocumentKind, string> = {nota: "Nota", kwitansi: "Kwitansi", email: "Email", other: "Other proof"};
+export type SaleDocumentKind = "nota" | "transfer" | "chat" | "resi" | "kwitansi" | "report" | "email" | "other";
+export const saleDocumentKinds: SaleDocumentKind[] = ["nota", "transfer", "chat", "resi", "kwitansi", "report", "email", "other"];
+export const saleDocumentKindLabels: Record<SaleDocumentKind, string> = {
+  nota: "Nota", transfer: "Transfer receipt", chat: "WhatsApp chat", resi: "Resi (courier receipt)", kwitansi: "Kwitansi", report: "Sales report", email: "Email", other: "Other"
+};
+export const PROOF_TYPES = "image/jpeg,image/png,image/webp,application/pdf,.xlsx,.xls,.csv";
+
+// A first guess from the file's name, which can be changed before saving.
+export function guessDocumentKind(fileName: string): SaleDocumentKind {
+  const name = fileName.toLowerCase();
+  if (/transfer|bukti|m-?banking|payment/.test(name)) return "transfer";
+  if (/whatsapp|chat/.test(name)) return "chat";
+  if (/resi|jne|j&t|sicepat|shipping/.test(name)) return "resi";
+  if (/kwitansi/.test(name)) return "kwitansi";
+  if (/\.(xlsx?|csv)$|report|laporan/.test(name)) return "report";
+  return "nota";
+}
 
 // The hosting refuses a request over 4.5 MB, so this is the most one file can be.
 export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
@@ -25,6 +39,23 @@ export const MAX_DOCUMENTS_PER_SALE = 10;
 // 1 -> "0001". Past 9999 it simply grows a digit.
 export function formatSerial(serial: number): string {
   return String(serial).padStart(4, "0");
+}
+
+// The number people read and quote: the year and month of the sale, then the serial, which never starts
+// again. Its last digits are also the last digits of the SKU on the bag. The database writes the same
+// one when the sale is saved (migration 0047); this is for showing it beforehand.
+export const saleNumber = (soldOn: string, serial: number): string => `${soldOn.slice(2, 4)}${soldOn.slice(5, 7)}-${formatSerial(serial)}`;
+
+// A nota number is the full date and a count within that day: 270102-01 is the first nota of 2 January 2027.
+export const notaDay = (soldOn: string): string => soldOn.slice(2).replace(/-/g, "");
+export const notaNumber = (soldOn: string, count: number): string => `${notaDay(soldOn)}-${String(count).padStart(2, "0")}`;
+
+// The price of one piece after its discount, in whole rupiah. The form shows what this gives, and the
+// server saves what this gives, so they can't differ.
+export type Discount = {kind: "percent" | "rupiah"; value: number};
+export function discountedPrice(listIdr: number, discount: Discount | null): number {
+  if (!discount || !(discount.value > 0)) return listIdr;
+  return listIdr - (discount.kind === "percent" ? Math.round((listIdr * Math.round(discount.value * 100)) / 10_000) : discount.value);
 }
 
 const STRUCTURED_SKU = /^(NAT-[A-Z]{2}-[A-Z0-9]{1,4}-\d{4})-[A-Z0-9]{4}$/;
@@ -53,6 +84,18 @@ export function documentType(bytes: Uint8Array): string | null {
   return null;
 }
 
+// The same, and also Excel and CSV tables, which are told apart by their name as well.
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+export function fileType(name: string, bytes: Uint8Array): string | null {
+  const known = documentType(bytes);
+  if (known) return known;
+  const starts = (signature: number[]) => signature.every((byte, index) => bytes[index] === byte);
+  if (/\.xlsx$/i.test(name) && starts([0x50, 0x4b, 0x03, 0x04])) return XLSX;
+  if (/\.xls$/i.test(name) && starts([0xd0, 0xcf, 0x11, 0xe0])) return "application/vnd.ms-excel";
+  if (/\.csv$/i.test(name) && !bytes.includes(0)) return "text/csv";
+  return null;
+}
+
 export type SaleItemView = {
   id: string;
   productSlug: string | null;
@@ -60,15 +103,23 @@ export type SaleItemView = {
   productType: string | null;
   sku: string | null;
   quantity: number;
+  // After any discount; listPriceIdr is the price before it, null when there was none.
   priceIdr: number;
   priceUsdCents: number | null;
+  listPriceIdr: number | null;
+  discPct: number | null;
+  imageUrl: string | null;
 };
 
 export type SaleDocumentView = {id: string; kind: SaleDocumentKind; fileName: string; contentType: string; sizeBytes: number; createdAt: string};
 
+export type SaleChangeView = {id: number; at: string; by: string | null; text: string};
+
 export type SaleView = {
   id: string;
-  serial: number;
+  serial: number | null;
+  // "2701-0038". Null only for a past sale brought in from a report.
+  number: string | null;
   channel: SaleChannel;
   status: "confirmed" | "void";
   orderRef: string | null;
@@ -94,8 +145,13 @@ export type SaleView = {
   createdAt: string;
   items: SaleItemView[];
   documents: SaleDocumentView[];
+  // Every correction since it was saved, newest first.
+  changes: SaleChangeView[];
 };
+// What a sale is called on screen.
+export const saleName = (sale: {number: string | null; referenceNumber: string | null}): string => sale.number ?? sale.referenceNumber ?? "Past sale";
 
-export type SaleProductOption = {slug: string; name: string; productType: string; productCode: string | null; priceIdr: number; stock: number | null; isActive: boolean};
-export type SaleHotelOption = {id: string; name: string; address: string; isActive: boolean};
-export type SalesPageData = {sales: SaleView[]; products: SaleProductOption[]; hotels: SaleHotelOption[]; nextSerial: number};
+export type SaleProductOption = {slug: string; name: string; productType: string; productCode: string | null; priceIdr: number; stock: number | null; isActive: boolean; image: string | null};
+// The list, one page at a time, with the count and worth of everything that matches the filters.
+export type SalesListData = {sales: SaleView[]; total: number; confirmed: number; revenue: {idr: number; usd: number | null}; page: number; firstYear: number | null; places: string[]};
+export type SaleFormData = {products: SaleProductOption[]; nextSerial: number; nota: string};

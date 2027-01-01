@@ -1,8 +1,9 @@
 import {NextRequest, NextResponse} from "next/server";
-import {getBestSellingProducts, getDashboardStats, getRecentOrders} from "@/lib/dashboard-stats";
+import {getBestSellingProducts, getDashboardStats, getRecentOrders, getSalesSeries} from "@/lib/dashboard-stats";
 import {isSalesPeriod} from "@/lib/sales-periods";
 import {getSession, isAdminEmail} from "@/lib/auth";
 
+// Three parts, because the chart and the best sellers each have a period of their own.
 export async function GET(request: NextRequest) {
   const session = await getSession();
   if (!isAdminEmail(session?.user?.email)) {
@@ -11,18 +12,15 @@ export async function GET(request: NextRequest) {
 
   const asked = request.nextUrl.searchParams.get("range");
   const range = isSalesPeriod(asked) ? asked : "all";
+  const part = request.nextUrl.searchParams.get("part");
 
   try {
-    // Sequential rather than Promise.all: getDashboardStats alone already
-    // fans out ~8 queries in parallel, and stacking 3 more query groups on
-    // top of that from a single request bursts well past this pool's
-    // connection cap under any real contention on the shared Supabase
-    // pooler  -  better to trade a little latency for not being the request
-    // that tips a contended pool over into everyone queuing.
+    if (part === "chart") return NextResponse.json({series: await getSalesSeries(range)});
+    if (part === "best") return NextResponse.json({products: await getBestSellingProducts(5, range)});
+    // One after the other, so that one dashboard never takes every database connection at once.
     const stats = await getDashboardStats(range);
     const recentOrders = await getRecentOrders(5);
-    const bestSellingProducts = await getBestSellingProducts(5);
-    return NextResponse.json({...stats, recentOrders, bestSellingProducts});
+    return NextResponse.json({...stats, recentOrders});
   } catch (error) {
     console.error("Failed to load dashboard stats:", error);
     return NextResponse.json({error: "Could not load dashboard stats."}, {status: 500});

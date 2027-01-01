@@ -5,10 +5,10 @@ import {
   stockistFiles, stockistFolders, stockistProducts, stockistStockCounts, stockists
 } from "@/lib/db";
 import type {Tx} from "@/lib/limits";
-import {documentType, jakartaDate, saleSku} from "@/lib/sale-shared";
-import {SaleInputError, isUniqueViolation, lockProducts, optionalText, parse, soldOnSchema, takeSerial, takeStock, voidManualSale} from "@/lib/sales";
+import {fileType, jakartaDate, saleSku} from "@/lib/sale-shared";
+import {SaleInputError, isUniqueViolation, lockProducts, optionalText, parse, soldOnSchema, actingAs, takeSerial, takeStock, voidManualSale} from "@/lib/sales";
 import {lockOrder, placeNewStockist, putOnMap} from "./places";
-import {MAX_FILE_BYTES, formatMonth, lineAmounts, parseDay, parsePercent, parseRupiah, parseTable, suggestedVendorPrice} from "./shared";
+import {MAX_FILE_BYTES, formatMonth, lineAmounts, parseDay, parsePercent, parseRupiah, parseTable, soldAt, suggestedVendorPrice} from "./shared";
 
 // Everything that changes the stockist portal. Each function checks its own input, and anything that
 // moves stock or money does so in one transaction with the stockist's row locked, so two people
@@ -75,6 +75,11 @@ async function stockAt(tx: Tx, stockistId: string): Promise<Map<string, number>>
 async function productsById(tx: Tx, ids: string[]) {
   const rows = await tx.select().from(stockistProducts).where(inArray(stockistProducts.id, [...new Set(ids)]));
   return new Map(rows.map((row) => [row.id, row]));
+}
+
+function onlyFitting(stockist: {name: string; groupName: string | null}, list: {name: string; productSlug: string | null}[]) {
+  const wrong = list.find((product) => !soldAt(stockist.groupName, product));
+  if (wrong) throw new SaleInputError(`${wrong.name} is from the Sarinah database, which is for Sarinah outlets only. Choose a product from the main catalogue for ${stockist.name}.`);
 }
 
 function noRepeats(ids: string[]) {
@@ -185,8 +190,10 @@ export async function saveDelivery(body: unknown, adminEmail: string): Promise<s
   if (already) return already;
   try {
     return await db.transaction(async (tx) => {
-      await lockStockist(tx, values.stockistId);
+      const stockist = await lockStockist(tx, values.stockistId);
       const found = await productsById(tx, items.map((item) => item.productId));
+      // What is already there can always come back.
+      if (values.kind === "delivery") onlyFitting(stockist, [...found.values()]);
       for (const item of items) {
         const product = found.get(item.productId);
         if (!product) throw new SaleInputError("One of the products no longer exists. Choose it again.");
@@ -361,6 +368,7 @@ export async function recordConsignmentSale(body: unknown, adminEmail: string): 
       const found = await productsById(tx, lines.map((line) => line.productId));
       // What was sold was there, whether or not its delivery has been recorded yet. Recording that delivery later evens the stock out.
       if (lines.some((line) => !found.has(line.productId))) throw new SaleInputError("One of the products no longer exists. Choose it again.");
+      onlyFitting(stockist, [...found.values()]);
       const catalogue = await lockProducts(tx, lines.flatMap((line) => found.get(line.productId)!.productSlug ?? []));
       const serial = await takeSerial(tx);
       const [sale] = await tx
@@ -395,7 +403,21 @@ export async function recordConsignmentSale(body: unknown, adminEmail: string): 
 export async function voidStockistSale(id: string, adminEmail: string): Promise<void> {
   await voidManualSale(id, adminEmail);
   // A past sale that was brought in wrong can be brought in again once it is void.
-  await db.update(sales).set({importKey: null}).where(and(eq(sales.id, id), eq(sales.status, "void")));
+  await db.transaction(async (tx) => {
+    await actingAs(tx, adminEmail);
+    await tx.update(sales).set({importKey: null}).where(and(eq(sales.id, id), eq(sales.status, "void")));
+  });
+}
+
+// Corrects the order number and the note of a sale made earlier, also one brought in from a report. What
+// was sold, and for how much, is fixed: a wrong product means cancelling the sale and recording it again.
+export async function updateStockistSale(id: string, body: unknown, adminEmail: string): Promise<void> {
+  const input = parse(z.object({referenceNumber: optionalText(80), note: optionalText(1000)}), body);
+  await db.transaction(async (tx) => {
+    await actingAs(tx, adminEmail);
+    const rows = await tx.update(sales).set({...input, updatedAt: new Date()}).where(and(eq(sales.id, id), isNotNull(sales.stockistId), eq(sales.status, "confirmed"))).returning({id: sales.id});
+    if (!rows.length) throw new SaleInputError("This sale was cancelled or no longer exists.");
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +435,7 @@ export async function createBill(body: unknown, adminEmail: string): Promise<str
   const {stockistId, month} = parse(z.object({stockistId: requiredText("A stockist", 100), month: monthSchema}), body);
   const period = `${month}-01`;
   return db.transaction(async (tx) => {
+    await actingAs(tx, adminEmail);
     const stockist = await lockStockist(tx, stockistId);
     const rows = await tx
       .select({id: sales.id, payoutIdr: sales.payoutIdr, totalIdr: sales.totalIdr})
@@ -434,8 +457,9 @@ export async function createBill(body: unknown, adminEmail: string): Promise<str
   });
 }
 
-export async function cancelBill(id: string): Promise<void> {
+export async function cancelBill(id: string, adminEmail = ""): Promise<void> {
   await db.transaction(async (tx) => {
+    await actingAs(tx, adminEmail);
     const [bill] = await tx.select().from(stockistBills).where(eq(stockistBills.id, id)).for("update");
     if (!bill) throw new SaleInputError("That bill no longer exists.");
     const onIt = await tx.select({paid: sales.paid}).from(sales).where(eq(sales.billId, id)).for("update");
@@ -447,7 +471,7 @@ export async function cancelBill(id: string): Promise<void> {
 
 // Marks one order, one bill, or everything a stockist sold in a month that is not on a bill, as paid
 // or not. Every sale carries its own mark, so a month, a bill and an order can never disagree.
-export async function setPaid(body: unknown): Promise<void> {
+export async function setPaid(body: unknown, adminEmail = ""): Promise<void> {
   const {paid, of} = parse(
     z.object({
       paid: z.boolean(),
@@ -460,10 +484,13 @@ export async function setPaid(body: unknown): Promise<void> {
     : "billId" in of ? eq(sales.billId, of.billId)
     : and(eq(sales.stockistId, of.stockistId), isNull(sales.billId), gte(sales.soldOn, `${of.month}-01`), lt(sales.soldOn, nextMonth(`${of.month}-01`)));
   // What is already marked keeps the day it was marked on.
-  await db
-    .update(sales)
-    .set({paid, paidOn: paid ? jakartaDate() : null, updatedAt: new Date()})
-    .where(and(which, isNotNull(sales.stockistId), eq(sales.status, "confirmed"), ne(sales.paid, paid)));
+  await db.transaction(async (tx) => {
+    await actingAs(tx, adminEmail);
+    await tx
+      .update(sales)
+      .set({paid, paidOn: paid ? jakartaDate() : null, updatedAt: new Date()})
+      .where(and(which, isNotNull(sales.stockistId), eq(sales.status, "confirmed"), ne(sales.paid, paid)));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -473,17 +500,6 @@ export async function setPaid(body: unknown): Promise<void> {
 export async function addComment(body: unknown, adminEmail: string): Promise<void> {
   const values = parse(z.object({subject: z.enum(["product", "delivery", "bill"]), subjectId: z.string().min(1).max(100), body: requiredText("A note", 2000)}), body);
   await db.insert(stockistComments).values({...values, authorEmail: adminEmail});
-}
-
-const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
-function fileType(name: string, bytes: Buffer): string | null {
-  const known = documentType(bytes);
-  if (known) return known;
-  if (/\.xlsx$/i.test(name) && bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) return XLSX;
-  if (/\.xls$/i.test(name) && bytes.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]))) return "application/vnd.ms-excel";
-  if (/\.csv$/i.test(name) && !bytes.includes(0)) return "text/csv";
-  return null;
 }
 
 export async function addFile(file: {name: string; bytes: Buffer}, link: {stockistId?: string | null; deliveryId?: string | null; billId?: string | null; folderId?: string | null}, adminEmail: string): Promise<string> {

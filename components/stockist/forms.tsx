@@ -1,14 +1,16 @@
 "use client";
 
 import {useRouter} from "next/navigation";
-import {useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode} from "react";
+import {useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode} from "react";
 import {Paperclip, Plus, X} from "lucide-react";
 import {useConfirm} from "@/components/admin/use-confirm";
-import {shrinkPhoto} from "@/components/admin/sale-form-state";
-import {jakartaDate} from "@/lib/sale-shared";
-import {addComment, cancelBill, countStock, createBill, deleteDelivery, deleteFile, importTable, recordSale, saveDelivery, saveProduct, saveStockist, setArchived, setPaid, showSaved, validateDelivery, voidSale, type Result} from "@/lib/stockist/actions";
+import {productTypeLabels, type ShopProductType} from "@/app/catalogue/shop-data";
+import {ProductPicker, Stepper, type ProductChoice} from "@/components/admin/product-picker";
+import {ProofFiles, SavedProof, send, shrinkPhoto, uploadProof, type PendingFile} from "@/components/admin/proof-files";
+import {jakartaDate, type SaleDocumentView} from "@/lib/sale-shared";
+import {addComment, cancelBill, countStock, createBill, deleteDelivery, deleteFile, importTable, recordSale, saveDelivery, saveProduct, saveStockist, setArchived, setPaid, showSaved, updateSale, validateDelivery, voidSale, type Result} from "@/lib/stockist/actions";
 import type {ProductOption, StockistOption} from "@/lib/stockist/read";
-import {dealTypeLabels, dealTypes, lineAmounts, rupiah, suggestedVendorPrice, type DealType, type DeliveryKind} from "@/lib/stockist/shared";
+import {dealTypeLabels, dealTypes, isSarinah, lineAmounts, rupiah, soldAt, suggestedVendorPrice, type DealType, type DeliveryKind} from "@/lib/stockist/shared";
 import {MapPlace} from "./map-place";
 import type {Pin} from "./pin-map";
 import {Dropdown, GlassTabs} from "./glass";
@@ -65,6 +67,15 @@ export function Field({label, hint, wide, children}: {label: string; hint?: stri
   );
 }
 
+// The same, for a control made of several parts.
+const Part = ({label, children}: {label: string; children: ReactNode}) => (
+  <div className="block min-w-0 space-y-1.5">
+    <span className="block text-sm font-medium text-forest-700">{label}</span>
+    {children}
+  </div>
+);
+const Notice = ({children}: {children: string | null}) => (children ? <p role="status" className="text-sm font-medium text-[#8a4a1f]">{children}</p> : null);
+
 const digits = (value: string) => value.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 10);
 function Money({value, onChange, label}: {value: string; onChange: (value: string) => void; label?: string}) {
   return (
@@ -96,85 +107,28 @@ function StockistSelect({stockists, value, onChange}: {stockists: StockistOption
       placeholder="Select a stockist"
       value={value}
       onChange={onChange}
-      options={groups.flatMap((group) => shown.filter((stockist) => (stockist.groupName ?? "") === group).map((stockist) => ({value: stockist.id, label: stockist.name, group: groups.length > 1 ? group || "Other" : undefined})))}
+      options={groups.flatMap((group) => shown.filter((stockist) => (stockist.groupName ?? "") === group).map((stockist) => ({value: stockist.id, label: stockist.name, group: groups.length > 1 ? group || "Hotels" : undefined})))}
     />
   );
 }
 
-type Choice = {id: string; code: string; name: string; note?: string};
-// Type part of a name or code and pick from the matches.
-function ProductPicker({choices, value, onChange, empty}: {choices: Choice[]; value: string; onChange: (id: string) => void; empty: string}) {
-  const chosen = choices.find((choice) => choice.id === value);
-  const [text, setText] = useState<string | null>(null);
-  const [at, setAt] = useState(0);
-  const listId = useId();
-  const words = (text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = text === null ? [] : choices.filter((choice) => words.every((word) => `${choice.code} ${choice.name}`.toLowerCase().includes(word))).slice(0, 300);
-  const pick = (choice: Choice) => {
-    onChange(choice.id);
-    setText(null);
-  };
-  return (
-    <div className="relative">
-      <input
-        role="combobox"
-        aria-label="Product"
-        aria-expanded={text !== null}
-        aria-controls={listId}
-        aria-activedescendant={matches[at] ? `${listId}-${at}` : undefined}
-        autoComplete="off"
-        value={text ?? (chosen ? `${chosen.code} · ${chosen.name}` : "")}
-        placeholder="Choose a product, or type its name or code"
-        onFocus={(event) => {
-          setText("");
-          setAt(0);
-          event.target.select();
-        }}
-        onBlur={() => setText(null)}
-        onChange={(event) => {
-          setText(event.target.value);
-          setAt(0);
-        }}
-        onKeyDown={(event) => {
-          if (text === null && event.key !== "Tab") setText("");
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            setAt((current) => Math.max(0, Math.min(matches.length - 1, current + (event.key === "ArrowDown" ? 1 : -1))));
-          }
-          if (event.key === "Enter") {
-            event.preventDefault();
-            if (matches[at]) pick(matches[at]);
-          }
-          if (event.key === "Escape") setText(null);
-        }}
-        className={fieldClass}
-      />
-      {text !== null ? (
-        <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-[#d4c5ab] bg-[#fffdf9] py-1 shadow-card">
-          {matches.map((choice, index) => (
-            <li
-              key={choice.id}
-              id={`${listId}-${index}`}
-              role="option"
-              aria-selected={index === at}
-              // Before the field loses focus, or the list would be gone by the time the click lands.
-              onMouseDown={(event) => {
-                event.preventDefault();
-                pick(choice);
-              }}
-              onMouseEnter={() => setAt(index)}
-              className={`cursor-pointer px-3.5 py-2 text-sm text-forest-900 ${index === at ? "bg-[#eee7d8]" : ""}`}
-            >
-              <span className="block">{choice.name}</span>
-              <span className="block text-xs text-forest-500">{[choice.code, choice.note].filter(Boolean).join(" · ")}</span>
-            </li>
-          ))}
-          {!matches.length ? <li className="px-3.5 py-2 text-sm text-forest-600">{choices.length ? "No product matches that." : empty}</li> : null}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
+// The products that can be sold at one outlet, each with its photo: the main catalogue everywhere, and the
+// Sarinah database at Sarinah only.
+const choicesFor = (products: ProductOption[], outlet: StockistOption | undefined, note: (product: ProductOption) => Pick<ProductChoice, "note" | "price">): ProductChoice[] => {
+  if (!outlet) return [];
+  const both = isSarinah(outlet.groupName);
+  return products
+    .filter((product) => soldAt(outlet.groupName, product))
+    .sort((a, b) => Number(!a.productSlug) - Number(!b.productSlug))
+    .map((product) => ({
+      id: product.id, name: product.name, code: product.code, image: product.image,
+      section: !product.productSlug ? "Sarinah database" : both ? "Main catalogue" : (productTypeLabels[product.productType as ShopProductType]?.en ?? "Main catalogue"),
+      ...note(product)
+    }));
+};
+const CHOOSE_FIRST = "Choose the outlet first. What it can sell is listed here after that.";
+// What to say when the outlet was changed to one that can't sell a product already on the form.
+const notHere = (names: string[], outlet: string) => `${names.join(", ")} ${names.length === 1 ? "is" : "are"} from the Sarinah database, so ${names.length === 1 ? "it was" : "they were"} taken off. Choose from the main catalogue for ${outlet}.`;
 
 // ---------------------------------------------------------------------------
 // Stockist and product
@@ -355,11 +309,22 @@ export function DeliveryForm({kind, stockists, products, stock, delivery, stocki
   const isReturn = kind === "return";
   const priced = !isReturn && form.dealType === "beli_putus";
   const there = stock[form.stockistId] ?? {};
+  const [added, setAdded] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const change = (id: string, patch: Partial<DeliveryLine>) => setLines((current) => current.map((line) => (line.key === id ? {...line, ...patch} : line)));
-  const choices = (line: DeliveryLine): Choice[] =>
-    products
-      .filter((product) => product.id === line.productId || (isReturn ? there[product.id] > 0 : product.isActive))
-      .map((product) => ({id: product.id, code: product.code, name: product.name, note: isReturn ? `${there[product.id] ?? 0} there` : rupiah(product.vendorPriceIdr)}));
+  const outlet = stockists.find((stockist) => stockist.id === form.stockistId);
+  const choices = (line: DeliveryLine): ProductChoice[] =>
+    isReturn
+      // Whatever is there can come back.
+      ? choicesFor(products.filter((product) => product.id === line.productId || there[product.id] > 0), outlet && {...outlet, groupName: "Sarinah"}, (product) => ({note: `${there[product.id] ?? 0} there`}))
+      : choicesFor(products.filter((product) => product.id === line.productId || product.isActive), outlet, (product) => ({price: rupiah(product.vendorPriceIdr)}));
+  function chooseOutlet(id: string) {
+    const next = stockists.find((stockist) => stockist.id === id);
+    const wrong = isReturn ? [] : products.filter((product) => lines.some((line) => line.productId === product.id) && !soldAt(next?.groupName, product));
+    if (wrong.length) setLines(lines.map((line) => (wrong.some((product) => product.id === line.productId) ? {...line, productId: "", price: ""} : line)));
+    setNotice(wrong.length ? notHere(wrong.map((product) => product.name), next?.name ?? "") : null);
+    setForm({...form, stockistId: id, dealType: (next?.dealType ?? form.dealType) as DealType});
+  }
   const total = lines.reduce((sum, line) => sum + Number(line.price || 0) * Number(line.quantity || 0), 0);
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -372,7 +337,7 @@ export function DeliveryForm({kind, stockists, products, stock, delivery, stocki
     <form onSubmit={submit} noValidate className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={isReturn ? "Returned from" : "Sent to"}>
-          <StockistSelect stockists={stockists} value={form.stockistId} onChange={(id) => setForm({...form, stockistId: id, dealType: (stockists.find((stockist) => stockist.id === id)?.dealType ?? form.dealType) as DealType})} />
+          <StockistSelect stockists={stockists} value={form.stockistId} onChange={chooseOutlet} />
         </Field>
         <Field label="Date"><input type="date" value={form.deliveredOn} onChange={(event) => setForm({...form, deliveredOn: event.target.value})} className={fieldClass} /></Field>
         {isReturn ? null : (
@@ -384,17 +349,19 @@ export function DeliveryForm({kind, stockists, products, stock, delivery, stocki
       </div>
       <div className="space-y-3">
         <p className="text-sm font-medium text-forest-700">Products</p>
+        <Notice>{notice}</Notice>
         {lines.map((line) => (
-          <div key={line.key} className={`grid items-end gap-3 border-t border-[#e7ddc6] pt-3 ${priced ? "grid-cols-[5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[minmax(0,1fr)_5rem_11rem_2.75rem]" : "grid-cols-[minmax(0,1fr)_2.75rem] sm:grid-cols-[minmax(0,1fr)_5rem_2.75rem]"}`}>
-            <div className="col-span-full sm:col-span-1">
+          <div key={line.key} className={`grid items-end gap-3 border-t border-[#e7ddc6] pt-3 ${priced ? "grid-cols-[9rem_minmax(0,1fr)_2.75rem] lg:grid-cols-[minmax(0,1fr)_9rem_11rem_2.75rem]" : "grid-cols-[minmax(0,1fr)_2.75rem] sm:grid-cols-[minmax(0,1fr)_9rem_2.75rem]"}`}>
+            <div className={`col-span-full ${priced ? "lg:col-span-1" : "sm:col-span-1"}`}>
               <ProductPicker
                 choices={choices(line)}
                 value={line.productId}
-                empty={isReturn ? "Nothing is recorded there." : "Add products on the Products page first."}
+                startOpen={line.key === added}
+                empty={!outlet ? CHOOSE_FIRST : isReturn ? "Nothing is recorded there." : "Add products on the Products page first."}
                 onChange={(id) => change(line.key, {productId: id, price: String(products.find((product) => product.id === id)?.vendorPriceIdr ?? "")})}
               />
             </div>
-            <Field label="Pieces"><Whole value={line.quantity} onChange={(quantity) => change(line.key, {quantity})} /></Field>
+            <Part label="Pieces"><Stepper label="Pieces" most={9999} value={line.quantity} onChange={(quantity) => change(line.key, {quantity})} /></Part>
             {priced ? <Field label="Price each"><Money value={line.price} onChange={(price) => change(line.key, {price})} /></Field> : null}
             <button type="button" disabled={lines.length === 1} aria-label="Remove this product" onClick={() => setLines(lines.filter((item) => item.key !== line.key))} className="grid h-11 w-11 place-items-center rounded-full text-forest-600 hover:text-[#a4402b] disabled:opacity-30">
               <X className="h-4 w-4" />
@@ -402,7 +369,7 @@ export function DeliveryForm({kind, stockists, products, stock, delivery, stocki
           </div>
         ))}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" onClick={() => setLines([...lines, blank()])} className={quietButton}><Plus className="h-4 w-4" /> Add another product</button>
+          <button type="button" onClick={() => { const line = blank(); setAdded(line.key); setLines([...lines, line]); }} className={quietButton}><Plus className="h-4 w-4" /> Add another product</button>
           {priced ? <p className="text-sm text-forest-700">Total <span className="text-lg font-semibold text-forest-900">{rupiah(total)}</span></p> : null}
         </div>
       </div>
@@ -455,19 +422,25 @@ type SaleLineState = {key: string; productId: string; quantity: string; price: s
 export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""}: {stockists: StockistOption[]; products: ProductOption[]; stock: Stock; stockistId?: string}) {
   const {save, error, busy} = useSave();
   const [key] = useState(() => crypto.randomUUID());
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const blank = (): SaleLineState => ({key: crypto.randomUUID(), productId: "", quantity: "1", price: "", disc: "", fixDisc: "", partnerDisc: "", discounted: false});
   const first = stockists.find((stockist) => stockist.id === stockistId);
   const [form, setForm] = useState({stockistId: first?.id ?? "", soldOn: jakartaDate(), referenceNumber: "", note: "", sharePct: first?.sharePct?.toString() ?? ""});
   // The tax in the price is set once, on the stockist, and taken off before the share is worked out.
-  const taxPct = stockists.find((stockist) => stockist.id === form.stockistId)?.taxPct ?? 11;
+  const outlet = stockists.find((stockist) => stockist.id === form.stockistId);
+  const taxPct = outlet?.taxPct ?? 11;
   const [lines, setLines] = useState<SaleLineState[]>(() => [blank()]);
-  // Every product can be sold anywhere. What is known to be at this stockist comes first in the list.
+  // What is known to be at this outlet comes first in its section.
   const there = stock[form.stockistId] ?? {};
   const held = (id: string) => Math.max(0, there[id] ?? 0);
-  const choices: Choice[] = products
-    .filter((product) => product.isActive || held(product.id) > 0)
-    .sort((a, b) => Number(held(b.id) > 0) - Number(held(a.id) > 0))
-    .map((product) => ({id: product.id, code: product.code, name: product.name, note: held(product.id) ? `${held(product.id)} at this stockist` : undefined}));
+  const choices = choicesFor(
+    products.filter((product) => product.isActive || held(product.id) > 0).sort((a, b) => Number(held(b.id) > 0) - Number(held(a.id) > 0)),
+    outlet,
+    (product) => ({price: rupiah(product.retailPriceIdr), note: held(product.id) ? `${held(product.id)} at this outlet` : undefined})
+  );
   const change = (id: string, patch: Partial<SaleLineState>) => setLines((current) => current.map((line) => (line.key === id ? {...line, ...patch} : line)));
   const amounts = lines.map((line) =>
     lineAmounts({quantity: Number(line.quantity || 0), priceIdr: Number(line.price || 0), discPct: number(line.disc) ?? 0, fixDiscIdr: Number(line.fixDisc || 0), taxPct, sharePct: number(form.sharePct) ?? 0, partnerDiscPct: number(line.partnerDisc) ?? 0})
@@ -477,12 +450,18 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
   async function submit(event: FormEvent) {
     event.preventDefault();
     await save(
-      () =>
-        recordSale({
+      async () => {
+        const saved = await recordSale({
           ...form, idempotencyKey: key, sharePct: number(form.sharePct),
           items: lines.map((line) => ({productId: line.productId, quantity: number(line.quantity), priceIdr: number(line.price), discPct: number(line.disc) ?? 0, fixDiscIdr: Number(line.fixDisc || 0), partnerDiscPct: number(line.partnerDisc) ?? 0}))
-        }),
-      () => `/stockist/sales?from=${form.soldOn.slice(0, 7)}-01&to=${jakartaDate()}&stockist=${form.stockistId}`
+        });
+        if (saved.error !== undefined) return saved;
+        const failed = await uploadProof(saved.data, files, (done) => setProgress(`Uploading proof ${done} of ${files.length}...`));
+        setProgress(null);
+        return {data: {id: saved.data, failed: failed.length}};
+      },
+      // The sale itself is safe by now. Its own page says which proof still has to be added.
+      ({id, failed}) => (failed ? `/stockist/sales/${id}?missing=${failed}` : `/stockist/sales?from=${form.soldOn.slice(0, 7)}-01&to=${jakartaDate()}&stockist=${form.stockistId}`)
     );
   }
   return (
@@ -493,8 +472,11 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
             stockists={stockists}
             value={form.stockistId}
             onChange={(id) => {
-              const stockist = stockists.find((option) => option.id === id);
-              setForm({...form, stockistId: id, sharePct: stockist?.sharePct?.toString() ?? ""});
+              const next = stockists.find((option) => option.id === id);
+              const wrong = products.filter((product) => lines.some((line) => line.productId === product.id) && !soldAt(next?.groupName, product));
+              if (wrong.length) setLines(lines.map((line) => (wrong.some((product) => product.id === line.productId) ? {...line, productId: "", price: ""} : line)));
+              setNotice(wrong.length ? notHere(wrong.map((product) => product.name), next?.name ?? "") : null);
+              setForm({...form, stockistId: id, sharePct: next?.sharePct?.toString() ?? ""});
             }}
           />
         </Field>
@@ -502,47 +484,104 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
       </div>
       <div className="space-y-3">
         <p className="text-sm font-medium text-forest-700">Products</p>
+        <Notice>{notice}</Notice>
         {lines.map((line) => (
             <div key={line.key} className="space-y-3 border-t border-[#e7ddc6] pt-3">
-              <div className="grid grid-cols-[5rem_minmax(0,1fr)_2.75rem] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_5rem_11rem_2.75rem]">
-                <div className="col-span-full sm:col-span-1">
+              <div className="grid grid-cols-[9rem_minmax(0,1fr)_2.75rem] items-end gap-3 lg:grid-cols-[minmax(0,1fr)_9rem_11rem_2.75rem]">
+                <div className="col-span-full lg:col-span-1">
                   <ProductPicker
                     choices={choices}
                     value={line.productId}
-                    empty="Add products on the Products page first."
+                    startOpen={line.key === added}
+                    empty={outlet ? "Add products on the Products page first." : CHOOSE_FIRST}
                     onChange={(id) => change(line.key, {productId: id, price: String(products.find((product) => product.id === id)?.retailPriceIdr ?? "")})}
                   />
                 </div>
-                <Field label="Pieces"><Whole value={line.quantity} onChange={(quantity) => change(line.key, {quantity})} /></Field>
+                <Part label="Pieces"><Stepper label="Pieces" most={9999} value={line.quantity} onChange={(quantity) => change(line.key, {quantity})} /></Part>
                 <Field label="Price each"><Money value={line.price} onChange={(price) => change(line.key, {price})} /></Field>
                 <button type="button" disabled={lines.length === 1} aria-label="Remove this product" onClick={() => setLines(lines.filter((item) => item.key !== line.key))} className="grid h-11 w-11 place-items-center rounded-full text-forest-600 hover:text-[#a4402b] disabled:opacity-30">
                   <X className="h-4 w-4" />
                 </button>
               </div>
               {line.discounted ? (
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
                   <Field label="Discount"><Percent value={line.disc} onChange={(disc) => change(line.key, {disc})} /></Field>
                   <Field label="Fixed discount"><Money value={line.fixDisc} onChange={(fixDisc) => change(line.key, {fixDisc})} /></Field>
                   <Field label="Part Natlovers carries"><Percent value={line.partnerDisc} onChange={(partnerDisc) => change(line.key, {partnerDisc})} /></Field>
+                  {/* Closing it also clears it, so a discount that is not on screen is never counted. */}
+                  <button type="button" onClick={() => change(line.key, {discounted: false, disc: "", fixDisc: "", partnerDisc: ""})} className={`${quietButton} h-11 whitespace-nowrap`}><X className="h-4 w-4" /> Remove discount</button>
                 </div>
               ) : (
-                <button type="button" onClick={() => change(line.key, {discounted: true})} className="text-xs font-medium text-forest-700 underline underline-offset-2">Sold with a discount</button>
+                <button type="button" onClick={() => change(line.key, {discounted: true})} className="py-1 text-sm font-medium text-forest-700 underline underline-offset-4">Sold with a discount</button>
               )}
             </div>
           ))}
-        <button type="button" onClick={() => setLines([...lines, blank()])} className={quietButton}><Plus className="h-4 w-4" /> Add another product</button>
+        <button type="button" onClick={() => { const line = blank(); setAdded(line.key); setLines([...lines, line]); }} className={quietButton}><Plus className="h-4 w-4" /> Add another product</button>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Natlovers share"><Percent value={form.sharePct} onChange={(sharePct) => setForm({...form, sharePct})} /></Field>
-        <Field label="Order number (optional)"><input value={form.referenceNumber} placeholder="From the stockist's receipt" onChange={(event) => setForm({...form, referenceNumber: event.target.value})} className={fieldClass} /></Field>
+        <Field label="Order number (optional)"><input value={form.referenceNumber} placeholder="From the outlet's receipt" onChange={(event) => setForm({...form, referenceNumber: event.target.value})} className={fieldClass} /></Field>
       </div>
+      <Part label="Proof (optional)">
+        <p className="pb-1 text-xs text-forest-500">A nota, resi, transfer receipt or sales report. It can also be added later from the Sales page.</p>
+        <ProofFiles files={files} onChange={setFiles} />
+      </Part>
       <Field label="Note (optional)"><textarea rows={2} value={form.note} onChange={(event) => setForm({...form, note: event.target.value})} className={fieldClass} /></Field>
       <dl className="flex flex-wrap gap-x-8 gap-y-2 border-t border-[#e7ddc6] pt-4">
         <div><dt className="text-xs text-forest-600">Retail sales</dt><dd className="text-lg font-semibold text-forest-900">{rupiah(net)}</dd></div>
         <div><dt className="text-xs text-forest-600">{taxPct > 0 ? "Natlovers revenue, after tax" : "Natlovers revenue"}</dt><dd className="text-lg font-semibold text-forest-900">{form.sharePct ? rupiah(payout) : "Fill in the share"}</dd></div>
       </dl>
       <Problem>{error}</Problem>
-      <button type="submit" disabled={busy} className={mainButton}>{busy ? "Saving..." : "Save sale"}</button>
+      <button type="submit" disabled={busy} className={mainButton}>{progress ?? (busy ? "Saving..." : "Save sale")}</button>
+    </form>
+  );
+}
+
+// A sale made earlier: its order number, its note and its proof, also for one brought in from a report.
+export function SaleDetailsForm({sale}: {sale: {id: string; referenceNumber: string | null; note: string | null; documents: SaleDocumentView[]}}) {
+  const {save, error, setError, busy} = useSave();
+  const {confirm, dialog} = useConfirm();
+  const [form, setForm] = useState({referenceNumber: sale.referenceNumber ?? "", note: sale.note ?? ""});
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSaved(false);
+    const ok = await save(async () => {
+      const result = await updateSale(sale.id, form);
+      if (result.error !== undefined) return result;
+      const failed = await uploadProof(sale.id, files, (done) => setProgress(`Uploading proof ${done} of ${files.length}...`));
+      setProgress(null);
+      // What is already saved leaves the list, so trying again never sends it twice.
+      setFiles(failed.map(({file}) => file));
+      if (files.length) await showSaved().catch(() => undefined);
+      return failed.length ? {error: `The sale is saved, but not all of its proof. ${failed.map(({file, error}) => `${file.file.name}: ${error}`).join(" ")}`} : result;
+    });
+    setSaved(ok);
+  }
+  async function remove(document: SaleDocumentView) {
+    if (!(await confirm({title: "Remove this proof?", description: `"${document.fileName}" will be deleted for good.`, confirmLabel: "Remove", tone: "danger"}))) return;
+    const result = await send(`/api/admin/sales/${sale.id}/documents/${document.id}`, {method: "DELETE"});
+    if (result.error) return setError(result.error);
+    await save(() => showSaved());
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <Part label="Proof">
+        <div className="space-y-3">
+          {sale.documents.map((document) => <SavedProof key={document.id} saleId={sale.id} document={document} disabled={busy} onRemove={() => remove(document)} />)}
+          <ProofFiles files={files} onChange={(next) => { setFiles(next); setSaved(false); }} saved={sale.documents.length} />
+        </div>
+      </Part>
+      <Field label="Order number"><input value={form.referenceNumber} maxLength={80} onChange={(event) => { setForm({...form, referenceNumber: event.target.value}); setSaved(false); }} className={fieldClass} /></Field>
+      <Field label="Note"><textarea rows={3} maxLength={1000} value={form.note} onChange={(event) => { setForm({...form, note: event.target.value}); setSaved(false); }} className={fieldClass} /></Field>
+      <Problem>{error}</Problem>
+      <div className="flex items-center gap-4">
+        <button type="submit" disabled={busy} className={mainButton}>{progress ?? (busy ? "Saving..." : "Save changes")}</button>
+        {saved && !busy ? <span role="status" className="text-sm font-medium text-forest-700">✓ Saved</span> : null}
+      </div>
+      {dialog}
     </form>
   );
 }
@@ -559,7 +598,7 @@ export function CountForm({stockistId, products}: {stockistId: string; products:
     <form onSubmit={submit} noValidate className="space-y-3">
       <p className="text-sm text-forest-600">Use this for what was already there before these records, or when a count differs.</p>
       <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,2fr)_6rem_minmax(0,1fr)_auto]">
-        <ProductPicker choices={products.map((product) => ({id: product.id, code: product.code, name: product.name}))} value={form.productId} onChange={(productId) => setForm({...form, productId})} empty="Add products on the Products page first." />
+        <ProductPicker choices={choicesFor(products, {groupName: "Sarinah"} as StockistOption, () => ({}))} value={form.productId} onChange={(productId) => setForm({...form, productId})} empty="Add products on the Products page first." />
         <Field label="Pieces there"><Whole value={form.counted} onChange={(counted) => setForm({...form, counted})} /></Field>
         <Field label="Why (optional)"><input value={form.note} maxLength={300} onChange={(event) => setForm({...form, note: event.target.value})} className={fieldClass} /></Field>
         <button type="submit" disabled={busy} className={quietButton}>{busy ? "Saving..." : "Set count"}</button>
