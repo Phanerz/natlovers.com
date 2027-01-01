@@ -6,7 +6,9 @@ import {useSitePreferences} from "@/components/site-preferences-provider";
 import {colourSwatchStyle} from "@/lib/colour-library";
 import {formatCurrency} from "@/lib/format";
 import {extraAmount, lineExtraAmount, lineExtrasTotal, unitPrice, type ExtraLine, type Priced} from "@/lib/pricing";
+import {uploadPhotos, uploadProblem} from "@/components/product/upload-photos";
 import {
+  ITEM_PHOTO,
   defaultItem,
   resolveOptions,
   type OptionAnswer,
@@ -130,17 +132,10 @@ function ReferencePhotos({
     setBusy(true);
     setError(null);
     try {
-      const body = new FormData();
-      Array.from(files)
-        .slice(0, field.maxFiles - urls.length)
-        .forEach((file) => body.append("files", file));
-      const response = await fetch("/api/product-options/upload", {method: "POST", body});
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setError(payload?.error ?? "Could not upload your photos.");
-        return;
-      }
-      onChange({...answer, urls: [...urls, ...(payload.urls as string[])].slice(0, field.maxFiles)});
+      const added = await uploadPhotos(Array.from(files).slice(0, field.maxFiles - urls.length));
+      onChange({...answer, urls: [...urls, ...added].slice(0, field.maxFiles)});
+    } catch (problem) {
+      setError(uploadProblem(problem));
     } finally {
       setBusy(false);
       if (inputRef.current) {
@@ -187,21 +182,72 @@ function ReferencePhotos({
   );
 }
 
+// A photo for one doll. Offered, never advertised.
+function DollPhoto({url, onChange}: {url: string; onChange: (url: string) => void}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function upload(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onChange((await uploadPhotos([files[0]]))[0]);
+    } catch (problem) {
+      setError(uploadProblem(problem));
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  return (
+    <div>
+      {url ? (
+        <div className="pdp-photo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt="Your photo" />
+          <button type="button" aria-label="Remove photo" onClick={() => onChange("")}>
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : (
+        <button type="button" disabled={busy} onClick={() => input.current?.click()} className="doll-photo-add">
+          <Plus className="h-4 w-4" aria-hidden />
+          {busy ? "Uploading…" : "Add a photo"}
+        </button>
+      )}
+      <input ref={input} type="file" accept="image/*" hidden onChange={(event) => void upload(event.target.files)} />
+      {error ? <p className="pdp-fineprint" role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
 function AddonField({
   field,
   answer,
   onChange,
-  money
+  each,
+  money,
+  room,
+  limitText
 }: {
   field: Extract<OptionField, {kind: "addon"}>;
   answer: OptionAnswer;
   onChange: (next: OptionAnswer) => void;
+  // What one more costs, in the chosen currency.
+  each: string;
   money: (amount: number) => string;
+  // How many more dolls and animals this bag can take. Said only to someone who tries to add one too many.
+  room: number;
+  limitText: string;
 }) {
+  const [refused, setRefused] = useState(false);
   const count = answer.count ?? field.includedCount;
   const items = answer.items ?? [];
 
   function setCount(next: number) {
+    if (next > count && next > field.includedCount && room <= 0) return setRefused(true);
+    setRefused(false);
     const bounded = Math.min(field.maxCount, Math.max(field.minCount, next));
     const grown = Array.from({length: bounded}, (_, index) => items[index] ?? defaultItem(field.fields));
     onChange({...answer, count: bounded, items: grown});
@@ -224,7 +270,7 @@ function AddonField({
           <p className="pdp-option-title">{field.label}</p>
           <p className="pdp-option-value">
             {field.unitPriceIdr > 0
-              ? `${money(field.unitPriceIdr)} for each ${field.itemLabel}${field.includedCount > 0 ? ` beyond ${field.includedCount}` : ""}`
+              ? `${each} for each ${field.itemLabel}${field.includedCount > 0 ? ` beyond ${field.includedCount}` : ""}`
               : "No extra charge"}
           </p>
         </div>
@@ -239,7 +285,9 @@ function AddonField({
         </div>
       </div>
 
-      {count > 0 && field.fields.length ? (
+      {refused && room <= 0 ? <p role="alert" className="doll-limit">{limitText}</p> : null}
+
+      {count > 0 ? (
         <div className="mt-4 space-y-4">
           {Array.from({length: count}, (_, index) => {
             const item = items[index] ?? defaultItem(field.fields);
@@ -247,12 +295,13 @@ function AddonField({
               <div key={index} className="pdp-item">
                 <p className="pdp-item-title">
                   {noun} {index + 1}
-                  {index >= field.includedCount && field.unitPriceIdr > 0 ? <span>+{money(field.unitPriceIdr)}</span> : null}
+                  {index >= field.includedCount && field.unitPriceIdr > 0 ? <span>+{each}</span> : null}
                 </p>
                 <div className="space-y-4">
                   {field.fields.map((sub) => (
                     <SubQuestion key={sub.id} field={sub} value={item[sub.id]} onChange={(value) => setItem(index, sub.id, value)} money={money} />
                   ))}
+                  <DollPhoto url={item[ITEM_PHOTO] ?? ""} onChange={(url) => setItem(index, ITEM_PHOTO, url)} />
                 </div>
               </div>
             );
@@ -276,8 +325,12 @@ export function CustomOptionsNote({
   personalNote = null,
   onAddToBag,
   addToBagLabel = "Add to Bag",
-  addToBagDisabled = false
+  addToBagDisabled = false,
+  room,
+  limitText
 }: {
+  room: number;
+  limitText: string;
   options: ProductOptions;
   answers: OptionAnswers;
   onChange: (next: OptionAnswers) => void;
@@ -337,7 +390,7 @@ export function CustomOptionsNote({
           if (field.kind === "image") {
             return <ReferencePhotos key={field.id} field={field} answer={answer} onChange={(next) => setAnswer(field.id, next)} />;
           }
-          return <AddonField key={field.id} field={field} answer={answer} onChange={(next) => setAnswer(field.id, next)} money={money} />;
+          return <AddonField key={field.id} field={field} answer={answer} onChange={(next) => setAnswer(field.id, next)} each={formatCurrency(lineExtraAmount(product, {extraIdr: field.unitPriceIdr, extraUsdCents: field.unitPriceUsdCents}, currency), currency)} money={money} room={room} limitText={limitText} />;
         })}
       </div>
 

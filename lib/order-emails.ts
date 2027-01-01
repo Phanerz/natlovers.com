@@ -6,6 +6,7 @@ import {combinedLeadTime, isReadyToShip, type FulfilmentStage} from "@/lib/ateli
 import type {CartConfig} from "@/lib/cart";
 import {COLOUR_LIBRARY} from "@/lib/colour-library";
 import {sendEmail, siteUrl} from "@/lib/email";
+import {emailStrings, type EmailLang} from "@/lib/email-copy";
 import {emailImageUrl} from "@/lib/email-images";
 import type {EmailOption, RenderedEmail} from "@/lib/email-layout";
 import {
@@ -100,13 +101,13 @@ function libraryHex(label: string | null | undefined): string | null {
   return match?.hex || null;
 }
 
-function lineOptions(item: EmailOrderItem): EmailOption[] {
+function lineOptions(item: EmailOrderItem, lang: EmailLang): EmailOption[] {
   const config = item.config;
   if (!config) return [];
+  const t = emailStrings[lang];
+  const photo = config.photo ? [{label: t.chosenPhoto, value: t.photoNumber(config.photo.number), hex: null}] : [];
   const lines = [...(config.custom?.lines ?? []), ...(config.addonLines ?? [])];
-  return lines
-    .filter((line) => line.value?.trim())
-    .map((line) => ({label: line.label, value: line.value, hex: line.hex ?? null}));
+  return [...photo, ...lines.filter((line) => line.value?.trim()).map((line) => ({label: line.label, value: line.value, hex: line.hex ?? null}))];
 }
 
 type LiveProduct = {slug: string; images: string[]; shortDescription: string | null; dispatchNote: string | null; min: number | null; max: number | null; fulfilmentType: string};
@@ -156,7 +157,7 @@ export async function loadTemplateInputs(order: EmailOrder): Promise<{order: Tem
       baseColourHex: item.baseColourHex ?? libraryHex(baseColour),
       handleColour,
       handleColourHex: item.handleColourHex ?? libraryHex(handleColour),
-      options: lineOptions(item),
+      options: lineOptions(item, lang),
       note: config?.personalisationNote?.trim() || null,
       price: order.currency === "USD" ? formatCurrency(((item.priceUsdCents ?? 0) * item.quantity) / 100, "USD") : formatCurrency(item.priceIdr * item.quantity, "IDR"),
       ready,

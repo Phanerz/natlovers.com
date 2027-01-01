@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {isReferenceImageUrl} from "@/lib/addon-shared";
 
 // Admin-defined, per-product customisation: the "burger order" model. The
 // admin builds a list of fields for a product (a colour pick, a choice list,
@@ -51,6 +52,8 @@ const addonField = z.object({
   minCount: z.number().int().min(0).max(20).default(0),
   maxCount: z.number().int().min(1).max(20).default(4),
   unitPriceIdr: price.default(0),
+  // Its own fixed dollar price. Without one, the dollars follow the product's own price.
+  unitPriceUsdCents: z.number().int().min(0).max(10_000_000).optional(),
   fields: z.array(subField).max(8).default([])
 });
 
@@ -64,8 +67,16 @@ export const animalsSchema = z.object({
   speciesIds: z.array(z.string().trim().min(1).max(64)).max(80).default([])
 });
 
+// The most dolls and felted animals one bag can have added to it, unless the product says otherwise.
+export const STANDARD_DOLL_LIMIT = 3;
+
 export const productOptionsSchema = z.object({
   enabled: z.boolean().default(false),
+  // Customers say which of the product's photos they are ordering. It works on its own, also when
+  // everything below is off, and only for a product with at least two photos.
+  photoChoice: z.boolean().default(false),
+  // Extra dolls and felted animals counted together. Null means this product has no limit of its own.
+  dollLimit: z.number().int().min(1).max(8).nullable().default(STANDARD_DOLL_LIMIT),
   fields: z.array(optionFieldSchema).max(24).default([]),
   animals: animalsSchema.default({mode: "none", speciesIds: []})
 });
@@ -74,12 +85,42 @@ export type OptionField = z.infer<typeof optionFieldSchema>;
 export type SubField = z.infer<typeof subField>;
 export type ProductOptions = z.infer<typeof productOptionsSchema>;
 
-export const EMPTY_PRODUCT_OPTIONS: ProductOptions = {enabled: false, fields: [], animals: {mode: "none", speciesIds: []}};
+export const EMPTY_PRODUCT_OPTIONS: ProductOptions = {
+  enabled: false,
+  photoChoice: false,
+  dollLimit: STANDARD_DOLL_LIMIT,
+  fields: [],
+  animals: {mode: "none", speciesIds: []}
+};
+
+// Options saved before a setting existed do not have it; it then has its standard value.
+export const fullOptions = (saved: Partial<ProductOptions> | null | undefined): ProductOptions => ({...EMPTY_PRODUCT_OPTIONS, ...saved});
+
+// The photos a customer picks from, in the order they are numbered, or null when there is nothing to pick.
+export function choosablePhotos(saved: Partial<ProductOptions> | null | undefined, images: string[]): string[] | null {
+  return fullOptions(saved).photoChoice && images.length > 1 ? images : null;
+}
+
+// How many dolls and animals may be added in all. "otherwise" counts where the product sets no limit.
+export function dollLimit(saved: Partial<ProductOptions> | null | undefined, otherwise: number): number {
+  return fullOptions(saved).dollLimit ?? otherwise;
+}
+
+// The dolls a customer added beyond those that come with the bag. Animals are counted apart.
+export function addedDolls(options: ProductOptions | null | undefined, answers: OptionAnswers | null | undefined): number {
+  if (!isOptionsEnabled(options)) return 0;
+  return options.fields.reduce(
+    (sum, field) => (field.kind === "addon" ? sum + Math.max(0, addonCount(field, answers?.[field.id]) - field.includedCount) : sum),
+    0
+  );
+}
+
+export const dollLimitMessage = (limit: number) => `You can add up to ${limit} ${limit === 1 ? "doll or animal" : "dolls and animals"} to one bag.`;
 
 // Whether a definition is worth storing: it is switched on, or has fields or felted animals set up. Felted
 // animals alone count, so a bag that only offers animals keeps its settings when saved.
 export function hasCustomisation(options: ProductOptions): boolean {
-  return options.enabled || options.fields.length > 0 || options.animals.mode !== "none";
+  return options.enabled || options.photoChoice || options.fields.length > 0 || options.animals.mode !== "none";
 }
 
 // The animals this product may offer: null for none, "all", or the ticked ids.
@@ -111,7 +152,7 @@ export type ResolvedLine = {
   label: string;
   value: string;
   extraIdr: number;
-  // Set on add-on lines, which have their own fixed dollar price.
+  // Set on lines with their own fixed dollar price: felted animals and extra dolls.
   extraUsdCents?: number;
   images?: string[];
   hex?: string;
@@ -119,12 +160,13 @@ export type ResolvedLine = {
 
 export type ResolvedOptions = {lines: ResolvedLine[]; extraIdr: number};
 
-// The simple choices on a line (base colour, handle colour, personal note) as readable rows, so the bag
+// The simple choices on a line (the chosen photo, base colour, handle colour, personal note) as readable rows, so the bag
 // and the order screens list them next to the custom options. They never add to the price.
 export function basicChoiceLines(config: unknown, hexFor?: {base?: string | null; handle?: string | null}): ResolvedLine[] {
-  const c = (config ?? {}) as {baseColour?: unknown; handleColour?: unknown; personalisationNote?: unknown};
+  const c = (config ?? {}) as {photo?: {url: string; number: number}; baseColour?: unknown; handleColour?: unknown; personalisationNote?: unknown};
   const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const lines: ResolvedLine[] = [];
+  if (c.photo) lines.push({label: "Chosen photo", value: `Photo ${c.photo.number}`, extraIdr: 0, images: [c.photo.url]});
   if (text(c.baseColour)) lines.push({label: "Base colour", value: text(c.baseColour), extraIdr: 0, ...(hexFor?.base ? {hex: hexFor.base} : {})});
   if (text(c.handleColour)) lines.push({label: "Handle colour", value: text(c.handleColour), extraIdr: 0, ...(hexFor?.handle ? {hex: hexFor.handle} : {})});
   if (text(c.personalisationNote)) lines.push({label: "Note", value: text(c.personalisationNote), extraIdr: 0});
@@ -172,6 +214,12 @@ export function defaultItem(fields: SubField[]): Record<string, string> {
   }
   return item;
 }
+
+type AddonField = Extract<OptionField, {kind: "addon"}>;
+const addonCount = (field: AddonField, answer: OptionAnswer | undefined) => clamp(answer?.count ?? field.includedCount, field.minCount, field.maxCount);
+
+// One copy's photo sits beside its other answers under this key, so it can never clash with a field's id.
+export const ITEM_PHOTO = "photo";
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -232,13 +280,17 @@ export function resolveOptions(options: ProductOptions | null | undefined, answe
         lines.push({label: field.label, value: `${urls.length} reference ${urls.length === 1 ? "photo" : "photos"}`, extraIdr: 0, images: urls});
       }
     } else {
-      const count = clamp(answer.count ?? field.includedCount, field.minCount, field.maxCount);
+      const count = addonCount(field, answers?.[field.id]);
       for (let index = 0; index < count; index += 1) {
         const item = answer.items?.[index] ?? {};
         const described = describeItem(field.fields, item);
-        const extra = (index >= field.includedCount ? field.unitPriceIdr : 0) + described.extraIdr;
+        const charged = index >= field.includedCount;
+        const extra = (charged ? field.unitPriceIdr : 0) + described.extraIdr;
+        // The fixed dollar price only holds while nothing else is added to this copy.
+        const dollars = charged && !described.extraIdr ? field.unitPriceUsdCents : undefined;
+        const photo = item[ITEM_PHOTO];
         const name = `${field.itemLabel.charAt(0).toUpperCase()}${field.itemLabel.slice(1)} ${index + 1}`;
-        lines.push({label: name, value: described.text || "As pictured", extraIdr: extra});
+        lines.push({label: name, value: described.text || "As pictured", extraIdr: extra, ...(dollars === undefined ? {} : {extraUsdCents: dollars}), ...(photo && isReferenceImageUrl(photo) ? {images: [photo]} : {})});
       }
     }
   }

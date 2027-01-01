@@ -1,10 +1,10 @@
 "use client";
 
-import {useRef, type ReactNode} from "react";
-import {Camera, Minus, Palette, PawPrint, PenLine, Plus, Shapes, ShoppingBag, Trash2, Users, type LucideIcon} from "lucide-react";
-import {DEFAULT_COLOUR_OPTIONS, type ColourOption} from "@/lib/colour-library";
+import {useRef, useState, type ReactNode} from "react";
+import {Camera, ChevronDown, Images, ListChecks, Minus, Palette, PawPrint, PenLine, Plus, Shapes, ShoppingBag, Trash2, Users, type LucideIcon} from "lucide-react";
+import {DEFAULT_COLOUR_OPTIONS, colourSwatchStyle, type ColourOption} from "@/lib/colour-library";
 import {formatCurrency} from "@/lib/format";
-import type {OptionField, ProductOptions} from "@/lib/product-options";
+import {STANDARD_DOLL_LIMIT, type OptionField, type ProductOptions} from "@/lib/product-options";
 import {AnimalChooser} from "./animal-chooser";
 import {ColourOptionsEditor} from "./colour-options-editor";
 import {GlassToggle} from "./glass-toggle";
@@ -24,22 +24,31 @@ const newPhotos = (): OptionField => ({kind: "image", id: newId(), label: "Refer
 const newDolls = (): Dolls => ({
   kind: "addon",
   id: newId(),
-  label: "Dolls",
-  itemLabel: "doll",
-  includedCount: 1,
-  minCount: 1,
-  maxCount: 4,
-  unitPriceIdr: 150000,
-  fields: [{kind: "colour", id: newId(), label: "Clothing colour", options: startColours()}]
+  label: "Extra dolls",
+  itemLabel: "extra doll",
+  includedCount: 0,
+  minCount: 0,
+  // How many may be added is the limit shared with the animals, set under both.
+  maxCount: 20,
+  unitPriceIdr: 280_000,
+  unitPriceUsdCents: 1500,
+  fields: [
+    {kind: "choice", id: newId(), label: "Size", options: ["Small", "Medium", "Large"].map((label) => ({label, priceIdr: 0}))},
+    {kind: "colour", id: newId(), label: "Main clothing colour", options: startColours()}
+  ]
 });
 
-// One thing a customer may choose: what it is, a switch, and its settings once it is on.
+// One thing a customer may choose, on one line: what it is, a switch, and once it is on a short summary of
+// its settings. The settings themselves open underneath, one at a time.
+type Opening = {open: string | null; setOpen: (key: string | null) => void};
 function Choice({
   icon: Icon,
   title,
   hint,
   on,
   onSwitch,
+  summary,
+  opening,
   children
 }: {
   icon: LucideIcon;
@@ -47,23 +56,62 @@ function Choice({
   hint: string;
   on: boolean;
   onSwitch: (on: boolean) => void;
+  // What is set, in a few words. Given together with the settings.
+  summary?: ReactNode;
+  opening?: Opening;
   children?: ReactNode;
 }) {
+  const shown = on && opening?.open === title;
   return (
-    <div className="py-5 first:pt-0 last:pb-0">
-      <label className="flex cursor-pointer items-center gap-4">
+    <div className="py-4">
+      <div className="flex items-center gap-4">
         <Icon className={`h-5 w-5 flex-none ${on ? "text-forest-900" : "text-forest-400"}`} aria-hidden />
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold text-forest-900">{title}</span>
-          <span className="mt-0.5 block text-sm text-forest-600">{hint}</span>
-        </span>
-        <span aria-hidden className={`w-7 flex-none text-right text-sm ${on ? "font-semibold text-forest-900" : "text-forest-500"}`}>
-          {on ? "On" : "Off"}
-        </span>
-        <GlassToggle checked={on} onChange={onSwitch} label={title} />
-      </label>
-      {on && children ? <div className="mt-5 sm:pl-9">{children}</div> : null}
+        <div className="min-w-0 flex-1">
+          <p className="text-base font-semibold text-forest-900">{title}</p>
+          <p className="mt-0.5 text-sm text-forest-600">{hint}</p>
+        </div>
+        <GlassToggle
+          checked={on}
+          onChange={(next) => {
+            onSwitch(next);
+            if (opening) opening.setOpen(next ? title : null);
+          }}
+          label={title}
+        />
+      </div>
+      {on && opening ? (
+        <button type="button" aria-expanded={shown} onClick={() => opening.setOpen(shown ? null : title)} className="choice-summary">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">{summary}</span>
+          <span className="flex flex-none items-center gap-1.5 font-semibold text-forest-900">
+            {shown ? "Close" : "Change"}
+            <ChevronDown aria-hidden className={`h-4 w-4 transition-transform duration-200 ${shown ? "rotate-180" : ""}`} />
+          </span>
+        </button>
+      ) : null}
+      {shown ? <div className="mt-5 sm:pl-9">{children}</div> : null}
     </div>
+  );
+}
+
+function Group({title, children}: {title: string; children: ReactNode}) {
+  return (
+    <section aria-label={title}>
+      <h3 className="text-sm text-forest-500">{title}</h3>
+      <div className="mt-1 divide-y divide-[#eadfc9]">{children}</div>
+    </section>
+  );
+}
+
+// The chosen colours as dots, and how many there are.
+function ColourSummary({options}: {options: ColourOption[]}) {
+  if (!options.length) return <span className="text-[#a4402b]">No colours chosen yet</span>;
+  return (
+    <>
+      <span aria-hidden className="flex gap-1">
+        {options.slice(0, 8).map((option) => <span key={option.label} className="colour-tile-dot !h-4 !w-4" style={colourSwatchStyle(option)} />)}
+      </span>
+      {options.length === 1 ? options[0].label : `${options.length} colours, ${options[0].label} shown first`}
+    </>
   );
 }
 
@@ -85,48 +133,59 @@ function Stepper({label, value, min, max, onChange}: {label: string; value: numb
   );
 }
 
+// Typing is kept as typed, so "15." or an emptied box does not jump while it is being changed.
+function PriceBox({label, sign, value, onChange}: {label: string; sign: string; value: number; onChange: (next: number) => void}) {
+  const whole = sign === "Rp";
+  const show = (amount: number) => (whole ? amount.toLocaleString("en-US") : String(amount));
+  const [text, setText] = useState(() => show(value));
+  return (
+    <label className="block">
+      <span className="text-sm text-forest-700">{label}</span>
+      <span className="relative mt-2 block">
+        <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-forest-500">{sign}</span>
+        <input
+          inputMode={whole ? "numeric" : "decimal"}
+          value={text}
+          onChange={(event) => {
+            const typed = event.target.value.replace(whole ? /\D/g : /[^\d.]/g, "");
+            const amount = Math.min(whole ? 100_000_000 : 100_000, Number(typed) || 0);
+            setText(whole ? show(amount) : typed);
+            onChange(amount);
+          }}
+          onBlur={() => setText(show(value))}
+          className={`${inputClass} ${whole ? "!pl-10" : "!pl-12"}`}
+        />
+      </span>
+    </label>
+  );
+}
+
 function DollSettings({dolls, onChange}: {dolls: Dolls; onChange: (next: Dolls) => void}) {
   const clothing = dolls.fields.find((field): field is Part => field.kind === "colour");
   function setClothing(options: ColourOption[]) {
     const rest = dolls.fields.filter((field) => field !== clothing);
-    const next: Part = {...(clothing ?? {kind: "colour", id: newId(), label: "Clothing colour"}), options};
-    onChange({...dolls, fields: options.length ? [next, ...rest] : rest});
+    const next: Part = {...(clothing ?? {kind: "colour", id: newId(), label: "Main clothing colour"}), options};
+    onChange({...dolls, fields: options.length ? [...rest, next] : rest});
   }
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-5 sm:grid-cols-3">
-        <Stepper
-          label="Dolls already on the bag"
-          value={dolls.includedCount}
-          min={0}
-          max={10}
-          onChange={(includedCount) =>
-            onChange({...dolls, includedCount, minCount: Math.min(1, includedCount), maxCount: Math.max(dolls.maxCount, includedCount + 1)})
-          }
-        />
-        <Stepper
-          label="Most dolls allowed"
-          value={dolls.maxCount}
-          min={Math.max(1, dolls.includedCount)}
-          max={20}
-          onChange={(maxCount) => onChange({...dolls, maxCount})}
-        />
-        <label className="block">
-          <span className="text-sm text-forest-700">Price of each extra doll (Rp)</span>
-          <input
-            inputMode="numeric"
-            value={dolls.unitPriceIdr.toLocaleString("en-US")}
-            onChange={(event) => onChange({...dolls, unitPriceIdr: Math.min(100_000_000, Number(event.target.value.replace(/\D/g, "")) || 0)})}
-            className={`${inputClass} mt-2`}
+      <div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <PriceBox label="Price of each extra doll, in rupiah" sign="Rp" value={dolls.unitPriceIdr} onChange={(unitPriceIdr) => onChange({...dolls, unitPriceIdr})} />
+          <PriceBox
+            label="Price of each extra doll, in US dollars"
+            sign="US$"
+            value={(dolls.unitPriceUsdCents ?? 0) / 100}
+            onChange={(dollars) => onChange({...dolls, unitPriceUsdCents: Math.round(dollars * 100)})}
           />
-        </label>
+        </div>
+        <p className="mt-3 text-sm text-forest-600">The price is the same for every size. Customers choose Small, Medium or Large.</p>
       </div>
-      <p className="text-sm text-forest-600">
-        The bag&apos;s price already includes {dolls.includedCount} {dolls.includedCount === 1 ? "doll" : "dolls"}. Each one after that adds{" "}
-        {formatCurrency(dolls.unitPriceIdr, "IDR")}.
-      </p>
-      <ColourOptionsEditor label="Clothing colour" options={clothing?.options ?? []} onChange={setClothing} />
+      <div className="space-y-4">
+        <p className="text-sm font-semibold text-forest-900">Main clothing colour of the doll</p>
+        <ColourOptionsEditor label="Main clothing colour of the doll" options={clothing?.options ?? []} onChange={setClothing} />
+      </div>
     </div>
   );
 }
@@ -180,8 +239,9 @@ function PartList({parts, onChange}: {parts: Part[]; onChange: (next: Part[]) =>
 
 // What a customer may choose when buying: one switch per choice, all off for a new product.
 // (The bag's own fixed facts, such as its shape and material, are in Attributes.)
-// The first three are columns of their own on the product; the rest are its customisation
-// (lib/product-options.ts), which is on whenever any of them is.
+// They are in the order they are most often changed: the photo and note, the colours, then the dolls.
+// Base colour, handle colour and the note are columns of their own on the product; the rest are its
+// customisation (lib/product-options.ts).
 export function ProductOptionsCard({
   form,
   onChange
@@ -189,7 +249,9 @@ export function ProductOptionsCard({
   form: ProductFormState;
   onChange: (next: ProductFormState | ((prev: ProductFormState) => ProductFormState)) => void;
 }) {
-  const {fields, animals} = form.customisation;
+  const {fields, animals, photoChoice, dollLimit} = form.customisation;
+  const [open, setOpen] = useState<string | null>(null);
+  const opening = {open, setOpen};
   const parts = fields.filter((field): field is Part => field.kind === "colour");
   const dolls = fields.find((field): field is Dolls => field.kind === "addon");
   const photos = fields.find((field) => field.kind === "image");
@@ -212,85 +274,120 @@ export function ProductOptionsCard({
     setKind(kind, on ? (kept.current[kind] ?? [make()]) : []);
   }
 
+  const withPhotos = form.images.length > 1;
   return (
-    <div className="divide-y divide-[#eadfc9]">
-      <Choice
-        icon={Palette}
-        title="Base colour"
-        hint="Customers pick the main colour."
-        on={form.hasBaseColour}
-        onSwitch={(on) =>
-          onChange((prev) => ({...prev, hasBaseColour: on, baseColourOptions: prev.baseColourOptions.length ? prev.baseColourOptions : startColours()}))
-        }
-      >
-        <ColourOptionsEditor
-          label="Base colour"
-          options={form.baseColourOptions}
-          onChange={(baseColourOptions) => onChange((prev) => ({...prev, baseColourOptions}))}
+    <div className="space-y-8">
+      <Group title="Photo and note">
+        <Choice
+          icon={Images}
+          title="Choose a photo"
+          hint={photoChoice && !withPhotos ? "Add at least two photos above for customers to choose from." : "Customers pick which of the photos above they are ordering."}
+          on={photoChoice}
+          onSwitch={(on) => setOptions({photoChoice: on})}
         />
-      </Choice>
-
-      <Choice
-        icon={ShoppingBag}
-        title="Handle colour"
-        hint="Customers pick the colour of the handle."
-        on={form.hasHandleColour}
-        onSwitch={(on) =>
-          onChange((prev) => ({...prev, hasHandleColour: on, handleColourOptions: prev.handleColourOptions.length ? prev.handleColourOptions : startColours()}))
-        }
-      >
-        <ColourOptionsEditor
-          label="Handle colour"
-          options={form.handleColourOptions}
-          onChange={(handleColourOptions) => onChange((prev) => ({...prev, handleColourOptions}))}
+        <Choice
+          icon={PenLine}
+          title="Written note"
+          hint="Customers can type a message or special request."
+          on={form.hasPersonalisation}
+          onSwitch={(on) => onChange((prev) => ({...prev, hasPersonalisation: on}))}
         />
-      </Choice>
+        <Choice
+          icon={Camera}
+          title="Customer photos"
+          hint="Customers can upload up to 3 pictures of their own."
+          on={Boolean(photos)}
+          onSwitch={(on) => switchKind("image", on, newPhotos)}
+        />
+      </Group>
 
-      <Choice
-        icon={PenLine}
-        title="Written note"
-        hint="Customers can type a message or special request."
-        on={form.hasPersonalisation}
-        onSwitch={(on) => onChange((prev) => ({...prev, hasPersonalisation: on}))}
-      />
+      <Group title="Colours">
+        <Choice
+          icon={ShoppingBag}
+          title="Handle colour"
+          hint="Customers pick the colour of the handle."
+          on={form.hasHandleColour}
+          onSwitch={(on) =>
+            onChange((prev) => ({...prev, hasHandleColour: on, handleColourOptions: prev.handleColourOptions.length ? prev.handleColourOptions : startColours()}))
+          }
+          opening={opening}
+          summary={<ColourSummary options={form.handleColourOptions} />}
+        >
+          <ColourOptionsEditor
+            label="Handle colour"
+            options={form.handleColourOptions}
+            onChange={(handleColourOptions) => onChange((prev) => ({...prev, handleColourOptions}))}
+          />
+        </Choice>
+        <Choice
+          icon={Palette}
+          title="Base colour"
+          hint="Customers pick the main colour of the bag."
+          on={form.hasBaseColour}
+          onSwitch={(on) =>
+            onChange((prev) => ({...prev, hasBaseColour: on, baseColourOptions: prev.baseColourOptions.length ? prev.baseColourOptions : startColours()}))
+          }
+          opening={opening}
+          summary={<ColourSummary options={form.baseColourOptions} />}
+        >
+          <ColourOptionsEditor
+            label="Base colour"
+            options={form.baseColourOptions}
+            onChange={(baseColourOptions) => onChange((prev) => ({...prev, baseColourOptions}))}
+          />
+        </Choice>
+        <Choice
+          icon={Shapes}
+          title="Colours of other parts"
+          hint="Customers pick the colour of another part, such as the house roof."
+          on={parts.length > 0}
+          onSwitch={(on) => switchKind("colour", on, newPart)}
+          opening={opening}
+          summary={parts.some((part) => !part.label.trim()) ? <span className="text-[#a4402b]">Give the part a name</span> : parts.map((part) => part.label).join(", ")}
+        >
+          <PartList parts={parts} onChange={(next) => setKind("colour", next)} />
+        </Choice>
+      </Group>
 
-      <Choice
-        icon={Camera}
-        title="Customer photos"
-        hint="Customers can upload up to 3 pictures to show what they want."
-        on={Boolean(photos)}
-        onSwitch={(on) => switchKind("image", on, newPhotos)}
-      />
-
-      <Choice
-        icon={PawPrint}
-        title="Felted animals"
-        hint="Customers can add small felted animals. Prices and photos are set on the Add-ons page."
-        on={animals.mode !== "none"}
-        onSwitch={(on) => setOptions({animals: {...animals, mode: on ? (animals.speciesIds.length ? "selected" : "all") : "none"}})}
-      >
-        <AnimalChooser animals={animals} onChange={(next) => setOptions({animals: next})} />
-      </Choice>
-
-      <Choice
-        icon={Users}
-        title="Extra dolls"
-        hint="Customers can add more dolls and pick their clothing colour."
-        on={Boolean(dolls)}
-        onSwitch={(on) => switchKind("addon", on, newDolls)}
-      >
-        {dolls ? <DollSettings dolls={dolls} onChange={(next) => setKind("addon", [next])} /> : null}
-      </Choice>
-
-      <Choice
-        icon={Shapes}
-        title="Colours of other parts"
-        hint="Customers pick the colour of another part, such as the house roof."
-        on={parts.length > 0}
-        onSwitch={(on) => switchKind("colour", on, newPart)}
-      >
-        <PartList parts={parts} onChange={(next) => setKind("colour", next)} />
-      </Choice>
+      <Group title="Dolls and animals">
+        <Choice
+          icon={PawPrint}
+          title="Felted animals"
+          hint="Customers can add small felted animals. Prices and photos are on the Add-ons page."
+          on={animals.mode !== "none"}
+          onSwitch={(on) => setOptions({animals: {...animals, mode: on ? (animals.speciesIds.length ? "selected" : "all") : "none"}})}
+          opening={opening}
+          summary={
+            animals.mode === "all" ? "Every animal" : animals.speciesIds.length ? `${animals.speciesIds.length} ${animals.speciesIds.length === 1 ? "animal" : "animals"} offered` : <span className="text-[#a4402b]">No animals chosen yet</span>
+          }
+        >
+          <AnimalChooser animals={animals} onChange={(next) => setOptions({animals: next})} />
+        </Choice>
+        <Choice
+          icon={Users}
+          title="Extra dolls"
+          hint="Customers can add dolls and choose their size and main clothing colour."
+          on={Boolean(dolls)}
+          onSwitch={(on) => switchKind("addon", on, newDolls)}
+          opening={opening}
+          summary={dolls ? <>{formatCurrency(dolls.unitPriceIdr, "IDR")} or {formatCurrency((dolls.unitPriceUsdCents ?? 0) / 100, "USD")} each</> : null}
+        >
+          {dolls ? <DollSettings dolls={dolls} onChange={(next) => setKind("addon", [next])} /> : null}
+        </Choice>
+        {dolls || animals.mode !== "none" ? (
+          <Choice
+            icon={ListChecks}
+            title="Limit for each bag"
+            hint="Dolls and animals are counted together. Customers only see this if they try to add more."
+            on={dollLimit !== null}
+            onSwitch={(on) => setOptions({dollLimit: on ? STANDARD_DOLL_LIMIT : null})}
+            opening={opening}
+            summary={`Up to ${dollLimit ?? STANDARD_DOLL_LIMIT} added to one bag`}
+          >
+            <Stepper label="Most that can be added to one bag" value={dollLimit ?? STANDARD_DOLL_LIMIT} min={1} max={8} onChange={(next) => setOptions({dollLimit: next})} />
+          </Choice>
+        ) : null}
+      </Group>
     </div>
   );
 }

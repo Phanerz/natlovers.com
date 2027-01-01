@@ -21,7 +21,7 @@ import {
   normalizeColourKind,
   pickAddonImage
 } from "@/lib/addon-shared";
-import type {ResolvedLine} from "@/lib/product-options";
+import {dollLimitMessage, type ResolvedLine} from "@/lib/product-options";
 
 const DEFAULT_SETTINGS = {priceIdr: 180000, priceUsdCents: 1000, maxPerBag: 4};
 
@@ -106,12 +106,11 @@ export async function getAddonLibrary() {
 // Checks every pick against the live admin data and prices it at the flat
 // rate. Throws a plain message the checkout can show. Nothing the client sent
 // about names, colours or prices is believed.
-export async function resolveAddonPicks(picks: AddonPick[], allowed: "all" | string[] = "all"): Promise<AddonOrderLine[]> {
+export async function resolveAddonPicks(picks: AddonPick[], allowed: "all" | string[] = "all", limit?: number): Promise<AddonOrderLine[]> {
   if (!picks.length) return [];
   const settings = await getAddonSettings();
-  if (picks.length > settings.maxPerBag) {
-    throw new Error(`A bag can carry at most ${settings.maxPerBag} add-ons.`);
-  }
+  const most = limit ?? settings.maxPerBag;
+  if (picks.length > most) throw new Error(dollLimitMessage(most));
   const species = await getAddonSpecies(true);
   const bySpecies = new Map(species.map((entry) => [entry.id, entry]));
 

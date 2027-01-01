@@ -601,3 +601,22 @@ main.admin-shell .sku-input.is-wrong {
     grid-template-columns: 11.5rem;
   }
 }
+
+/* One choice's settings in a few words; a tap opens them. */
+main.admin-shell .choice-summary {
+  display: flex;
+  width: calc(100% - 2.25rem);
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.75rem 0 0 2.25rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--ad-soft);
+  font-size: 0.875rem;
+  text-align: left;
+  color: var(--ad-quiet);
+}
+main.admin-shell .choice-summary:hover {
+  color: var(--ad-ink);
+}

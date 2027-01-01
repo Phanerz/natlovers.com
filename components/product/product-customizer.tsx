@@ -1,7 +1,5 @@
 "use client";
 
-import {AddonPicker} from "@/components/product/addon-picker";
-import type {AddonCatalogue, AddonPick} from "@/lib/addon-shared";
 import {colourSwatchStyle, type ColourOption} from "@/lib/colour-library";
 
 // The product page's own customiser: base colour, handle colour and a
@@ -119,9 +117,6 @@ export function ProductCustomizer({
   hasPersonalisation,
   personalisationNote,
   onPersonalisationNoteChange,
-  addonCatalogue = null,
-  addonPicks = [],
-  onAddonPicksChange,
   onAddToBag,
   addToBagLabel = "Add to Bag",
   addToBagDisabled = false
@@ -130,9 +125,6 @@ export function ProductCustomizer({
   onAddToBag?: () => void;
   addToBagLabel?: string;
   addToBagDisabled?: boolean;
-  addonCatalogue?: AddonCatalogue | null;
-  addonPicks?: AddonPick[];
-  onAddonPicksChange?: (picks: AddonPick[]) => void;
   hasBaseColour: boolean;
   baseColourOptions: ColourOption[];
   baseColour: string | null;
@@ -174,10 +166,6 @@ export function ProductCustomizer({
           onHandleColourChange={onHandleColourChange}
         />
       </div>
-
-      {hasPersonalisation && addonCatalogue && onAddonPicksChange ? (
-        <AddonPicker catalogue={addonCatalogue} picks={addonPicks} onChange={onAddonPicksChange} />
-      ) : null}
 
       {hasPersonalisation ? <PersonalNote value={personalisationNote} onChange={onPersonalisationNoteChange} /> : null}
 

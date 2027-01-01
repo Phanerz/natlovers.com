@@ -10,6 +10,9 @@ import {optionAnswersSchema, resolvedLineSchema} from "@/lib/product-options";
 // this shape on a line.
 export const productSelectionSchema = z.object({
   kind: z.literal("productSelection"),
+  // The product photo the customer is ordering, by its address and its place among the photos. Both are
+  // checked against the product again when the order is placed.
+  photo: z.object({url: z.string().min(1).max(600), number: z.number().int().min(1).max(99)}).optional(),
   baseColour: z.string().trim().max(120).optional(),
   handleColour: z.string().trim().max(120).optional(),
   // A free-text note the customer writes for a product with Personalisation

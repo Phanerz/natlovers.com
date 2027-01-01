@@ -3,7 +3,7 @@
 import {createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState} from "react";
 import {usePathname, useRouter} from "next/navigation";
 import {useSession} from "next-auth/react";
-import {selectionExtras} from "@/lib/product-options";
+import {choosablePhotos, selectionExtras} from "@/lib/product-options";
 import type {ProductCard as ProductCardType} from "@/lib/data";
 import {CurrencyCode, Locale} from "@/lib/site";
 import {lineUnitPrice} from "@/lib/pricing";
@@ -79,6 +79,7 @@ function toProductCard(product: AdminProduct): ProductCardType {
     materials: product.materials,
     collection: "bags",
     customisation: product.customisation ?? null,
+    images: product.images,
     capGroup: product.capGroup,
     maxPerOrder: product.maxPerOrder,
     leadTimeWeeksMin: product.leadTimeWeeksMin,
@@ -224,6 +225,17 @@ export function StorefrontProvider({children}: {children: ReactNode}) {
     return products.find((product) => product.slug === slug);
   }
 
+  // A product whose photo has to be chosen goes to its own page for that, whatever button was pressed.
+  function sendToChoosePhoto(slug: string, config: CartConfig | null | undefined): boolean {
+    const product = products.find((entry) => entry.slug === slug);
+    const photos = choosablePhotos(product?.customisation, product?.images ?? []);
+    if (!photos || (config?.photo && photos.includes(config.photo.url))) return false;
+    setCheckoutDraft(null);
+    setCabinetOpen(false);
+    router.push(`/catalogue/${slug}#choose-photo`);
+    return true;
+  }
+
   function addToCart(slug: string, quantity = 1, config?: CartConfig | null) {
     if (status !== "authenticated") {
       router.push(`/login?callbackUrl=${encodeURIComponent(pathname || "/")}`);
@@ -235,6 +247,7 @@ export function StorefrontProvider({children}: {children: ReactNode}) {
     // A config passed explicitly (adding from the product page) replaces
     // whatever the line already had; re-adding with none leaves it as-is.
     const nextConfig = config !== undefined ? config : (existing?.config ?? null);
+    if (sendToChoosePhoto(slug, nextConfig)) return;
 
     const nextItems = existing
       ? cartItems.map((item) => (item.slug === slug ? {...item, quantity: nextQuantity, config: nextConfig} : item))
@@ -309,12 +322,13 @@ export function StorefrontProvider({children}: {children: ReactNode}) {
   }
 
   function startBankTransferForProduct(slug: string) {
+    if (sendToChoosePhoto(slug, null)) return;
     setCheckoutDraft({items: [{slug, quantity: 1, config: null}], direct: true});
     setCabinetOpen(true);
   }
 
   function startBankTransferForCart() {
-    if (!cartItems.length) {
+    if (!cartItems.length || cartItems.some((item) => sendToChoosePhoto(item.slug, item.config))) {
       return;
     }
 

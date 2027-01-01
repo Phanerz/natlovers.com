@@ -735,7 +735,7 @@ export function AddonsAdmin() {
       <section className="card space-y-4 p-5 sm:p-6">
         <div>
           <h2 className={titleClass}>Price and limit</h2>
-          <p className={helpClass}>One flat price for every add-on, whatever the animal or colour, and the most a single bag can carry.</p>
+          <p className={helpClass}>One price for every felted animal, whatever its kind or colour. The limit here is used by products that have no limit of their own.</p>
         </div>
         <form
           className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end"
@@ -764,7 +764,7 @@ export function AddonsAdmin() {
             </div>
           </label>
           <label className="block">
-            <span className={labelClass}>Most add-ons per bag</span>
+            <span className={labelClass}>Most animals per bag</span>
             <input className={`${fieldClass} mt-1`} inputMode="numeric" value={maxPerBag} onChange={(event) => setMaxPerBag(event.target.value)} />
           </label>
           <div className="flex items-center gap-3">

@@ -1,57 +1,49 @@
 "use client";
 
-import {useState} from "react";
+import {useState, type ReactNode} from "react";
 import {ArrowDown, Heart, Palette, Share2} from "lucide-react";
 import {Toast, ToastState} from "@/components/admin/toast";
-import {useStorefront} from "@/components/storefront-provider";
 import {useWishlist} from "@/components/use-wishlist";
 import {formatCurrency} from "@/lib/format";
 import {compareAtPrice, unitPrice} from "@/lib/pricing";
 import {useSitePreferences} from "@/components/site-preferences-provider";
-import type {ProductSelection} from "@/lib/product-selection";
 import type {AdminProduct} from "@/lib/admin-products";
 import {ProductSpecsPanel} from "@/components/product/product-specs-panel";
-import {isReadySoldOut, ProductAtelierNotes, useMonthFull} from "@/components/atelier/product-atelier-notes";
+import {ProductAtelierNotes} from "@/components/atelier/product-atelier-notes";
 import {copy} from "@/lib/atelier-copy";
 import {isReadyToShip, openOrderWeeks} from "@/lib/atelier-limits";
 
-// The colour/note selection is owned by ProductDetailView (the customiser sits
-// in the details section below); this column only carries it to the bag.
+// What the customer chooses is owned by ProductDetailView (the customiser sits in the details section
+// below), and so is adding it to the bag.
 export function ProductPurchasePanel({
   product,
-  selection,
   hasCustomisation,
+  outOfStock,
+  addToBag,
+  photoPicker = null,
   extra = 0
 }: {
   product: AdminProduct;
-  selection?: ProductSelection;
   hasCustomisation: boolean;
+  outOfStock: boolean;
+  addToBag: {label: string; disabled: boolean; onClick: () => void};
+  photoPicker?: ReactNode;
   // Options already added to the price, in the chosen currency.
   extra?: number;
 }) {
   const {currency, locale} = useSitePreferences();
-  const {addToCart} = useStorefront();
   const {isWishlisted, toggle: toggleWishlist} = useWishlist();
 
-  const [addedNotice, setAddedNotice] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
 
   const wishlisted = isWishlisted(product.slug);
 
-  const monthFull = useMonthFull(product);
-  const outOfStock = product.soldOut || (product.stock !== null && product.stock <= 0) || isReadySoldOut(product);
   const wait = openOrderWeeks(product.leadTimeWeeksMin, product.leadTimeWeeksMax);
   const stockLabel = outOfStock
     ? copy[locale].soldOut
     : isReadyToShip(product.fulfilmentType)
       ? copy[locale].readyToShip
       : copy[locale].openOrderShort(wait.min, wait.max);
-
-  function handleAddToBag() {
-    addToCart(product.slug, 1, selection ?? null);
-    setAddedNotice(true);
-    window.setTimeout(() => setAddedNotice(false), 2500);
-  }
 
   // Takes the shopper to the colours and personalisation card (or, failing that, the details).
   // Lands on the hairline above Product Details, a little clear of the sticky header, so the order note and the
@@ -101,6 +93,8 @@ export function ProductPurchasePanel({
 
       <ProductSpecsPanel product={product} outOfStock={outOfStock} stockLabel={stockLabel} locale={locale} />
 
+      {photoPicker}
+
       {hasCustomisation ? (
         <button type="button" className="pdp-personalise mt-4" onClick={scrollToCustomise}>
           <span className="pdp-personalise__icon" aria-hidden>
@@ -109,7 +103,9 @@ export function ProductPurchasePanel({
           <span className="pdp-personalise__text">
             <span className="pdp-personalise__title">Choose colours &amp; personalise</span>
             <span className="pdp-personalise__hint">
-              {product.hasPersonalisation ? "Pick your colours, add a felted friend or leave us a note" : "Pick the colours you would like"}
+              {product.hasPersonalisation && !photoPicker ? "Pick your colours, add a felted friend or leave us a note" : product.customisation?.enabled && (product.customisation.animals.mode !== "none" || product.customisation.fields.some((field) => field.kind === "addon"))
+                  ? "Pick your colours, and add dolls or animals"
+                  : "Pick the colours you would like"}
             </span>
           </span>
           <ArrowDown className="pdp-personalise__arrow h-5 w-5" aria-hidden />
@@ -144,11 +140,11 @@ export function ProductPurchasePanel({
       <div className="mt-auto pt-4">
         <button
           type="button"
-          onClick={handleAddToBag}
-          disabled={outOfStock || monthFull}
+          onClick={addToBag.onClick}
+          disabled={addToBag.disabled}
           className="liquid-glass-dark button-lift w-full rounded-full px-6 py-3 text-sm font-semibold text-sand-50 backdrop-blur-[14px] backdrop-saturate-[160%] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest-700"
         >
-          {outOfStock ? "Sold Out" : addedNotice ? "Added to Bag" : "Add to Bag"}
+          {addToBag.label}
         </button>
       </div>
 

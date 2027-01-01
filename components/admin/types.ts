@@ -1,5 +1,5 @@
 import {DEFAULT_PRODUCT_DESCRIPTION, SIGNATURE_BAG_DESCRIPTION, SIGNATURE_LINE} from "@/lib/default-description";
-import {EMPTY_PRODUCT_OPTIONS, hasCustomisation, type ProductOptions} from "@/lib/product-options";
+import {EMPTY_PRODUCT_OPTIONS, fullOptions, hasCustomisation, type ProductOptions} from "@/lib/product-options";
 import {
   AccessoryCategory,
   ShopHandle,
@@ -385,10 +385,7 @@ export function formFromProduct(product: AdminProduct): ProductFormState {
     handleColourOptions: upgradeLegacyColours(product.handleColourOptions),
     hasPersonalisation: product.hasPersonalisation,
     personalisationOptions: product.personalisationOptions,
-    // Products saved before felted animals existed have no `animals` entry yet.
-    customisation: product.customisation?.enabled
-      ? {...product.customisation, animals: product.customisation.animals ?? EMPTY_PRODUCT_OPTIONS.animals}
-      : {...EMPTY_PRODUCT_OPTIONS}
+    customisation: product.customisation?.enabled || product.customisation?.photoChoice ? fullOptions(product.customisation) : {...EMPTY_PRODUCT_OPTIONS}
   };
 }
 

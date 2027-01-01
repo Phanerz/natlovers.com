@@ -125,8 +125,11 @@ export function ProductGallery({
   images,
   name,
   tintHex,
-  zoomEnabled = true
+  zoomEnabled = true,
+  show = null
 }: {
+  // Brings one photo forward from outside, such as the one a customer chooses. A new object shows it again.
+  show?: {index: number} | null;
   images: string[];
   name: string;
   tintHex: string;
@@ -150,6 +153,13 @@ export function ProductGallery({
     if (!lightboxOpen) showInstantly(activeImage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lightboxOpen]);
+
+  useEffect(() => {
+    if (!show) return;
+    setActiveImage(show.index);
+    showInstantly(show.index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show]);
 
   useEffect(
     () => () => {

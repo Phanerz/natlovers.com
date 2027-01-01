@@ -6,7 +6,7 @@ import {AddressInput, createAddress, getDefaultAddress, updateAddress} from "@/l
 import {clearCart} from "@/lib/cart";
 import {db, orderItems, orders, products, users} from "@/lib/db";
 import type {CartConfig} from "@/lib/cart";
-import {allowedAnimals, resolveOptions, type ProductOptions} from "@/lib/product-options";
+import {addedDolls, allowedAnimals, choosablePhotos, dollLimit, dollLimitMessage, resolveOptions, type ProductOptions, type ResolvedLine} from "@/lib/product-options";
 import {addonOrderLineToResolved, getOrderAddons, resolveAddonPicks, saveOrderItemAddons, type OrderAddonRow} from "@/lib/addons";
 import type {AddonOrderLine} from "@/lib/addon-shared";
 import {lineExtrasTotal, unitPrice} from "@/lib/pricing";
@@ -340,7 +340,7 @@ async function placeOrder(
     const definition = product.customisation as ProductOptions | null;
     let config = requested.config ?? null;
     let unitPriceIdr = product.priceIdr;
-    let optionLines: {extraIdr: number}[] = [];
+    let optionLines: ResolvedLine[] = [];
     let addons: AddonOrderLine[] = [];
     if (config && "kind" in config && config.kind === "productSelection") {
       if (config.custom && definition?.enabled) {
@@ -363,13 +363,23 @@ async function placeOrder(
       // Offered only when this product's custom options switch felted animals on.
       const allowed = allowedAnimals(definition);
       if (allowed && picks?.length) {
-        addons = await resolveAddonPicks(picks, allowed);
+        addons = await resolveAddonPicks(picks, allowed, definition?.dollLimit ?? undefined);
         config = {...withoutAddons, addons: picks, addonLines: addons.map(addonOrderLineToResolved)};
         unitPriceIdr += addons.reduce((sum, line) => sum + line.priceIdr, 0);
       } else {
         config = withoutAddons;
       }
+      // Dolls and animals share one limit. The page already stops at it; this is for a changed request.
+      const limit = dollLimit(definition, Number.POSITIVE_INFINITY);
+      if (addedDolls(definition, config.custom?.answers) + addons.length > limit) throw new OrderInputError(dollLimitMessage(limit));
     }
+    // Which of the product's photos was chosen: it must be one of them, and is numbered here.
+    const photos = choosablePhotos(definition, product.images ?? []);
+    const {photo: asked, ...withoutPhoto} = config ?? {kind: "productSelection" as const};
+    const photoIndex = photos && asked ? photos.indexOf(asked.url) : -1;
+    if (photos && photoIndex < 0) throw new OrderInputError(`Please choose a photo of ${product.name} on its page before ordering.`);
+    if (photos) config = {...withoutPhoto, photo: {url: photos[photoIndex], number: photoIndex + 1}};
+    else if (config && asked) config = withoutPhoto;
     // A dollar order is charged the product's own fixed dollar price plus its options in dollars,
     // never a converted rupiah amount. The rupiah list price is kept alongside for reference.
     const priced = {priceIdr: product.priceIdr, priceUsdCents: product.priceUsdCents};
@@ -390,7 +400,7 @@ async function placeOrder(
       group: resolveCapGroup(product.capGroup, product.productType),
       ownMaxPerOrder: product.maxPerOrder,
       fulfilmentType: isReadyToShip(product.fulfilmentType) ? "ready_to_ship" : null,
-      imageUrl: product.images?.[0] ?? null,
+      imageUrl: config?.photo?.url ?? product.images?.[0] ?? null,
       shortDescription: product.shortDescription?.trim() || null,
       baseColourHex: colourHex(product.baseColourOptions, config?.baseColour),
       handleColourHex: colourHex(product.handleColourOptions, config?.handleColour)

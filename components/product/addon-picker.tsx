@@ -16,7 +16,7 @@ import {
   type AddonSpeciesView
 } from "@/lib/addon-shared";
 import {formatCurrency} from "@/lib/format";
-import {ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGE_MB} from "@/lib/upload-limits";
+import {uploadPhotos, uploadProblem} from "@/components/product/upload-photos";
 
 // The felted-animal add-ons inside Make it yours, folded into one dropdown so the
 // note stays short. Built for a customer who may find small controls hard: one
@@ -26,30 +26,6 @@ import {ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGE_MB} from "@/lib/upload-
 // Flat cream card, no glass.
 
 const MAX_PHOTOS = 3;
-const MAX_EDGE = 1800;
-
-// Scales a photo down to at most 1800px on its long edge and saves it as JPEG.
-// Returns null when the file cannot be read as a picture at all.
-async function shrinkPhoto(file: File): Promise<File | null> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) return file;
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
-    if (!blob) return file;
-    return new File([blob], `${file.name.replace(/\.[^.]+$/, "") || "photo"}.jpg`, {type: "image/jpeg"});
-  } catch {
-    // Not decodable here: send the original only if the server would accept it.
-    return ACCEPTED_IMAGE_TYPES.includes(file.type as (typeof ACCEPTED_IMAGE_TYPES)[number]) ? file : null;
-  }
-}
-
 function SpeciesPhoto({species, poseId, colourId, className = ""}: {species: AddonSpeciesView; poseId: string | null; colourId: string | null; className?: string}) {
   const image = pickAddonImage(species, poseId, colourId);
   if (!image) {
@@ -114,11 +90,16 @@ function ColourChoice({species, selectedId, onPick}: {species: AddonSpeciesView;
 export function AddonPicker({
   catalogue,
   picks,
-  onChange
+  onChange,
+  room,
+  limitText
 }: {
   catalogue: AddonCatalogue;
   picks: AddonPick[];
   onChange: (picks: AddonPick[]) => void;
+  // How many more dolls and animals this bag can take. Said only to someone who tries to add one too many.
+  room: number;
+  limitText: string;
 }) {
   const {currency} = useSitePreferences();
   const [expanded, setExpanded] = useState(false);
@@ -133,7 +114,7 @@ export function AddonPicker({
   const priceText = formatCurrency(price, currency);
   const bySpecies = new Map(catalogue.species.map((species) => [species.id, species]));
   const open = openId ? bySpecies.get(openId) ?? null : null;
-  const full = picks.length >= catalogue.maxPerBag;
+  const [refused, setRefused] = useState(false);
   const photos = draft?.images ?? [];
 
   // Bring the panel into view when an animal is chosen, so on a phone it is never
@@ -155,7 +136,9 @@ export function AddonPicker({
   }
 
   function add() {
-    if (!draft || full) return;
+    if (!draft) return;
+    if (room <= 0) return setRefused(true);
+    setRefused(false);
     onChange([...picks, draft]);
     close();
   }
@@ -167,24 +150,10 @@ export function AddonPicker({
     setUploading(true);
     setUploadError(null);
     try {
-      // Phone photos are large; shrinking them first keeps the upload quick and
-      // well inside the server's request limit.
-      const prepared: File[] = [];
-      for (const file of chosen) {
-        const small = await shrinkPhoto(file);
-        if (!small) throw new Error(`"${file.name}" is not a photo we can use. Please choose a JPG, PNG or WebP picture.`);
-        if (small.size > MAX_IMAGE_BYTES) throw new Error(`"${file.name}" is bigger than ${MAX_IMAGE_MB}MB. Please choose a smaller photo.`);
-        prepared.push(small);
-      }
-      const form = new FormData();
-      prepared.forEach((file) => form.append("files", file));
-      const response = await fetch("/api/product-options/upload", {method: "POST", body: form});
-      const body = (await response.json().catch(() => ({}))) as {urls?: string[]; error?: string};
-      if (!response.ok || !body.urls) throw new Error(body.error ?? "We could not upload your photo. Please try again.");
-      const urls = body.urls;
+      const urls = await uploadPhotos(chosen);
       setDraft((current) => (current ? {...current, images: [...(current.images ?? []), ...urls].slice(0, MAX_PHOTOS)} : current));
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : "We could not upload your photo. Please try again.");
+      setUploadError(uploadProblem(error));
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -314,7 +283,7 @@ export function AddonPicker({
               </div>
 
               <div className="addon-actions">
-                <button type="button" className="addon-btn addon-btn-primary" onClick={add} disabled={full || uploading}>
+                <button type="button" className="addon-btn addon-btn-primary" onClick={add} disabled={uploading}>
                   <Plus aria-hidden className="h-5 w-5" strokeWidth={2.5} />
                   Add this {open.name.toLowerCase()} ({priceText})
                 </button>
@@ -322,7 +291,7 @@ export function AddonPicker({
                   Not now
                 </button>
               </div>
-              {full ? <p className="addon-warn">A bag can carry up to {catalogue.maxPerBag} friends. Remove one to add another.</p> : null}
+              {refused && room <= 0 ? <p role="alert" className="addon-warn">{limitText}</p> : null}
             </section>
           ) : null}
 

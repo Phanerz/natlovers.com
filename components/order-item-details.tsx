@@ -38,7 +38,7 @@ export function OrderItemDetails({
           {lines.map((line, index) => (
             <li key={`${line.label}-${index}`}>
               <span className="font-semibold">{line.label}:</span> {line.value}
-              {line.extraIdr > 0 ? <span className="opacity-70"> (+{formatMoney(line.extraIdr)})</span> : null}
+              {line.extraIdr > 0 ? <span className="opacity-70"> (+{currency === "USD" && line.extraUsdCents !== undefined ? formatCurrency(line.extraUsdCents / 100, "USD") : formatMoney(line.extraIdr)})</span> : null}
               {line.images?.length ? (
                 <span className="mt-1 flex flex-wrap gap-1.5">
                   {line.images.map((url) => (

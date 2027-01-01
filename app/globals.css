@@ -9953,3 +9953,102 @@ html.scroll-locked .home-main {
     transition: none;
   }
 }
+
+/* Choosing one of a product's photos, in the buying column. */
+.photo-pick {
+  margin-top: 1.25rem;
+  scroll-margin-top: calc(var(--header-height) + 1rem);
+}
+.photo-pick-title {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  color: var(--pdp-ink);
+}
+.photo-pick-value,
+.photo-pick-label {
+  font-size: 0.875rem;
+  color: var(--pdp-soft);
+}
+.photo-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--narrow), minmax(0, 6.5rem));
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+@media (min-width: 640px) {
+  .photo-pick-grid {
+    grid-template-columns: repeat(var(--wide), minmax(0, 6.5rem));
+  }
+}
+.photo-pick-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #efe8d6;
+  box-shadow: 0 0 0 1px var(--pdp-line);
+  transition: box-shadow 200ms ease, transform 200ms ease;
+}
+.photo-pick-tile:hover {
+  box-shadow: 0 0 0 1.5px var(--pdp-ink);
+}
+.photo-pick-tile:active {
+  transform: scale(0.97);
+}
+.photo-pick-tile[aria-checked="true"] {
+  box-shadow: 0 0 0 3px var(--pdp-ink);
+}
+.photo-pick-tile:focus-visible {
+  outline: 2px solid var(--pdp-ink);
+  outline-offset: 4px;
+}
+.photo-pick-number {
+  position: absolute;
+  bottom: 0.35rem;
+  left: 0.35rem;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  border-radius: 9999px;
+  background: rgba(255, 253, 246, 0.92);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #1f2a1c;
+}
+.photo-pick-tile[aria-checked="true"] .photo-pick-number {
+  background: #1f3a24;
+  color: #fffdf6;
+}
+.photo-pick-missing {
+  margin-top: 0.7rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #a4402b;
+}
+.dark .photo-pick-missing {
+  color: #f0997f;
+}
+.photo-pick-note {
+  margin-top: 0.4rem;
+  padding: 0.65rem 0.9rem;
+}
+.doll-photo-add {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.95rem;
+  color: var(--pdp-soft);
+}
+.doll-photo-add:hover {
+  color: var(--pdp-ink);
+}
+.doll-limit {
+  margin-top: 0.8rem;
+  font-weight: 600;
+  color: var(--pdp-ink);
+}

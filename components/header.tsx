@@ -401,6 +401,7 @@ export function Header() {
       const extras = selectionExtras(product.customisation, item.config);
       return {
         ...product,
+        imageUrl: item.config?.photo?.url ?? product.imageUrl,
         price: lineUnitPrice(product, extras.lines, currency),
         details: [...basicChoiceLines(item.config), ...extras.lines].map((line) => ({...line, extra: lineExtraAmount(product, line, currency)})),
         quantity: item.quantity,
@@ -420,6 +421,7 @@ export function Header() {
         const extras = selectionExtras(product.customisation, item.config);
         return {
           ...product,
+          imageUrl: item.config?.photo?.url ?? product.imageUrl,
           price: lineUnitPrice(product, extras.lines, currency),
           details: [...basicChoiceLines(item.config), ...extras.lines].map((line) => ({...line, extra: lineExtraAmount(product, line, currency)})),
           quantity: item.quantity,
