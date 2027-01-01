@@ -4,6 +4,7 @@ import {Money, OrderTotal} from "@/components/money";
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {ChevronLeft, Mail, MapPin, MessageCircle} from "lucide-react";
+import {toWhatsAppLink} from "@/lib/contact";
 import {getCustomerDetail} from "@/lib/customers";
 import {orderStatusLabels} from "@/lib/order-status";
 
@@ -17,13 +18,6 @@ function formatDate(iso: string) {
 
 function formatMonthYear(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", {month: "long", year: "numeric"});
-}
-
-function toWhatsAppLink(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  const withoutLeadingZero = digits.startsWith("0") ? digits.slice(1) : digits;
-  const withCountryCode = withoutLeadingZero.startsWith("62") ? withoutLeadingZero : `62${withoutLeadingZero}`;
-  return `https://wa.me/${withCountryCode}`;
 }
 
 const statusBadgeStyles: Record<string, string> = {

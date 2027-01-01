@@ -6,6 +6,7 @@ import {CookieBanner} from "@/components/consent/cookie-banner";
 import {LocationModal} from "@/components/consent/location-modal";
 import {PreferencesModal} from "@/components/consent/preferences-modal";
 import {useSitePreferences} from "@/components/site-preferences-provider";
+import {useWhatsAppNeeded} from "@/components/whatsapp-gate";
 import {countryName} from "@/lib/countries";
 import {
   ConsentPreferences,
@@ -67,6 +68,8 @@ export function CookieConsent() {
   const [detected, setDetected] = useState<string | null>(null);
   const [initialRegion, setInitialRegion] = useState<{country: string; currency: CurrencyCode} | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // One question at a time: these wait until a new account has given its WhatsApp number.
+  const waiting = useWhatsAppNeeded();
   const started = useRef(false);
   const setRegionRef = useRef(setRegion);
   setRegionRef.current = setRegion;
@@ -157,7 +160,7 @@ export function CookieConsent() {
 
   return (
     <>
-      {bannerOpen && !prefsOpen && !regionOpen ? (
+      {bannerOpen && !waiting && !prefsOpen && !regionOpen ? (
         <CookieBanner
           onManage={() => setPrefsOpen(true)}
           onAcceptAll={() => answer({analytics: true, marketing: true})}
@@ -167,9 +170,9 @@ export function CookieConsent() {
 
       <PreferencesModal open={prefsOpen} current={consent} onSave={answer} onClose={() => setPrefsOpen(false)} />
 
-      <LocationModal open={regionOpen} detected={detected} initial={initialRegion} onSave={saveRegion} onClose={closeRegion} />
+      <LocationModal open={regionOpen && !waiting} detected={detected} initial={initialRegion} onSave={saveRegion} onClose={closeRegion} />
 
-      {notice && !regionOpen ? (
+      {notice && !waiting && !regionOpen ? (
         <div className="nlc-notice" role="status" aria-live="polite">
           <p className="nlc-notice__text">
             It looks like you are in <strong>{countryName(notice.country)}</strong> now. Would you like prices in{" "}

@@ -8780,7 +8780,7 @@ html.scroll-locked .home-main {
 .nlc-banner a:focus-visible,
 .nlc-dialog button:focus-visible,
 .nlc-dialog a:focus-visible,
-.nlc-dialog input:focus-visible,
+.nlc-dialog input:not(.PhoneInputInput):focus-visible,
 .nlc-notice button:focus-visible,
 .nlc-currency input:focus-visible + .nlc-currency__face {
   outline: 3px solid var(--pop-ink);
@@ -8874,6 +8874,14 @@ html.scroll-locked .home-main {
   line-height: 1.55;
   color: var(--pop-text);
   text-wrap: pretty;
+}
+.nlc-error {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: #b3261e;
+}
+.dark .nlc-error {
+  color: #ff8378;
 }
 .nlc-fine {
   margin-top: 0.9rem;

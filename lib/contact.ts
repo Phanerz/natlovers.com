@@ -5,12 +5,10 @@
 // Indonesian numbers are stored however the customer typed them  -  with
 // spaces, with a leading 0, sometimes already in +62 form. wa.me accepts
 // only digits in international format, so normalising is what makes a saved
-// phone number actually clickable.
+// phone number actually clickable. A number saved with its own country code
+// keeps it, so customers abroad are reached too.
 export function toWhatsAppLink(phone: string, message?: string): string {
-  const digits = phone.replace(/\D/g, "");
-  const withoutLeadingZero = digits.startsWith("0") ? digits.slice(1) : digits;
-  const withCountryCode = withoutLeadingZero.startsWith("62") ? withoutLeadingZero : `62${withoutLeadingZero}`;
-  const base = `https://wa.me/${withCountryCode}`;
+  const base = `https://wa.me/${phoneForInput(phone).slice(1)}`;
   return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
 
@@ -21,7 +19,7 @@ export function toWhatsAppLink(phone: string, message?: string): string {
 export function phoneForInput(value: string | null | undefined): string {
   const raw = (value ?? "").trim();
   if (!raw) return "";
-  const digits = raw.replace(/D/g, "");
+  const digits = raw.replace(/\D/g, "");
   if (!digits) return "";
   if (raw.startsWith("+")) return `+${digits}`;
   if (digits.startsWith("00")) return `+${digits.slice(2)}`;

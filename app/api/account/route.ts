@@ -1,4 +1,5 @@
 import {NextRequest, NextResponse} from "next/server";
+import {ZodError} from "zod";
 import {getAccountProfile, updateAccountProfile, updateAdminWidgets} from "@/lib/account";
 import {sanitizeWidgetKeys} from "@/lib/admin-widgets";
 import {getSession, isAdminEmail} from "@/lib/auth";
@@ -61,7 +62,7 @@ export async function PATCH(request: NextRequest) {
     const profile = await updateAccountProfile(userId, body);
     return NextResponse.json(profile);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not update account.";
+    const message = error instanceof ZodError ? error.issues[0].message : error instanceof Error ? error.message : "Could not update account.";
     return NextResponse.json({error: message}, {status: 400});
   }
 }

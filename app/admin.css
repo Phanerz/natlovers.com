@@ -281,9 +281,14 @@ main.admin-shell :is(.glass-btn-primary, .glass-btn-secondary, .glass-icon-btn):
   height: 2.25rem;
   font-size: 0.75rem;
 }
+/* The quantity and the wait are the same size and share one layout: equal ends, and the value in the exact middle. */
+.qty-stepper,
+.wait-select {
+  width: 12rem;
+}
 .qty-stepper {
   display: inline-grid;
-  grid-template-columns: 2.5rem 3rem 2.5rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
   height: 2.75rem;
   align-items: center;
   overflow: hidden;
@@ -303,6 +308,8 @@ main.admin-shell :is(.glass-btn-primary, .glass-btn-secondary, .glass-icon-btn):
 }
 .qty-stepper input {
   width: 100%;
+  min-width: 0;
+  padding: 0;
   background: transparent;
   text-align: center;
   font-size: 1rem;
@@ -312,41 +319,44 @@ main.admin-shell :is(.glass-btn-primary, .glass-btn-secondary, .glass-icon-btn):
 }
 .availability-cell {
   display: inline-grid;
-  grid-template-columns: 12.5rem 8.25rem;
+  grid-template-columns: 12.5rem 9rem;
   align-items: center;
   gap: 0.75rem;
 }
+.availability-cell :is(.qty-stepper, .wait-select) {
+  width: 100%;
+}
 .availability-cell .qty-stepper {
-  grid-template-columns: 2rem 2.75rem 2rem;
+  grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
   height: 2.25rem;
 }
 .availability-cell .qty-stepper input {
   font-size: 0.875rem;
 }
-.wait-select {
-  width: 12rem;
+/* A short dropdown: the value and its arrow sit together in the middle of the pill. */
+.pill-select button[aria-haspopup] {
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0 0.75rem;
 }
-.availability-cell .wait-select {
-  width: 8.25rem;
+.pill-select button[aria-haspopup] > span {
+  flex: 0 1 auto;
+  padding: 0;
 }
 .availability-cell .wait-select button[aria-haspopup] {
   height: 2.25rem;
-  padding: 0 0.7rem 0 0.9rem;
   font-size: 0.8125rem;
 }
 @media (max-width: 767px) {
   .availability-cell {
     display: grid;
     width: 100%;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 8.5rem;
   }
   .availability-cell .glass-switch.is-small,
   .availability-cell .wait-select button[aria-haspopup],
   .availability-cell .qty-stepper {
     height: 2.5rem;
-  }
-  .availability-cell .qty-stepper {
-    grid-template-columns: 2.25rem 2.25rem 2.25rem;
   }
 }
 
@@ -527,9 +537,6 @@ main.admin-shell .rte,
   .availability-cell {
     grid-template-columns: minmax(0, 1fr);
   }
-  .availability-cell .wait-select {
-    width: 100%;
-  }
 }
 
 main.admin-shell .sku-input.is-wrong {
@@ -537,4 +544,24 @@ main.admin-shell .sku-input.is-wrong {
 }
 .dark main.admin-shell .sku-input.is-wrong {
   border-color: #ff8378;
+}
+
+/* A tablet: everything in a product's row stays in view, the edit and delete buttons included. */
+@media (min-width: 768px) and (max-width: 899px), (min-width: 1024px) and (max-width: 1199px) {
+  main.admin-shell .product-table {
+    min-width: 0;
+  }
+  main.admin-shell .product-table :is(th, td):not(:last-child) {
+    padding-right: 0.5rem;
+  }
+  .product-table td[data-stack="lead"] > div {
+    gap: 0.625rem;
+  }
+  .product-table td[data-stack="lead"] > div > div:first-child {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .product-table .availability-cell {
+    grid-template-columns: 11.5rem;
+  }
 }

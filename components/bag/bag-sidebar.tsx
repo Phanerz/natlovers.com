@@ -114,7 +114,7 @@ export function BagSidebar({
   const lang: Lang = locale;
   const t = bagCopy[lang];
   const route = paymentRouteFor(currency);
-  const {data: session} = useSession();
+  const {data: session, update: refreshSession} = useSession();
   const {limitHit, dismissLimitHit, availability, resolveProduct} = useStorefront();
 
   const [step, setStep] = useState<Step>(initialStep);
@@ -155,8 +155,8 @@ export function BagSidebar({
             postalCode: found.postalCode,
             country: found.country
           });
-        } else if (session?.user?.name) {
-          setAddress((current) => ({...current, recipientName: session.user?.name ?? ""}));
+        } else if (session?.user) {
+          setAddress((current) => ({...current, recipientName: session.user?.name ?? "", phone: session.user?.whatsapp ?? ""}));
         }
       })
       .catch(() => undefined)
@@ -262,6 +262,8 @@ export function BagSidebar({
         setOrderLimit({violation: payload.violation as LimitViolation, nextMonth: payload.nextMonth ?? 1});
         return;
       }
+      // The number is missing after all: reading the account again brings up the step that asks for it.
+      if (payload?.code === "whatsapp_required") void refreshSession();
       setServerError(typeof payload?.error === "string" ? payload.error : atelierCopy[lang].orderFailed);
     } catch {
       // The request may or may not have arrived: keep the key, so trying again cannot make a second order.

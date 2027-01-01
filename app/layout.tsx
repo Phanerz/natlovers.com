@@ -19,6 +19,7 @@ import {HeaderFallback} from "@/components/header-fallback";
 import {SitePreferencesProvider} from "@/components/site-preferences-provider";
 import {StorefrontProvider} from "@/components/storefront-provider";
 import {ThemeProvider} from "@/components/theme-provider";
+import {WhatsAppGate} from "@/components/whatsapp-gate";
 
 export const metadata = {
   title: "Natlovers",
@@ -61,6 +62,10 @@ export default function RootLayout({children}: {children: ReactNode}) {
                 {/* The cookie notice and location check: shown once per new device. */}
                 <ErrorBoundary fallback={null}>
                   <CookieConsent />
+                </ErrorBoundary>
+                {/* Every account gives a WhatsApp number, straight after its first sign-in. */}
+                <ErrorBoundary fallback={null}>
+                  <WhatsAppGate />
                 </ErrorBoundary>
               </StorefrontProvider>
             </SitePreferencesProvider>

@@ -75,6 +75,11 @@ export async function POST(request: NextRequest) {
   // currency is the fallback.
   const lang: Lang = body?.lang === "id" || body?.lang === "en" ? body.lang : langForCurrency(currency);
 
+  // No order without a WhatsApp number on the account. The page asks for it at sign-in; this is the rule itself.
+  if (!session.user?.whatsapp) {
+    return NextResponse.json({error: copy[lang].whatsappRequired, code: "whatsapp_required"}, {status: 403});
+  }
+
   // Whole numbers only. Anything else gets a calm message, never a database error. How many is too
   // many for a product is decided by its limit, below, inside the order itself.
   if (!items.every((item: {quantity: unknown}) => isWholeQuantity(item.quantity))) {

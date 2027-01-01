@@ -8,6 +8,8 @@ declare module "next-auth" {
       email?: string | null;
       image?: string | null;
       role?: string;
+      // The account's WhatsApp number in international form, or null while there is none.
+      whatsapp?: string | null;
     };
   }
 }

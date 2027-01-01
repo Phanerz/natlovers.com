@@ -30,7 +30,9 @@ import {useRefreshOnReturn} from "@/components/use-refresh-on-return";
 import {useMoney} from "@/components/money";
 import {useSitePreferences} from "@/components/site-preferences-provider";
 import {useContact} from "@/components/use-contact";
+import {phoneForInput} from "@/lib/contact";
 import {whatsappLink} from "@/lib/studio-contact";
+import {whatsappNumber} from "@/lib/whatsapp-number";
 import {ThemeToggle} from "@/components/theme-toggle";
 import {formatCurrency} from "@/lib/format";
 import {unitPrice} from "@/lib/pricing";
@@ -104,7 +106,7 @@ function AdminTelemetryRow({
 
 function AccountContent() {
   const contact = useContact();
-  const {data: session, status} = useSession();
+  const {data: session, status, update: refreshSession} = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
   const {locale, currency, setLocale, setCurrency} = useSitePreferences();
@@ -114,6 +116,7 @@ function AccountContent() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [orders, setOrders] = useState<OrderView[] | null>(null);
   const [wishlistProducts, setWishlistProducts] = useState<AdminProduct[] | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -149,7 +152,7 @@ function AccountContent() {
           } | null
         ) => {
           if (!cancelled && data) {
-            setForm({name: data.name ?? "", phone: data.phone ?? ""});
+            setForm({name: data.name ?? "", phone: phoneForInput(data.phone)});
             setIsAdmin(Boolean(data.isAdmin));
             setAdminTelemetry(data.adminTelemetry ?? null);
             setAdminStats(data.adminStats ?? null);
@@ -227,8 +230,14 @@ function AccountContent() {
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
-    setSaving(true);
     setSaved(false);
+    if (!whatsappNumber(form.phone)) {
+      setSaveError("Please enter a valid WhatsApp number.");
+      document.getElementById("profile-phone")?.focus();
+      return;
+    }
+    setSaveError(null);
+    setSaving(true);
     try {
       const response = await fetch("/api/account", {
         method: "PATCH",
@@ -238,7 +247,12 @@ function AccountContent() {
       if (response.ok) {
         setSaved(true);
         window.setTimeout(() => setSaved(false), 2500);
+      } else {
+        const data = await response.json().catch(() => null);
+        setSaveError(data?.error ?? "Your changes were not saved. Please try again.");
       }
+    } catch {
+      setSaveError("Your changes were not saved. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -337,7 +351,7 @@ function AccountContent() {
               <ThemeToggle />
 
               <div className="grid gap-8 lg:grid-cols-2">
-                <form onSubmit={handleSave} className="space-y-6">
+                <form onSubmit={handleSave} noValidate className="space-y-6">
                   <h2 className="font-display text-2xl text-forest-900">Profile information</h2>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="space-y-1.5 text-sm text-forest-700">
@@ -357,11 +371,12 @@ function AccountContent() {
                       />
                     </label>
                     <label htmlFor="profile-phone" className="space-y-1.5 text-sm text-forest-700 sm:col-span-2">
-                      <span className="text-xs font-medium uppercase tracking-[0.14em] text-forest-500">Phone number</span>
+                      <span className="text-xs font-medium uppercase tracking-[0.14em] text-forest-500">WhatsApp number (required)</span>
                       <PhoneInput
                         id="profile-phone"
                         value={form.phone}
                         onChange={(value) => setForm((current) => ({...current, phone: value}))}
+                        required
                       />
                     </label>
                   </div>
@@ -375,6 +390,7 @@ function AccountContent() {
                       {saving ? "Saving..." : "Save changes"}
                     </button>
                     {saved ? <span className="text-sm text-forest-600">Saved.</span> : null}
+                    {saveError ? <span role="alert" className="text-sm text-[#a4402b]">{saveError}</span> : null}
                   </div>
                 </form>
 

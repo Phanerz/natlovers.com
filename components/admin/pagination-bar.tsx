@@ -33,8 +33,8 @@ export function PaginationBar({
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e7ddc6] pt-4">
       <div className="flex items-center gap-2.5 text-sm text-forest-600">
         Show
-        <div className="w-20">
-          <Dropdown label="Rows per page" options={PAGE_SIZE_OPTIONS.map((size) => ({value: String(size), label: String(size)}))} value={String(pageSize)} onChange={(value) => onPageSizeChange(Number(value) as PageSize)} />
+        <div className="pill-select w-28">
+          <Dropdown label="Rows per page" align="center" options={PAGE_SIZE_OPTIONS.map((size) => ({value: String(size), label: String(size)}))} value={String(pageSize)} onChange={(value) => onPageSizeChange(Number(value) as PageSize)} />
         </div>
         <span>of {totalItems}</span>
       </div>

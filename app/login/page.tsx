@@ -66,7 +66,7 @@ function LoginForm() {
               Sign In
             </h1>
             <p className="mt-4 text-base leading-7 text-forest-700">
-              Enter your email and we&rsquo;ll send you a one-time link, no password needed.
+              Enter your email and we&rsquo;ll send you a one-time link, no password needed. A WhatsApp number is required to complete a new account.
             </p>
           </div>
 

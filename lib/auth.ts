@@ -12,6 +12,7 @@ import {emailFrom, emailReplyTo, siteUrl} from "@/lib/email";
 import {buildSignIn} from "@/lib/email-templates";
 import {getContactSettings} from "@/lib/site-content";
 import {INACTIVE_DAYS} from "@/lib/inactivity-rules";
+import {whatsappNumber} from "@/lib/whatsapp-number";
 
 function getAdminEmails(): string[] {
   return (process.env.ADMIN_EMAILS ?? "")
@@ -131,6 +132,8 @@ export const authOptions: NextAuthOptions = {
     async session({session, user}) {
       if (session.user) {
         session.user.id = user.id;
+        // The adapter reads the whole user row, so this costs no extra query.
+        session.user.whatsapp = whatsappNumber((user as {phone?: string | null}).phone);
       }
       return session;
     }

@@ -23,9 +23,10 @@ export function WaitSelect({label, value, onChange}: {label: string; value: Week
   const listed = WAITS.some((wait) => weeksKey(wait) === weeksKey(value));
   const waits = listed ? WAITS : [...WAITS.slice(0, -1), value].sort((a, b) => a.min - b.min || a.max - b.max);
   return (
-    <div className="wait-select">
+    <div className="wait-select pill-select">
       <Dropdown
         label={label}
+        align="center"
         value={weeksKey(value)}
         options={waits.map((wait) => ({value: weeksKey(wait), label: weeksLabel(wait), note: wait.min === OPEN_ORDER_WEEKS && wait.max === OPEN_ORDER_WEEKS ? "Standard" : undefined}))}
         onChange={(key) => {

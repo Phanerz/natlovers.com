@@ -2,6 +2,7 @@ import {eq} from "drizzle-orm";
 import {z} from "zod";
 import {db, users} from "@/lib/db";
 import {WidgetKey, sanitizeWidgetKeys} from "@/lib/admin-widgets";
+import {whatsappNumber} from "@/lib/whatsapp-number";
 
 export type AccountProfile = {
   name: string | null;
@@ -17,9 +18,21 @@ export type AccountProfile = {
   adminWidgets: string[] | null;
 };
 
+export const WHATSAPP_REQUIRED = "Please enter a valid WhatsApp number.";
+
 const updateSchema = z.object({
   name: z.string().trim().min(1, "Name is required.").max(120).optional(),
-  phone: z.string().trim().max(40).optional(),
+  // Required of every account: it can be changed, never emptied. Stored in international form.
+  phone: z
+    .string()
+    .max(40)
+    .transform((value, ctx) => {
+      const number = whatsappNumber(value);
+      if (number) return number;
+      ctx.addIssue({code: z.ZodIssueCode.custom, message: WHATSAPP_REQUIRED});
+      return z.NEVER;
+    })
+    .optional(),
   bio: z.string().trim().max(500).optional()
 });
 
@@ -39,7 +52,7 @@ export async function updateAccountProfile(userId: string, body: unknown): Promi
     .update(users)
     .set({
       ...(parsed.name !== undefined ? {name: parsed.name} : {}),
-      ...(parsed.phone !== undefined ? {phone: parsed.phone || null} : {}),
+      ...(parsed.phone !== undefined ? {phone: parsed.phone} : {}),
       ...(parsed.bio !== undefined ? {bio: parsed.bio || null} : {})
     })
     .where(eq(users.id, userId))

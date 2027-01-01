@@ -4,7 +4,7 @@ export const LEGAL = {
   address: "Jl. Tata Bumi Selatan No.107, Banyuraden, Gamping, Sleman, Yogyakarta, Indonesia",
   // Update this date whenever the wording of any legal page changes. The email address and
   // WhatsApp numbers are not here: they are set in the admin panel (Contact Details).
-  updated: "7 November 2026"
+  updated: "1 January 2027"
 } as const;
 
 export const LEGAL_LINKS = [

@@ -2,6 +2,7 @@
 
 import {getCountryCallingCode} from "react-phone-number-input";
 import PhoneInputPrimitive from "react-phone-number-input";
+import {isSupportedCountry} from "react-phone-number-input";
 import type {Country} from "react-phone-number-input";
 import baseLabels from "react-phone-number-input/locale/en.json";
 import "react-phone-number-input/style.css";
@@ -36,18 +37,21 @@ export function PhoneInput({
   onChange,
   required,
   compact,
+  country,
   id
 }: {
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
   compact?: boolean;
+  // The country to start from while no number has been typed. Indonesia unless told otherwise.
+  country?: string | null;
   id?: string;
 }) {
   return (
     <PhoneInputPrimitive
       id={id}
-      defaultCountry={DEFAULT_COUNTRY}
+      defaultCountry={country && isSupportedCountry(country) ? country : DEFAULT_COUNTRY}
       value={value}
       onChange={(next) => onChange(next ?? "")}
       required={required}

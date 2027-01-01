@@ -4,20 +4,11 @@ import Image from "next/image";
 import {useRouter} from "next/navigation";
 import {useMemo, useState} from "react";
 import {Mail, MessageCircle, Search} from "lucide-react";
+import {toWhatsAppLink} from "@/lib/contact";
 import {CustomerListRow} from "@/lib/customers";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
-}
-
-// Strips everything but digits, drops a leading trunk "0", and makes sure
-// the Indonesian country code is present exactly once  -  handles numbers
-// saved as "0812...", "62812...", or "+62 812...." alike.
-function toWhatsAppLink(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  const withoutLeadingZero = digits.startsWith("0") ? digits.slice(1) : digits;
-  const withCountryCode = withoutLeadingZero.startsWith("62") ? withoutLeadingZero : `62${withoutLeadingZero}`;
-  return `https://wa.me/${withCountryCode}`;
 }
 
 function Avatar({name, email, image}: {name: string | null; email: string | null; image: string | null}) {
@@ -101,7 +92,11 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                         >
                           <MessageCircle className="h-4 w-4" />
                         </a>
-                      ) : null}
+                      ) : (
+                        <span title="No WhatsApp number yet" aria-label="No WhatsApp number yet" role="img" className="flex h-8 w-8 items-center justify-center text-forest-600 opacity-30">
+                          <MessageCircle className="h-4 w-4" />
+                        </span>
+                      )}
                       {customer.email ? (
                         <a
                           href={`mailto:${customer.email}`}
@@ -112,7 +107,6 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                           <Mail className="h-4 w-4" />
                         </a>
                       ) : null}
-                      {!customer.phone && !customer.email ? <span className="text-forest-400">-</span> : null}
                     </div>
                   </td>
                   <td data-label="First order" className="py-3 pr-3 whitespace-nowrap text-forest-700">

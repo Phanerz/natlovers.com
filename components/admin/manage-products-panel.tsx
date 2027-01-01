@@ -237,7 +237,7 @@ export function ManageProductsPanel({
       ) : pageItems.length ? (
         <>
           <div className="overflow-x-auto">
-            <table className="stack-table w-full min-w-[680px] border-collapse text-sm">
+            <table className="stack-table product-table w-full min-w-[680px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-[0.8125rem] font-medium text-forest-600">
                   <th className="w-8 pb-3 pr-3">
