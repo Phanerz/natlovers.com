@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {emptyForm, followAttributes, pickBody, skuForForm, type ProductFormState} from "../components/admin/types";
 import {DEFAULT_PRODUCT_DESCRIPTION, SIGNATURE_BAG_DESCRIPTION} from "../lib/default-description";
+import {hasCustomisation} from "../lib/product-options";
 import {shopShapes} from "../app/catalogue/shop-data";
 import type {AdminBodyShape} from "../components/admin/body-shape-types";
 
@@ -70,4 +71,9 @@ test("Eceng and House Shaped bags start with the signature description, never ov
   assert.equal(go({...house, description: "<p>My own</p>"}, {shape: "Round"}).description, "<p>My own</p>");
   assert.equal(go({...house, description: ""}, {materials: ["Agel"]}).description, "");
   assert.equal(go(house, {productType: "Dolls"}).description, DEFAULT_PRODUCT_DESCRIPTION);
+});
+
+test("a new product offers customers nothing until it is switched on", () => {
+  const form = emptyForm();
+  assert.deepEqual([form.hasBaseColour, form.hasHandleColour, form.hasPersonalisation, hasCustomisation(form.customisation)], [false, false, false, false]);
 });

@@ -62,8 +62,18 @@ function tabFromParam(value: string | null): Tab {
 function validateColourOptions(form: ProductFormState): string | null {
   const groups: Array<{enabled: boolean; options: ProductFormState["baseColourOptions"]; name: string}> = [
     {enabled: form.hasBaseColour, options: form.baseColourOptions, name: "base colour"},
-    {enabled: form.hasHandleColour, options: form.handleColourOptions, name: "handle colour"}
+    {enabled: form.hasHandleColour, options: form.handleColourOptions, name: "handle colour"},
+    ...form.customisation.fields.flatMap((field) =>
+      field.kind === "colour"
+        ? [{enabled: true, options: field.options, name: field.label.trim() || "part"}]
+        : field.kind === "addon"
+          ? field.fields.flatMap((sub) => (sub.kind === "colour" ? [{enabled: true, options: sub.options, name: "clothing colour"}] : []))
+          : []
+    )
   ];
+  if (form.customisation.fields.some((field) => !field.label.trim())) {
+    return "Give each part a name in Customer Choices, or switch off Colours of other parts.";
+  }
   for (const group of groups) {
     if (!group.enabled) continue;
     if (!group.options.length) {

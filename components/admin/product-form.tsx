@@ -151,7 +151,7 @@ function AttributeRow({label, hint, children}: {label: string; hint?: string; ch
 // Fixed physical/taxonomic properties that drive the catalogue's own filter
 // sidebar (Size, Shape, Handle type, Materials, Accessory sub-category) and
 // the storefront's Dimensions accordion (Body)  -  distinct from Product
-// Options (Colour/Personalisation), which is what a customer actively
+// Options (Customer Choices), which is what a customer actively
 // chooses when buying. Size is a coarse admin-assigned browsing tag, not
 // tied to Body's real measurements  -  see the comment on products.size in
 // lib/db/schema.ts. Returns null for types with nothing left to show
@@ -639,8 +639,8 @@ export function ProductForm({
         </div>
       </SectionCard>
 
-      <SectionCard title="Product Options (Customisation)">
-        <ProductOptionsCard form={form} onChange={onChange} />
+      <SectionCard title="Customer Choices" description="Switch on only what customers may choose when they buy this product.">
+        <ProductOptionsCard key={product?.slug ?? "new"} form={form} onChange={onChange} />
       </SectionCard>
 
       <SectionCard title="Making & Delivery">

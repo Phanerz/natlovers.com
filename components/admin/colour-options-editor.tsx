@@ -12,7 +12,10 @@ import {
 
 export {isValidHex};
 
-// Shared by Base Colour and Handle Colour in the product form. Each product
+const addClass =
+  "glass-btn-secondary flex min-h-11 min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-left text-xs font-medium leading-tight sm:gap-2 sm:px-3 sm:text-sm text-forest-700";
+
+// Shared by every colour choice in the product form. Each product
 // keeps its own ordered list of the colours it offers; the order saved here is
 // the order customers see. Colours are added from the master library (see
 // lib/colour-library.ts) or entered by hand, and a name or hex edited here
@@ -53,42 +56,8 @@ export function ColourOptionsEditor({
   const availableLibrary = COLOUR_LIBRARY.filter((colour) => !options.some((option) => isSameColour(option, colour)));
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="muted">{label} options</span>
-        <button
-          type="button"
-          onClick={addOption}
-          className="flex items-center gap-1.5 text-xs font-semibold text-forest-700 hover:text-forest-900"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Add custom colour
-        </button>
-      </div>
-
-      {availableLibrary.length ? (
-        <div className="space-y-2">
-          <span className="text-xs text-forest-500">Add from the NATLOVERS library:</span>
-          <div className="flex flex-wrap items-center gap-2">
-            {availableLibrary.map((colour) => (
-              <button
-                key={colour.label}
-                type="button"
-                onClick={() => addFromLibrary(colour)}
-                className="flex items-center gap-1.5 rounded-full border border-[#d4c5ab] bg-white py-1 pl-1 pr-3 text-xs font-medium text-forest-700 transition-colors duration-150 hover:border-forest-400"
-              >
-                <span
-                  className="h-4 w-4 shrink-0 rounded-full border border-[#d4c5ab]"
-                  style={colourSwatchStyle(colour)}
-                  aria-hidden
-                />
-                {colour.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
+    <div className="space-y-4" role="group" aria-label={label}>
+      <p className="text-sm text-forest-700">{label}s customers can pick</p>
       {options.length ? (
         <div className="space-y-2">
           {options.map((option, index) => {
@@ -96,7 +65,7 @@ export function ColourOptionsEditor({
             const retired = isRetiredColour(option);
             return (
               <div key={index} className="rounded-xl border border-[#d4c5ab] bg-[#fffdf9] p-2.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                   <span
                     className="aspect-square h-8 w-8 shrink-0 rounded-full border border-[#d4c5ab]"
                     style={colourSwatchStyle(option, validHex)}
@@ -107,7 +76,7 @@ export function ColourOptionsEditor({
                     onChange={(event) => updateOption(index, {label: event.target.value})}
                     title="Colour name"
                     aria-label="Colour name"
-                    className="min-w-0 flex-1 rounded-lg border border-[#d4c5ab] bg-white px-3 py-2 text-sm text-forest-900 outline-none focus:border-forest-400"
+                    className="min-w-0 flex-1 basis-[calc(100%-2.5rem)] rounded-lg border border-[#d4c5ab] bg-white px-3 py-2 text-sm text-forest-900 outline-none focus:border-forest-400"
                   />
                   {option.multicolour ? (
                     <span className="w-28 shrink-0 rounded-lg border border-[#d4c5ab] bg-[#f7f1e2] px-3 py-2 text-center text-xs font-medium text-forest-600">
@@ -125,7 +94,7 @@ export function ColourOptionsEditor({
                       }`}
                     />
                   )}
-                  <div className="flex shrink-0 items-center">
+                  <div className="ml-auto flex shrink-0 items-center">
                     <button
                       type="button"
                       onClick={() => moveOption(index, -1)}
@@ -168,8 +137,22 @@ export function ColourOptionsEditor({
           })}
         </div>
       ) : (
-        <p className="text-xs text-forest-500">No colours added yet.</p>
+        <p className="text-sm text-forest-500">None yet. Press a colour below to add it.</p>
       )}
+
+      <p className="text-sm text-forest-700">Press a colour to add it</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {availableLibrary.map((colour) => (
+          <button key={colour.label} type="button" onClick={() => addFromLibrary(colour)} className={addClass}>
+            <span className="h-5 w-5 shrink-0 rounded-full border border-[#d4c5ab]" style={colourSwatchStyle(colour)} aria-hidden />
+            <span className="min-w-0">{colour.label}</span>
+          </button>
+        ))}
+        <button type="button" onClick={addOption} className={addClass}>
+          <Plus className="h-5 w-5 shrink-0" aria-hidden />
+          <span className="min-w-0">Another colour</span>
+        </button>
+      </div>
     </div>
   );
 }

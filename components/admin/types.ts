@@ -317,9 +317,9 @@ export function emptyForm(): ProductFormState {
     publishedAt: "",
     metaTitle: "",
     metaDescription: "",
-    hasBaseColour: true,
+    hasBaseColour: false,
     baseColourOptions: DEFAULT_COLOUR_OPTIONS.map((option) => ({...option})),
-    hasHandleColour: true,
+    hasHandleColour: false,
     handleColourOptions: DEFAULT_COLOUR_OPTIONS.map((option) => ({...option})),
     hasPersonalisation: false,
     personalisationOptions: [],
@@ -374,7 +374,7 @@ export function formFromProduct(product: AdminProduct): ProductFormState {
     hasPersonalisation: product.hasPersonalisation,
     personalisationOptions: product.personalisationOptions,
     // Products saved before felted animals existed have no `animals` entry yet.
-    customisation: product.customisation
+    customisation: product.customisation?.enabled
       ? {...product.customisation, animals: product.customisation.animals ?? EMPTY_PRODUCT_OPTIONS.animals}
       : {...EMPTY_PRODUCT_OPTIONS}
   };
