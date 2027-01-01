@@ -238,7 +238,7 @@ export function SalesOverview({rows, waiting, today, stockists, rate, start}: {r
                   <span className="mt-1 block text-xl font-semibold tabular-nums text-forest-900">{item.value}</span>
                   <span className="block text-xs text-forest-500">{item.note}</span>
                 </span>
-                <ArrowUpRight aria-hidden className="h-4 w-4 shrink-0 text-forest-400 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                <ArrowUpRight aria-hidden className="h-4 w-4 shrink-0 text-forest-500 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
               </Link>
             </li>
           ))}

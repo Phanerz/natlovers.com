@@ -496,8 +496,8 @@ test("the Sarinah database is sold at Sarinah only, and a past sale takes proof 
   await t.updateStockistSale(id, {referenceNumber: "S2", note: ""}, admin);
   await t.addSaleDocument(id, {name: "resi.pdf", bytes: Buffer.from("%PDF-1.7")}, "resi", admin);
   const sale = (await t.getStockistSale(id))!;
-  assert.deepEqual([sale.referenceNumber, sale.documents.length, sale.lines.length, sale.changes[0].text, sale.changes[0].by], ["S2", 1, 1, 'Nota or order number changed from "S1" to "S2"', admin]);
-  assert.match(sale.number!, /^\d{4}-\d{4,}$/);
+  assert.deepEqual([sale.referenceNumber, sale.documents.length, sale.lines.length, sale.changes[0].text, sale.changes[0].by], ["S2", 1, 1, 'Nota or receipt number changed from "S1" to "S2"', admin]);
+  assert.match(sale.number!, /^20\d\d-\d{4,}$/);
   assert.equal(await t.getStockistSale("nope"), null);
 });
 

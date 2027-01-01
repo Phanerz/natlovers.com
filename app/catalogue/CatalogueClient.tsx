@@ -1008,7 +1008,7 @@ export function CatalogueContent({
               type="button"
               aria-label="Show filters"
               onClick={() => setSidebarCollapsed(false)}
-              className={`liquid-glass-on-light absolute inset-0 flex flex-col items-center justify-center gap-4 text-[#8a8a7a] backdrop-blur-[18px] backdrop-saturate-[160%] transition-opacity duration-300 hover:text-[#344332] ${
+              className={`liquid-glass-on-light absolute inset-0 flex flex-col items-center justify-center gap-4 text-[#4d4d40] backdrop-blur-[18px] backdrop-saturate-[160%] transition-opacity duration-300 hover:text-[#344332] ${
                 sidebarCollapsed ? "pointer-events-auto opacity-100 delay-150" : "pointer-events-none opacity-0"
               }`}
             >
@@ -1195,7 +1195,7 @@ export function CatalogueContent({
             <svg
               viewBox="0 0 140 110"
               aria-hidden
-              className="pointer-events-none absolute -right-2 top-1 h-20 w-28 text-[#8a9a7c] opacity-40"
+              className="pointer-events-none absolute -right-2 top-1 h-20 w-28 text-[#46523b] opacity-40"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.1"
@@ -1351,7 +1351,7 @@ export function CatalogueContent({
                 <ChevronDown className="h-3.5 w-3.5" />
               </span>
             </button>
-            <p className="shrink-0 text-xs text-[#8a8a7a]">
+            <p className="shrink-0 text-xs text-[#4d4d40]">
               <span className="max-sm:hidden">
                 {filteredProducts.length ? `${rangeStart}–${rangeEnd}` : "0"} of {filteredProducts.length}
               </span>
@@ -1365,7 +1365,7 @@ export function CatalogueContent({
                 onClick={() => setSortOpen((open) => !open)}
                 className="liquid-glass-on-light relative flex items-center gap-2 rounded-full px-4 py-2 text-sm text-[#2e2e28] backdrop-blur-[18px] backdrop-saturate-[160%] transition-transform duration-200 active:scale-95"
               >
-                <span className="text-[#6b6b5f]">Sort by:</span>
+                <span className="text-[#45453b]">Sort by:</span>
                 <span className="font-medium">{sortOptions.find((option) => option.value === sort)?.label}</span>
                 <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${sortOpen ? "rotate-180" : ""}`} />
               </button>
@@ -1480,7 +1480,7 @@ export function CatalogueContent({
                   <p className="font-display text-2xl text-[#4a4a3f]">Coming Soon</p>
                 </div>
               ) : (
-                <div key="no-matches" className="flex h-full items-center justify-center bg-white/60 text-center text-sm text-[#6b6b5f]">
+                <div key="no-matches" className="flex h-full items-center justify-center bg-white/60 text-center text-sm text-[#45453b]">
                   No pieces match those filters yet. Try clearing a few.
                 </div>
               )}

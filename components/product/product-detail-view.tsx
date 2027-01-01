@@ -8,7 +8,7 @@ import {useStorefront} from "@/components/storefront-provider";
 import type {ProductSelection} from "@/lib/product-selection";
 import type {AdminProduct} from "@/lib/admin-products";
 import {copy} from "@/lib/atelier-copy";
-import {addedDolls, choosablePhotos, defaultAnswers, dollLimit, isOptionsEnabled, resolveOptions, type OptionAnswers} from "@/lib/product-options";
+import {addedDolls, choosablePhotos, defaultAnswers, extraLimits, isOptionsEnabled, resolveOptions, type OptionAnswers} from "@/lib/product-options";
 import {PhotoPicker} from "@/components/product/photo-picker";
 import {buildAddonLines, type AddonCatalogue, type AddonPick} from "@/lib/addon-shared";
 import {AddonPicker} from "@/components/product/addon-picker";
@@ -87,10 +87,8 @@ export function ProductDetailView({
   const {currency, locale} = useSitePreferences();
   const extraNow = lineExtrasTotal(product, [...resolved.lines, ...addonLines], currency);
 
-  // Extra dolls and felted animals share one limit.
-  const limit = dollLimit(customOptions, addonCatalogue?.maxPerBag ?? 8);
-  const room = limit - addedDolls(customOptions, answers) - activePicks.length;
-  const limitText = copy[locale].dollLimit(limit);
+  // Extra dolls and felted animals each have their own limit.
+  const limits = extraLimits(customOptions, addonCatalogue?.maxPerBag ?? 8);
 
   // Which photo is being ordered. The note then sits right under the photos instead of in the card below.
   const photos = choosablePhotos(product.customisation, product.images);
@@ -204,10 +202,10 @@ export function ProductDetailView({
               onChange={setAnswers}
               product={product}
               extraLines={addonLines}
-              room={room}
-              limitText={limitText}
+              room={limits.dolls - addedDolls(customOptions, answers)}
+              limitText={copy[locale].dollLimit(limits.dolls)}
               animalPicker={
-                addonsOn && addonCatalogue ? <AddonPicker catalogue={addonCatalogue} picks={addonPicks} onChange={setAddonPicks} room={room} limitText={limitText} /> : null
+                addonsOn && addonCatalogue ? <AddonPicker catalogue={addonCatalogue} picks={addonPicks} onChange={setAddonPicks} room={limits.animals - activePicks.length} limitText={copy[locale].animalLimit(limits.animals)} /> : null
               }
               colourChoices={
                 <BasicColourChoices

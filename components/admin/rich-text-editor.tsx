@@ -167,7 +167,7 @@ export function RichTextEditor({
       </div>
 
       {maxLength ? (
-        <p className={`text-right text-xs ${textLength > maxLength ? "text-red-600" : "text-forest-400"}`}>
+        <p className={`text-right text-xs ${textLength > maxLength ? "text-red-600" : "text-forest-500"}`}>
           {textLength} / {maxLength}
         </p>
       ) : null}

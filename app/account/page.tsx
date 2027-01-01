@@ -1,6 +1,6 @@
 "use client";
 
-import {FormEvent, Suspense, useEffect, useState} from "react";
+import {FormEvent, Suspense, useEffect, useRef, useState} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type {Route} from "next";
@@ -242,8 +242,11 @@ function AccountContent() {
     };
   }, [status, tab, refreshTick]);
 
+  const panel = useRef<HTMLDivElement>(null);
   function selectTab(key: TabKey) {
     router.replace(key === "profile" ? "/account" : `/account?tab=${key}`, {scroll: false});
+    // On a phone what you chose is below the menu, so the page moves down to it.
+    if (window.innerWidth < 1024) window.setTimeout(() => panel.current?.scrollIntoView({behavior: "smooth", block: "start"}), 60);
   }
 
   async function handleSave(event: FormEvent) {
@@ -290,7 +293,7 @@ function AccountContent() {
     <main className="shell py-10 sm:py-14">
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-forest-500">Account</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-forest-700">Account</p>
           <h1 className="mt-2 font-display text-4xl text-forest-900">My Profile</h1>
         </div>
         {isAdmin ? (
@@ -304,8 +307,8 @@ function AccountContent() {
         ) : null}
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
-        <aside className="rounded-xl border border-[#e4d9c1] bg-white/60 p-3 backdrop-blur-xl lg:sticky lg:top-24 lg:self-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8">
+        <aside className="rounded-xl border border-[#e4d9c1] bg-white/60 p-3 lg:backdrop-blur-xl lg:sticky lg:top-24 lg:self-start">
           <div className="flex items-center gap-3 px-3 py-3">
             <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full bg-forest-900">
               {user.image ? (
@@ -359,7 +362,7 @@ function AccountContent() {
           </button>
         </aside>
 
-        <div className="rounded-xl border border-[#e4d9c1] bg-white/60 p-6 backdrop-blur-xl sm:p-8">
+        <div ref={panel} className="scroll-mt-24 rounded-xl border border-[#e4d9c1] bg-white/60 p-4 sm:p-8 lg:backdrop-blur-xl">
           {tab === "profile" ? (
             <div className="space-y-8">
               {isAdmin && adminTelemetry && adminStats ? (

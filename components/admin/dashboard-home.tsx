@@ -278,7 +278,7 @@ function RecentOrdersCard({orders}: {orders: RecentOrder[]}) {
     <Panel
       title="Recent orders"
       action={
-        <Link href="/mimin/orders" className="text-sm font-medium text-forest-700 hover:text-forest-900">
+        <Link href="/mimin/orders" className="text-sm font-medium text-forest-700 hover:text-forest-900 max-lg:-my-3 max-lg:py-3">
           View all
         </Link>
       }

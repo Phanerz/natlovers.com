@@ -67,16 +67,17 @@ export const animalsSchema = z.object({
   speciesIds: z.array(z.string().trim().min(1).max(64)).max(80).default([])
 });
 
-// The most dolls and felted animals one bag can have added to it, unless the product says otherwise.
-export const STANDARD_DOLL_LIMIT = 3;
+// The most dolls one bag can have added to it, and the most felted animals, unless the product says otherwise.
+export const STANDARD_LIMIT = 3;
 
 export const productOptionsSchema = z.object({
   enabled: z.boolean().default(false),
   // Customers say which of the product's photos they are ordering. It works on its own, also when
   // everything below is off, and only for a product with at least two photos.
   photoChoice: z.boolean().default(false),
-  // Extra dolls and felted animals counted together. Null means this product has no limit of its own.
-  dollLimit: z.number().int().min(1).max(8).nullable().default(STANDARD_DOLL_LIMIT),
+  // Extra dolls and felted animals each have their own limit. Null means this product sets none.
+  dollLimit: z.number().int().min(1).max(8).nullable().default(STANDARD_LIMIT),
+  animalLimit: z.number().int().min(1).max(8).nullable().default(STANDARD_LIMIT),
   fields: z.array(optionFieldSchema).max(24).default([]),
   animals: animalsSchema.default({mode: "none", speciesIds: []})
 });
@@ -88,22 +89,30 @@ export type ProductOptions = z.infer<typeof productOptionsSchema>;
 export const EMPTY_PRODUCT_OPTIONS: ProductOptions = {
   enabled: false,
   photoChoice: false,
-  dollLimit: STANDARD_DOLL_LIMIT,
+  dollLimit: STANDARD_LIMIT,
+  animalLimit: STANDARD_LIMIT,
   fields: [],
   animals: {mode: "none", speciesIds: []}
 };
 
-// Options saved before a setting existed do not have it; it then has its standard value.
-export const fullOptions = (saved: Partial<ProductOptions> | null | undefined): ProductOptions => ({...EMPTY_PRODUCT_OPTIONS, ...saved});
+// Options saved before a setting existed do not have it; it then has its standard value. One limit used to
+// cover dolls and animals, so animals start from that one.
+export const fullOptions = (saved: Partial<ProductOptions> | null | undefined): ProductOptions => ({
+  ...EMPTY_PRODUCT_OPTIONS,
+  ...(saved?.dollLimit !== undefined ? {animalLimit: saved.dollLimit} : {}),
+  ...saved
+});
 
 // The photos a customer picks from, in the order they are numbered, or null when there is nothing to pick.
 export function choosablePhotos(saved: Partial<ProductOptions> | null | undefined, images: string[]): string[] | null {
   return fullOptions(saved).photoChoice && images.length > 1 ? images : null;
 }
 
-// How many dolls and animals may be added in all. "otherwise" counts where the product sets no limit.
-export function dollLimit(saved: Partial<ProductOptions> | null | undefined, otherwise: number): number {
-  return fullOptions(saved).dollLimit ?? otherwise;
+// How many dolls, and how many animals, may be added. Dolls without a limit stop only at the field's own
+// maximum; animals without one stop at the number on the Add-ons page.
+export function extraLimits(saved: Partial<ProductOptions> | null | undefined, animalsOtherwise: number): {dolls: number; animals: number} {
+  const {dollLimit, animalLimit} = fullOptions(saved);
+  return {dolls: dollLimit ?? Number.POSITIVE_INFINITY, animals: animalLimit ?? animalsOtherwise};
 }
 
 // The dolls a customer added beyond those that come with the bag. Animals are counted apart.
@@ -115,7 +124,7 @@ export function addedDolls(options: ProductOptions | null | undefined, answers: 
   );
 }
 
-export const dollLimitMessage = (limit: number) => `You can add up to ${limit} ${limit === 1 ? "doll or animal" : "dolls and animals"} to one bag.`;
+export const limitMessage = (kind: "doll" | "animal", limit: number) => `You can add up to ${limit} ${limit === 1 ? kind : `${kind}s`} to one bag.`;
 
 // Whether a definition is worth storing: it is switched on, or has fields or felted animals set up. Felted
 // animals alone count, so a bag that only offers animals keeps its settings when saved.

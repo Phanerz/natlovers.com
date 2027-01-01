@@ -6,7 +6,7 @@ import {AddressInput, createAddress, getDefaultAddress, updateAddress} from "@/l
 import {clearCart} from "@/lib/cart";
 import {db, orderItems, orders, products, users} from "@/lib/db";
 import type {CartConfig} from "@/lib/cart";
-import {addedDolls, allowedAnimals, choosablePhotos, dollLimit, dollLimitMessage, resolveOptions, type ProductOptions, type ResolvedLine} from "@/lib/product-options";
+import {addedDolls, allowedAnimals, choosablePhotos, extraLimits, fullOptions, limitMessage, resolveOptions, type ProductOptions, type ResolvedLine} from "@/lib/product-options";
 import {addonOrderLineToResolved, getOrderAddons, resolveAddonPicks, saveOrderItemAddons, type OrderAddonRow} from "@/lib/addons";
 import type {AddonOrderLine} from "@/lib/addon-shared";
 import {lineExtrasTotal, unitPrice} from "@/lib/pricing";
@@ -363,15 +363,15 @@ async function placeOrder(
       // Offered only when this product's custom options switch felted animals on.
       const allowed = allowedAnimals(definition);
       if (allowed && picks?.length) {
-        addons = await resolveAddonPicks(picks, allowed, definition?.dollLimit ?? undefined);
+        addons = await resolveAddonPicks(picks, allowed, fullOptions(definition).animalLimit ?? undefined);
         config = {...withoutAddons, addons: picks, addonLines: addons.map(addonOrderLineToResolved)};
         unitPriceIdr += addons.reduce((sum, line) => sum + line.priceIdr, 0);
       } else {
         config = withoutAddons;
       }
-      // Dolls and animals share one limit. The page already stops at it; this is for a changed request.
-      const limit = dollLimit(definition, Number.POSITIVE_INFINITY);
-      if (addedDolls(definition, config.custom?.answers) + addons.length > limit) throw new OrderInputError(dollLimitMessage(limit));
+      // Animals were checked above. The page already stops at the limits; this is for a changed request.
+      const {dolls: limit} = extraLimits(definition, 0);
+      if (addedDolls(definition, config.custom?.answers) > limit) throw new OrderInputError(limitMessage("doll", limit));
     }
     // Which of the product's photos was chosen: it must be one of them, and is numbered here.
     const photos = choosablePhotos(definition, product.images ?? []);
@@ -589,7 +589,7 @@ export type AdminOrderView = OrderView & {
   // The number this order got when its payment was confirmed. Null before that, and for orders
   // confirmed before sales were numbered.
   serial: number | null;
-  // The same number as it is written on the sale: "2701-0038".
+  // The same number as it is written on the sale: "2027-0038".
   saleNumber: string | null;
   // The final SKU of each line, by order line id.
   skus: Record<string, string | null>;

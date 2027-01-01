@@ -32,7 +32,8 @@ export const copy = {
     photoNumber: (number: number) => `Photo ${number}`,
     changeToPhoto: (number: number) => `Change to Photo ${number}`,
     noteOptional: "Note (optional)",
-    dollLimit: (limit: number) => `You can add up to ${limit} ${limit === 1 ? "doll or animal" : "dolls and animals"} to one bag.`,
+    dollLimit: (limit: number) => `You can add up to ${limit} ${limit === 1 ? "doll" : "dolls"} to one bag.`,
+    animalLimit: (limit: number) => `You can add up to ${limit} ${limit === 1 ? "animal" : "animals"} to one bag.`,
     madeInSmallNumbers: "Made in small numbers, each piece by one pair of hands.",
     openOrder: "Made to order",
     openOrderText: (min: number, max: number) =>
@@ -79,7 +80,8 @@ export const copy = {
     photoNumber: (number: number) => `Foto ${number}`,
     changeToPhoto: (number: number) => `Ganti ke Foto ${number}`,
     noteOptional: "Catatan (opsional)",
-    dollLimit: (limit: number) => `Satu tas dapat ditambah paling banyak ${limit} boneka atau hewan.`,
+    dollLimit: (limit: number) => `Satu tas dapat ditambah paling banyak ${limit} boneka.`,
+    animalLimit: (limit: number) => `Satu tas dapat ditambah paling banyak ${limit} hewan.`,
     madeInSmallNumbers: "Dibuat dalam jumlah kecil, setiap karya oleh sepasang tangan.",
     openOrder: "Dibuat sesuai pesanan",
     openOrderText: (min: number, max: number) =>

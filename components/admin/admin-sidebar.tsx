@@ -17,7 +17,6 @@ import {
   LogOut,
   Mail,
   MapPin,
-  Menu,
   Newspaper,
   PawPrint,
   Plus,
@@ -28,6 +27,7 @@ import {
   Users
 } from "lucide-react";
 import {ActivityFeed} from "./activity-feed";
+import {PhoneBar, usePhoneMenu} from "./phone-bar";
 
 // Four sections, each opening and closing on its own. Sales starts open because it is used every
 // day; the section of the page you are on always opens. What you open or close is remembered on
@@ -155,13 +155,7 @@ export function AdminSidebar() {
   const searchParams = useSearchParams();
   const tick = useLiveTick();
   const [ordersAwaiting, setOrdersAwaiting] = useState<number | null>(null);
-  // Phones and tablets: the menu folds into one bar above the page, so the page itself is
-  // what you see first. It closes again whenever you move to another page.
-  const [menuOpen, setMenuOpen] = useState(false);
-  const navKey = `${pathname}?${searchParams.toString()}`;
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [navKey]);
+  const {open: menuOpen, setOpen: setMenuOpen} = usePhoneMenu(`${pathname}?${searchParams.toString()}`);
 
   useEffect(() => {
     let cancelled = false;
@@ -226,54 +220,13 @@ export function AdminSidebar() {
     }
   }
 
-  const currentLabel = (() => {
-    if (isDashboardHome) return "Dashboard";
-    if (isAdd) return "Add product";
-    if (isManage) return selectedType ? `Products · ${selectedType.charAt(0).toUpperCase()}${selectedType.slice(1)}` : "Products";
-    if (isEdit) return "Edit product";
-    if (isManageHero) return "Hero cards";
-    if (isAddHero) return "Add hero card";
-    if (isHeroPhotos) return "Home photographs";
-    if (isDesignerCard) return "Anita Yan card";
-    if (isContact) return "Contact details";
-    if (isBanners) return "Editorial banners";
-    if (isManageBodyShapes) return "Body shapes";
-    if (isAddBodyShape) return "Add body shape";
-    if (pathname === "/mimin/atelier") return "Atelier";
-    if (pathname === "/mimin/outlets") return "Outlets";
-    if (pathname === "/mimin/add-ons") return "Add-ons";
-    if (pathname === "/mimin/orders") return "Orders";
-    if (pathname === "/mimin/sales") return "Sales";
-    if (pathname?.startsWith("/mimin/customers")) return "Customers";
-    if (pathname === "/mimin/activity") return "Activity";
-    return "Admin";
-  })();
-
   return (
-    <aside className="admin-side">
-      <button
-        type="button"
-        onClick={() => setMenuOpen((value) => !value)}
-        aria-expanded={menuOpen}
-        aria-controls="admin-nav-body"
-        className="flex w-full items-center gap-3 px-4 py-3 text-left active:opacity-70 lg:hidden"
-      >
-        <Menu className="h-5 w-5 shrink-0 text-forest-700" aria-hidden />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-medium text-[#2e2e28]">{currentLabel}</span>
-        </span>
-        {ordersAwaiting ? <CountBadge count={ordersAwaiting} /> : null}
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-[#5c5c50] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${menuOpen ? "rotate-180" : ""}`}
-        />
-      </button>
-      <div
-        id="admin-nav-body"
-        className={`admin-nav__body grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] lg:grid-rows-[1fr] ${
-          menuOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-        }`}
-      >
-      <div className={`min-h-0 overflow-hidden px-4 transition-opacity duration-200 lg:overflow-visible lg:px-0 lg:opacity-100 ${menuOpen ? "pb-4 opacity-100" : "opacity-0"}`}>
+    <>
+    <aside
+      id="admin-menu"
+      className={`admin-side print:hidden ${menuOpen ? "is-open" : ""}`}
+      onClick={(event) => (event.target as HTMLElement).closest("a") && setMenuOpen(false)}
+    >
       <div>
         <NavLink href="/mimin" active={isDashboardHome} icon={LayoutDashboard}>
           Dashboard
@@ -357,8 +310,18 @@ export function AdminSidebar() {
           Sign out
         </button>
       </div>
-      </div>
-      </div>
     </aside>
+    <PhoneBar
+      label="Main pages"
+      open={menuOpen}
+      setOpen={setMenuOpen}
+      tabs={[
+        {href: "/mimin", label: "Dashboard", icon: LayoutDashboard, active: isDashboardHome},
+        {href: "/mimin/orders", label: "Orders", icon: Receipt, active: pathname === "/mimin/orders", badge: ordersAwaiting},
+        {href: "/mimin/sales", label: "Sales", icon: ClipboardList, active: pathname === "/mimin/sales"},
+        {href: "/mimin?tab=manage", label: "Products", icon: ShoppingBag, active: isManage || isEdit || isAdd}
+      ]}
+    />
+    </>
   );
 }

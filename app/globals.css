@@ -275,8 +275,8 @@ body::-webkit-scrollbar {
   --cat-sheet: #f3ecdc;
   --cat-ink: #20241b;
   --cat-price: #344332;
-  --cat-currency: #6b7a5f;
-  --cat-muted: #6b6b5f;
+  --cat-currency: #4d5a42;
+  --cat-muted: #45453b;
   --cat-line: #cfc6b0;
   --cat-glass: rgba(255, 251, 243, 0.62);
   --cat-glass-border: rgba(52, 67, 50, 0.16);
@@ -305,8 +305,8 @@ body::-webkit-scrollbar {
 /* Product page tokens (light and dark). */
 :root {
   --pdp-ink: #1f2a1c;
-  --pdp-soft: #4a5240;
-  --pdp-muted: #6b6f5e;
+  --pdp-soft: #3d4534;
+  --pdp-muted: #4c5142;
   --pdp-line: rgba(52, 67, 50, 0.16);
   --pdp-surface: rgba(255, 251, 243, 0.62);
   --pdp-box: rgba(250, 245, 234, 0.82);
@@ -564,7 +564,7 @@ button {
 
 .muted {
   @apply text-sm uppercase tracking-[0.28em];
-  color: rgba(17, 35, 25, 0.62);
+  color: rgba(17, 35, 25, 0.78);
 }
 
 .page-enter {
@@ -1112,6 +1112,20 @@ button {
   background: linear-gradient(115deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 40%);
   opacity: 0.8;
   pointer-events: none;
+}
+
+/* In light mode the page behind the see-through header is pale, which washed out the menu. The header is
+   denser there and the glass a little less bright, so the cream words always stand out. */
+@media (min-width: 1024px) {
+  html:not(.dark) .site-header {
+    background-color: rgba(20, 32, 24, 0.94);
+  }
+}
+.site-header .liquid-glass::before {
+  opacity: 0.5;
+}
+.site-header .liquid-glass-active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
 }
 
 /* The pill that physically slides behind the active nav item. Slightly
@@ -1849,6 +1863,7 @@ button {
 .dark [class~="bg-[#dcd4c8]"] { background-color: #302f25; }  /* was H:36 S:22 L:82 n=1 */
 .dark [class~="bg-[#cdbfa6]"] { background-color: #2a2b21; }  /* was H:38 S:28 L:73 n=1 */
 .dark [class~="bg-[#EFEDE6]"] { background-color: #37352a; }  /* was H:47 S:22 L:92 n=1 */
+.dark :is([class~="border-[#e6dcc8]"], [class~="border-[#e6dcc4]"], [class~="border-[#eadfc9]"], [class~="border-[#d9cba9]"]) { border-color: rgba(230,222,199,0.16); }
 .dark [class~="border-[#d4c5ab]"] { border-color: rgba(230,222,199,0.16); }  /* was H:38 S:32 L:75 n=64 */
 .dark [class~="border-[#e4d9c1]"] { border-color: rgba(230,222,199,0.16); }  /* was H:41 S:39 L:83 n=37 */
 .dark [class~="border-[#e7ddc6]"] { border-color: rgba(230,222,199,0.16); }  /* was H:42 S:41 L:84 n=17 */
@@ -1882,15 +1897,15 @@ button {
 .dark [class~="text-[#2e2e28]"] { color: var(--dm-text-primary); }  /* was H:60 S:7 L:17 n=6 */
 .dark [class~="text-[#a4553c]"] { color: #d29784; }  /* was H:14 S:46 L:44 n=5 */
 .dark [class~="text-[#a4402b]"] { color: #d87f6c; }  /* was H:10 S:58 L:41 n=5 */
-.dark [class~="text-[#8a9a7c]"] { color: var(--dm-text-tertiary); }  /* was H:92 S:13 L:55 n=5 */
+.dark [class~="text-[#46523b]"] { color: var(--dm-text-tertiary); }  /* was H:92 S:13 L:55 n=5 */
 .dark [class~="text-[#3c3c34]"] { color: var(--dm-text-primary); }  /* was H:60 S:7 L:22 n=5 */
 .dark [class~="text-[#2a4a70]"] { color: #86a8d1; }  /* was H:213 S:45 L:30 n=5 */
-.dark [class~="text-[#6b6b5f]"] { color: var(--dm-text-secondary); }  /* was H:60 S:6 L:40 n=4 */
+.dark [class~="text-[#45453b]"] { color: var(--dm-text-secondary); }  /* was H:60 S:6 L:40 n=4 */
 .dark [class~="text-[#4a4a3f]"] { color: var(--dm-text-secondary); }  /* was H:60 S:8 L:27 n=4 */
 .dark [class~="text-[#5C2E33]"] { color: #ce9aa0; }  /* was H:353 S:33 L:27 n=3 */
 .dark [class~="text-[#2b5c2a]"] { color: #96ce94; }  /* was H:119 S:37 L:26 n=3 */
-.dark [class~="text-[#a39d8d]"] { color: var(--dm-text-tertiary); }  /* was H:44 S:11 L:60 n=2 */
-.dark [class~="text-[#8a8a7a]"] { color: var(--dm-text-tertiary); }  /* was H:60 S:6 L:51 n=2 */
+.dark [class~="text-[#666050]"] { color: var(--dm-text-tertiary); }  /* was H:44 S:11 L:60 n=2 */
+.dark [class~="text-[#4d4d40]"] { color: var(--dm-text-tertiary); }  /* was H:60 S:6 L:51 n=2 */
 .dark [class~="text-[#2F4A2C]"] { color: #a6d2a2; }  /* was H:114 S:25 L:23 n=2 */
 .dark [class~="text-[#2A3D42]"] { color: #a5cad4; }  /* was H:193 S:22 L:21 n=2 */
 .dark [class~="text-[#1a0dab]"] { color: #5d52e0; }  /* was H:245 S:86 L:36 n=2 */
@@ -2563,8 +2578,6 @@ html:has(.outlets-stage--page) {
   --oc-border: rgba(17, 35, 25, 0.1);
   --oc-ink: #172015;
   --oc-body: #4a5a44;
-  --oc-faint: rgba(23, 32, 21, 0.07);
-  --oc-accent: #5f7a52;
   position: absolute;
   inset: 0;
   display: flex;
@@ -2590,23 +2603,6 @@ html:has(.outlets-stage--page) {
   --oc-border: rgba(230, 222, 199, 0.14);
   --oc-ink: #f4ecd9;
   --oc-body: #cfc6ad;
-  --oc-faint: rgba(244, 236, 217, 0.08);
-  --oc-accent: #a9bf9a;
-}
-
-.outlet-card[data-type="main_studio"] {
-  --oc-accent: #c9a24a;
-}
-
-.outlet-card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 14%;
-  bottom: 14%;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--oc-accent);
 }
 
 /* Leaving upward: shrinks, blurs and fades slowly. Arriving from below:
@@ -2635,98 +2631,52 @@ html:has(.outlets-stage--page) {
   transition-delay: 0.14s, 0.14s, 0.14s, 0s;
 }
 
-.outlet-card__index {
-  position: absolute;
-  top: 0.55rem;
-  right: 1rem;
-  font-family: var(--font-display), Georgia, serif;
-  font-size: 3.4rem;
-  line-height: 1;
-  color: var(--oc-faint);
-  pointer-events: none;
-}
-
-.outlet-card[data-type="main_studio"] .outlet-card__index {
-  color: rgba(201, 162, 74, 0.3);
-}
-
-.outlet-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.2rem 0.65rem;
-  border-radius: 999px;
-  border: 1px solid rgba(23, 32, 21, 0.18);
-  background: #ffffff;
-  color: #172015;
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.outlet-chip__dot {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 999px;
-  background: currentColor;
-}
-
-.outlet-card[data-type="main_studio"] .outlet-chip {
-  border-color: rgba(138, 106, 23, 0.5);
-  background: linear-gradient(135deg, #f7e7ae, #dcae46);
-  color: #4a3608;
-}
-
-.outlet-card__name {
-  margin-top: 0.7rem;
-  font-size: 1.5rem;
-  line-height: 1.15;
-  color: var(--oc-ink);
-}
-
-.outlet-card__row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
+.outlet-card__kind {
   font-size: 0.8125rem;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--oc-body);
 }
 
-.outlet-card__row svg {
+.outlet-card__name {
   margin-top: 0.15rem;
-  color: var(--oc-accent);
+  font-size: 1.6rem;
+  line-height: 1.15;
+  color: var(--oc-ink);
+  text-wrap: balance;
+}
+
+.outlet-card__lines {
+  margin-top: 0.7rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--oc-body);
 }
 
 .outlet-card__maps {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  margin-top: 0.15rem;
-  padding-bottom: 1px;
-  border-bottom: 1px solid var(--oc-accent);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  align-self: flex-start;
+  padding: 0.35rem 0;
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--oc-ink);
-  transition: color 0.15s;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
 .outlet-card__maps:hover {
-  color: var(--oc-accent);
+  text-decoration-thickness: 2px;
 }
 
 .outlet-controls {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
+  justify-content: space-between;
 }
 
 .outlet-step {
   display: flex;
-  height: 2rem;
-  width: 2rem;
+  height: 2.75rem;
+  width: 2.75rem;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
@@ -2736,7 +2686,7 @@ html:has(.outlets-stage--page) {
 }
 
 .outlet-step:hover:not(:disabled) {
-  background: #f3dc9a;
+  border-color: rgba(17, 35, 25, 0.45);
 }
 
 .outlet-step:disabled {
@@ -2751,35 +2701,13 @@ html:has(.outlets-stage--page) {
 }
 
 .dark .outlet-step:hover:not(:disabled) {
-  background: rgba(201, 162, 74, 0.35);
-}
-
-.outlet-progress {
-  height: 2px;
-  flex: 1;
-  background: rgba(23, 32, 21, 0.12);
-}
-
-.dark .outlet-progress {
-  background: rgba(244, 236, 217, 0.14);
-}
-
-.outlet-progress span {
-  display: block;
-  height: 100%;
-  background: #c9a24a;
-  transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  border-color: rgba(230, 222, 199, 0.5);
 }
 
 .outlet-counter {
-  font-family: var(--font-display), Georgia, serif;
-  font-size: 0.95rem;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-  color: #172015;
-}
-
-.outlet-counter span {
-  opacity: 0.5;
+  color: #3d4a38;
 }
 
 .dark .outlet-counter {
@@ -2865,7 +2793,6 @@ html:has(.outlets-stage--page) {
 
 @media (prefers-reduced-motion: reduce) {
   .outlet-card,
-  .outlet-progress span,
   .outlet-pin {
     transition-duration: 0.01s;
     transition-delay: 0s;
@@ -4489,6 +4416,9 @@ html:has(.outlets-stage--page) {
     gap: 3rem;
   }
 }
+.pdp-journey-legal .pdp-journey-link {
+  padding-block: 0.6rem;
+}
 .pdp-journey-link {
   color: inherit;
   text-decoration: underline;
@@ -5179,6 +5109,15 @@ html:has(.outlets-stage--page) {
   width: calc(100vw - 4.5rem);
   scroll-snap-align: start;
 }
+/* A single page has nothing after it: it fills the screen, with no fade. */
+.catalogue-mobile-strip:has(> :only-child) {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.catalogue-mobile-page:only-child {
+  flex-basis: 100%;
+  width: 100%;
+}
 
 /* Touchscreens: the map never captures a one-finger swipe (the page scrolls),
    controls are finger-sized, and a short hint explains the two-finger move. */
@@ -5296,7 +5235,7 @@ html:has(.outlets-stage--page) {
   position: relative;
   inset: auto;
   flex: 0 0 84%;
-  min-height: 12.5rem;
+  min-height: 10.5rem;
   scroll-snap-align: start;
   opacity: 1;
   transform: none;
@@ -5555,7 +5494,7 @@ html:has(.outlets-stage--page) {
   }
 }
 
-/* Location cards on phones: centred name block, a soft fade on whichever side has
+/* Location cards on phones: a soft fade on whichever side has
    more cards, and room for the fade so the cards are never cut hard. */
 .outlet-rail {
   --fade-l: 0rem;
@@ -5566,32 +5505,10 @@ html:has(.outlets-stage--page) {
 .outlet-rail .outlet-card {
   align-items: stretch;
   gap: 0.7rem;
-  padding: 1.1rem 1.15rem 1rem;
-  text-align: center;
-}
-.outlet-rail .outlet-card::before {
-  display: none;
-}
-.outlet-rail .outlet-card__index {
-  top: 0.35rem;
-  right: 0.8rem;
-  font-size: 2.6rem;
+  padding: 1.1rem 1.15rem 0.8rem;
 }
 .outlet-rail .outlet-card__name {
-  margin-top: 0.55rem;
   font-size: 1.35rem;
-}
-.outlet-rail .outlet-card > div.space-y-2 {
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 auto;
-}
-.outlet-rail .outlet-card__row {
-  justify-content: flex-start;
-  text-align: left;
-}
-.outlet-rail .outlet-card__maps {
-  align-self: center;
 }
 
 /* Catalogue on phones: warmer and richer than flat cream  -  a soft forest-to-gold
@@ -6047,7 +5964,7 @@ html:has(.outlets-stage--page) {
   font-weight: 600;
   letter-spacing: 0.34em;
   text-transform: uppercase;
-  color: #6b6b5f;
+  color: #45453b;
 }
 .m-cat-head__title {
   margin-top: 0.1rem;
@@ -6297,23 +6214,23 @@ html:has(.outlets-stage--page) {
     padding: 0.85rem 1rem 0.75rem;
   }
   .home-main .outlet-rail .outlet-card__name {
-    margin-top: 0.35rem;
     font-size: 1.22rem;
   }
-  .home-main .outlet-rail .outlet-card > div.space-y-2 > * + * {
+  .home-main .outlet-rail .outlet-card__lines {
     margin-top: 0.35rem;
   }
 }
 
 /* Laptops and desktops: the catalogue's product area (tabs and grid, not the
    filter sidebar or the navbar) sits on a paper texture, ivory in light mode and
-   olive in dark mode. */
+   olive in dark mode. The "soft" files are the same pictures, blurred very slightly so the
+   grain does not compete with the products. */
 @media (min-width: 1024px) {
   .catalogue-stage {
-    background: url("/images/ivory-bg.png") center / cover no-repeat;
+    background: url("/images/ivory-bg-soft.webp") center / cover no-repeat;
   }
   .dark .catalogue-stage {
-    background: url("/images/olive-bg.png") center / cover no-repeat;
+    background: url("/images/olive-bg-soft.webp") center / cover no-repeat;
   }
 }
 
@@ -6846,6 +6763,11 @@ html:has(.outlets-stage--page) {
   font-size: 9px;
   line-height: 1.2;
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.75), 0 0 6px rgba(0, 0, 0, 0.5);
+}
+/* Light mode shows a pale map, so the map credit is dark there, with a pale edge for the satellite view. */
+html:not(.dark) .outlets-map-frame .leaflet-control-attribution {
+  color: #26301f;
+  text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 5px #fff;
 }
 .outlets-map-frame .leaflet-control-attribution a {
   color: inherit;
@@ -7891,7 +7813,7 @@ html.scroll-locked .home-main {
   --pop-ink: #20382b;
   --pop-on-ink: #f7f2e6;
   --pop-text: #2b2b24;
-  --pop-muted: #77705e;
+  --pop-muted: #6a6452;
   --pop-accent: #a9563f;
   --pop-chip: #ece4cf;
   --pop-overlay: rgba(32, 56, 43, 0.5);
@@ -8498,6 +8420,24 @@ html.scroll-locked .home-main {
   border-top: 1px solid var(--pop-line);
   font-size: 0.82rem;
   color: var(--pop-muted);
+}
+/* Who made the website: readable, but the quietest line on the page. */
+.site-credit {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: #485140;
+}
+.dark .site-credit {
+  color: #a9a58f;
+}
+.site-credit a {
+  transition: color 0.15s ease;
+}
+.site-credit a:hover,
+.site-credit a:focus-visible {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .ft-policies {
   display: flex;

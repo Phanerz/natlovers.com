@@ -16,8 +16,8 @@ import {
   isHotelChannel,
   jakartaDate,
   manualSaleChannels,
-  notaDay,
-  notaNumber,
+  looksLikeSaleNumber,
+  saleNumber,
   saleDocumentKinds,
   saleName,
   saleChannelLabels,
@@ -52,21 +52,14 @@ export async function takeSerial(tx: Tx): Promise<number> {
 // Puts a name to the changes the database writes down for this transaction (the triggers in migration 0047).
 export const actingAs = (tx: Tx, adminEmail: string) => tx.execute(sql`select set_config('natlovers.admin', ${adminEmail}, true)`);
 
-// The next free nota number of a day. Numbers of voided sales are not given out again.
-export async function nextNota(on: Tx | typeof db, soldOn: string): Promise<string> {
-  const day = notaDay(soldOn);
-  const [row] = await on.execute<{last: number}>(sql`
-    select coalesce(max(substring(reference_number from '^[0-9]{6}-([0-9]{1,6})$')::int), 0) as last from sales where reference_number like ${`${day}-%`}`);
-  return notaNumber(soldOn, row.last + 1);
-}
-
 // One nota, one sale: the same number on two sales usually means the same sale was logged twice.
-async function checkNota(tx: Tx, nota: string | null, ownId: string | null): Promise<void> {
-  if (!nota) return;
+async function checkNota(tx: Tx, nota: string | null, own: {id: string | null; number: string | null}): Promise<void> {
+  if (!nota || nota === own.number) return;
+  if (looksLikeSaleNumber(nota)) throw new SaleInputError(`${nota} is the number of another sale. Use the number on the paper nota, or leave this one as ${own.number}.`);
   const [other] = await tx
     .select({number: sales.number, referenceNumber: sales.referenceNumber, buyerName: sales.buyerName, soldOn: sales.soldOn})
     .from(sales)
-    .where(and(eq(sales.channel, "direct"), eq(sales.status, "confirmed"), sql`lower(${sales.referenceNumber}) = lower(${nota})`, ownId ? ne(sales.id, ownId) : undefined))
+    .where(and(eq(sales.channel, "direct"), eq(sales.status, "confirmed"), sql`lower(${sales.referenceNumber}) = lower(${nota})`, own.id ? ne(sales.id, own.id) : undefined))
     .limit(1);
   if (other) throw new SaleInputError(`Nota ${nota} is already on sale ${saleName(other)} (${other.buyerName ?? "no name"}, ${other.soldOn}). Check that it isn't the same sale, or give this one another nota number.`);
 }
@@ -181,7 +174,7 @@ const detailsSchema = z.object({
   buyerPhone: optionalText(60),
   address: optionalText(500),
   referenceNumber: optionalText(80),
-  // The nota number on the form is the suggested one, so the sale takes the next free one when it is saved.
+  // The nota has the same number as the sale.
   autoNota: z.boolean().default(false),
   note: optionalText(1000)
 });
@@ -299,10 +292,11 @@ export async function createManualSale(body: unknown, adminEmail: string): Promi
           taken.push("productSlug" in item ? await takeStock(tx, item.productSlug, item.quantity) : 0);
         }
 
-        // From here on sales are saved one at a time, so no two can take the same sale or nota number.
+        // From here on sales are saved one at a time, so no two can take the same number.
         const serial = await takeSerial(tx);
-        const referenceNumber = input.autoNota ? await nextNota(tx, input.soldOn) : input.referenceNumber;
-        if (input.channel === "direct" && !input.autoNota) await checkNota(tx, referenceNumber, null);
+        const number = saleNumber(input.soldOn, serial);
+        const referenceNumber = input.autoNota ? number : input.referenceNumber;
+        if (input.channel === "direct") await checkNota(tx, referenceNumber, {id: null, number});
         const [sale] = await tx
           .insert(sales)
           .values({
@@ -364,7 +358,7 @@ export async function updateManualSale(id: string, body: unknown, adminEmail = "
     if (input.channel === "direct" && input.referenceNumber !== sale.referenceNumber) {
       // The same lock a new sale takes, so a nota number can't be used by both.
       await tx.select({id: saleCounter.id}).from(saleCounter).for("update");
-      await checkNota(tx, input.referenceNumber, id);
+      await checkNota(tx, input.referenceNumber, sale);
     }
     await tx
       .update(sales)
@@ -603,7 +597,7 @@ export async function exportSales(filters: SalesFilters): Promise<(string | numb
 
 // What the form for a new sale needs.
 export async function getSaleFormData(): Promise<SaleFormData> {
-  const [productRows, [counter], nota] = await Promise.all([
+  const [productRows, [counter]] = await Promise.all([
     db
       .select({
         slug: products.slug,
@@ -617,13 +611,11 @@ export async function getSaleFormData(): Promise<SaleFormData> {
       })
       .from(products)
       .orderBy(asc(products.name)),
-    db.select().from(saleCounter),
-    nextNota(db, jakartaDate())
+    db.select().from(saleCounter)
   ]);
   return {
     products: productRows,
-    nextSerial: (counter?.lastSerial ?? 0) + 1,
-    nota
+    nextSerial: (counter?.lastSerial ?? 0) + 1
   };
 }
 

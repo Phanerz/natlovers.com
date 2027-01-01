@@ -147,7 +147,7 @@ export function Dropdown({label, options, value, onChange, look = "glass", place
         }}
         className={`flex items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50 ${look === "glass" ? "glass-field h-11 w-full rounded-full px-4 text-sm font-medium text-forest-800" : fieldClass}`}
       >
-        <span className={`min-w-0 flex-1 truncate ${align === "center" ? "pl-6 text-center font-semibold" : ""} ${chosen ? "" : "opacity-60"}`}>{chosen?.label ?? placeholder}</span>
+        <span className={`min-w-0 flex-1 truncate ${align === "center" ? "pl-6 text-center font-semibold" : ""} ${chosen ? "" : "opacity-75"}`}>{chosen?.label ?? placeholder}</span>
         <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 text-forest-500 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (

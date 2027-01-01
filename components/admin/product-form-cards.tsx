@@ -60,7 +60,7 @@ export function SeoCard({
         <button
           type="button"
           onClick={() => setEditingSeo((open) => !open)}
-          className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-forest-700 hover:text-forest-900"
+          className="flex shrink-0 items-center gap-1.5 max-lg:min-h-11 text-sm font-semibold text-forest-700 hover:text-forest-900"
         >
           <Pencil className="h-3.5 w-3.5" />
           {editingSeo ? "Done" : "Write it myself"}

@@ -48,7 +48,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
 
   return (
     <div>
-      <Link href="/mimin/customers" className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-forest-600 hover:text-forest-900">
+      <Link href="/mimin/customers" className="inline-flex items-center gap-1 py-1.5 max-lg:min-h-11 text-sm font-medium text-forest-600 hover:text-forest-900">
         <ChevronLeft className="h-4 w-4" aria-hidden />
         Customers
       </Link>
@@ -172,7 +172,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
                 {customer.email}
               </a>
             ) : null}
-            {!customer.phone && !customer.email ? <p className="text-sm text-forest-400">No contact info on file.</p> : null}
+            {!customer.phone && !customer.email ? <p className="text-sm text-forest-500">No contact info on file.</p> : null}
           </div>
 
           <div className="space-y-2">
@@ -191,7 +191,7 @@ export default async function AdminCustomerDetailPage({params}: {params: Promise
                 </div>
               </div>
             ) : (
-              <div className="flex items-start gap-2 text-sm text-forest-400">
+              <div className="flex items-start gap-2 text-sm text-forest-500">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>No shipping address on file.</span>
               </div>

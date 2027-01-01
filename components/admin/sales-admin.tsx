@@ -10,7 +10,7 @@ import {useLiveTick} from "@/components/live-updates";
 import {Money, OrderTotal} from "@/components/money";
 import {Dropdown, GlassTabs} from "@/components/stockist/glass";
 import {PageHead, mainButton, quietButton} from "@/components/stockist/ui";
-import {MAX_DOCUMENTS_PER_SALE, PROOF_TYPES, guessDocumentKind, saleChannelLabels, saleName, type SaleChannel, type SaleDocumentView, type SaleFormData, type SaleView, type SalesListData} from "@/lib/sale-shared";
+import {MAX_DOCUMENTS_PER_SALE, PROOF_TYPES, guessDocumentKind, saleChannelLabels, saleName, storeReceipt, type SaleChannel, type SaleDocumentView, type SaleFormData, type SaleView, type SalesListData} from "@/lib/sale-shared";
 import {periodOptions} from "@/lib/sales-periods";
 import {DEFAULT_PAGE_SIZE, PageSize, PaginationBar} from "./pagination-bar";
 import {SavedProof, send, sendJson, uploadProof, type PendingFile} from "./proof-files";
@@ -59,7 +59,7 @@ function SaleRow({sale, open, busy, onToggle, onEdit, onVoid, onAddFiles, onRemo
           </span>
           <span className="block text-sm text-forest-700">{sale.items.map((item) => (item.quantity > 1 ? `${item.productName} × ${item.quantity}` : item.productName)).join(", ")}</span>
           <span className="flex flex-wrap gap-x-3 text-xs text-forest-600">
-            {sale.referenceNumber && sale.number ? <span>{sale.stockistId ? "Order" : "Nota"} {sale.referenceNumber}</span> : null}
+            {sale.referenceNumber && sale.number && sale.referenceNumber !== sale.number ? <span>{sale.stockistId ? `Store's receipt ${storeReceipt(sale.referenceNumber)}` : `Nota ${sale.referenceNumber}`}</span> : null}
             <span>{pieces} {pieces === 1 ? "piece" : "pieces"}</span>
             <span>{sale.documents.length ? `${sale.documents.length} proof ${sale.documents.length === 1 ? "file" : "files"}` : "No proof yet"}</span>
           </span>
@@ -93,7 +93,7 @@ function SaleRow({sale, open, busy, onToggle, onEdit, onVoid, onAddFiles, onRemo
             <Detail label={sale.locationName ? "Outlet" : "Delivery address"} value={[sale.locationName, sale.address].filter(Boolean).join("\n") || null} />
             <Detail label={sale.locationName ? "Contact person" : "Customer"} value={[sale.buyerName, sale.buyerPhone, sale.buyerEmail].filter(Boolean).join("\n") || null} />
             <Detail label="Website order" value={sale.orderRef} />
-            <Detail label={sale.stockistId ? "Order number" : "Nota number"} value={sale.referenceNumber} />
+            <Detail label={sale.stockistId ? "Store's receipt number" : "Nota number"} value={sale.stockistId ? storeReceipt(sale.referenceNumber) : sale.referenceNumber} />
             <Detail label="Note" value={sale.note} />
             <Detail label={sale.channel === "website" ? "Payment confirmed by" : "Logged by"} value={`${sale.recordedByEmail}\n${formatMoment(sale.createdAt)}`} />
             <Detail label="Voided by" value={sale.voidedByEmail} />
@@ -247,7 +247,7 @@ export function SalesAdmin({startSearch = ""}: {startSearch?: string}) {
     }
     const {sale} = result.data;
     const failed = await uploadProof(sale.id, form.files, (done) => setSubmitting(`Uploading proof ${done} of ${form.files.length}...`));
-    const label = `Sale ${saleName(sale)}${sale.referenceNumber ? `, nota ${sale.referenceNumber},` : ""}`;
+    const label = `Sale ${saleName(sale)}${sale.referenceNumber && sale.referenceNumber !== sale.number ? `, nota ${sale.referenceNumber},` : ""}`;
     setToast(failed.length ? {type: "error", message: `${label} is saved, but not all of its proof. ${sayFailed(failed)} Open the sale to add it again.`} : {type: "success", message: `${label} is saved.`});
     if (another) {
       setForm(emptySaleForm(form.soldOn));
@@ -318,7 +318,7 @@ export function SalesAdmin({startSearch = ""}: {startSearch?: string}) {
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / filters.size));
   return (
     <div ref={top} className="scroll-mt-28 space-y-6">
-      <PageHead title="Sales" intro="Retail sales: website orders once they are paid, and sales made directly to a customer. Stockist sales can be seen here too.">
+      <PageHead title="Sales" intro="Paid website orders, direct sales and stockist sales.">
         {data?.total ? <a href={`/api/admin/sales/export?${queryOf(filters, true)}`} className={`${quietButton} h-11`}><Download className="h-4 w-4" aria-hidden /> Download</a> : null}
         <button type="button" onClick={() => openForm(emptySaleForm(), null)} className={`${mainButton} h-11`}><Plus className="h-4 w-4" aria-hidden /> Log a sale</button>
       </PageHead>

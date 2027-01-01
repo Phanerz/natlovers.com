@@ -159,12 +159,134 @@ main.admin-shell {
     font-size: 2.4rem;
   }
 }
+.phone-bar,
+.phone-shade {
+  display: none;
+}
+/* Phones and tablets: the everyday pages in a bar at the bottom, and the whole menu in a sheet that slides up above it. */
 @media (max-width: 1023px) {
-  .admin-side {
-    margin-bottom: 1.5rem;
-    border: 1px solid var(--ad-line);
-    border-radius: 14px;
+  main.admin-shell {
+    --bar: calc(3.75rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--bar) + 1.5rem);
+  }
+  .phone-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 38;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: var(--bar);
+    padding: 0 0.25rem env(safe-area-inset-bottom);
+    border-top: 1px solid var(--ad-line);
     background: var(--ad-surface);
+  }
+  .phone-bar > :is(a, button) {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--ad-quiet);
+  }
+  .phone-bar > [data-on="true"] {
+    color: var(--ad-ink);
+    font-weight: 600;
+  }
+  .phone-bar__icon {
+    position: relative;
+    display: grid;
+    width: 3.25rem;
+    height: 1.75rem;
+    place-items: center;
+    border-radius: 9999px;
+    transition: transform 0.12s ease;
+  }
+  .phone-bar > :active .phone-bar__icon {
+    transform: scale(0.92);
+  }
+  .phone-bar__icon svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .phone-bar__icon b {
+    position: absolute;
+    top: -0.1rem;
+    right: 0.25rem;
+    min-width: 1.05rem;
+    padding: 0 0.25rem;
+    border-radius: 9999px;
+    background: #a4402b;
+    font-size: 0.625rem;
+    line-height: 1.05rem;
+    text-align: center;
+    color: #fff;
+  }
+  /* A form with its own Save bar, and typing with the keyboard up, both need the room. */
+  main.admin-shell:has(.admin-save-bar) .phone-bar,
+  main.admin-shell:has(.admin-page :is(textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"])):focus) .phone-bar {
+    display: none;
+  }
+  main.admin-shell:has(.admin-save-bar) {
+    --bar: 0rem;
+    padding-bottom: 0;
+  }
+  .phone-shade {
+    position: fixed;
+    inset: 0;
+    z-index: 36;
+    display: block;
+    background: rgba(20, 26, 18, 0.45);
+    opacity: 0;
+    visibility: hidden;
+    touch-action: none;
+    transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+  }
+  .phone-shade.is-open {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.25s ease, visibility 0s;
+  }
+  .admin-side {
+    position: fixed;
+    inset: auto 0 var(--bar);
+    z-index: 37;
+    max-height: calc(100dvh - var(--header-height) - var(--bar) - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1.25rem 1rem;
+    border-radius: 18px 18px 0 0;
+    background: var(--ad-surface);
+    transform: translate3d(0, calc(100% + var(--bar)), 0);
+    visibility: hidden;
+    transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.32s;
+  }
+  .admin-side.is-open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s;
+  }
+  main.admin-shell .admin-toast {
+    bottom: calc(var(--bar) + 0.75rem);
+  }
+  /* Finger-sized: nothing to tap is smaller than it needs to be. */
+  .glass-switch.is-small {
+    height: 2.75rem;
+  }
+  main.admin-shell input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
+  .admin-side,
+  .admin-side.is-open,
+  .phone-shade,
+  .phone-shade.is-open {
+    transition: none;
   }
 }
 .admin-link {
@@ -459,28 +581,6 @@ main.admin-shell :is(.glass-btn-primary, .glass-btn-secondary, .glass-icon-btn):
   border-radius: 9999px;
 }
 
-/* ---------- filters that swipe sideways on a phone ---------- */
-.admin-swipe {
-  margin: -0.25rem -1rem;
-  padding: 0.25rem 1rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.admin-swipe > * {
-  min-width: max-content;
-}
-.admin-swipe .glass-switch > button {
-  padding: 0 1rem;
-}
-@media (min-width: 640px) {
-  .admin-swipe {
-    width: max-content;
-    max-width: 100%;
-    margin: 0;
-    padding: 0;
-  }
-}
-
 /* ---------- the menu's groups and plus buttons ---------- */
 .admin-group {
   display: flex;
@@ -550,17 +650,20 @@ main.admin-shell .rte,
   }
 }
 
-/* The portal's menu is one row that swipes sideways on a phone. */
-@media (max-width: 1023px) {
-  .stockist-portal .admin-side .admin-link {
-    width: auto;
-    flex: none;
-  }
-}
-
-@media (min-width: 1024px) and (max-width: 1279px) {
+@media (min-width: 768px) and (max-width: 1279px) {
   main.admin-shell .stack-table :is(th, td) {
     padding-right: 0.75rem;
+  }
+}
+/* A tablet held upright: the tables fit the page instead of sliding sideways. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  main.admin-shell .stack-table {
+    min-width: 0;
+    font-size: 0.8125rem;
+  }
+  main.admin-shell .stack-table :is(th, td) {
+    padding-right: 0.5rem;
+    white-space: normal;
   }
 }
 

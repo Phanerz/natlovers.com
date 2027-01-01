@@ -1,7 +1,7 @@
 "use client";
 
 import {useCallback, useEffect, useRef, useState} from "react";
-import {ArrowUpRight, ChevronDown, ChevronUp, Clock, MapPin, MessageCircle} from "lucide-react";
+import {ChevronDown, ChevronLeft, ChevronRight, ChevronUp} from "lucide-react";
 import type {PublicLocation} from "@/lib/locations";
 import {OutletsMap} from "./outlets-map";
 
@@ -11,21 +11,19 @@ function googleMapsUrl(location: PublicLocation) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
 
+// Set like an address on a printed card: what it is, its name, then where and when.
 function LocationCard({
   location,
-  index,
   position,
   onFocus,
   rail = false
 }: {
   location: PublicLocation;
-  index: number;
   position: "prev" | "current" | "next";
   onFocus: () => void;
   // Phones: the card sits in a swipeable row instead of the stepped deck.
   rail?: boolean;
 }) {
-  const isMain = location.type === "main_studio";
   const address = [location.addressLine1, location.addressLine2].filter(Boolean).join(", ");
 
   return (
@@ -36,44 +34,26 @@ function LocationCard({
       aria-hidden={rail ? undefined : position !== "current"}
       onClick={onFocus}
     >
-      <span className="outlet-card__index" aria-hidden>
-        {String(index + 1).padStart(2, "0")}
-      </span>
-
       <div>
-        <span className="outlet-chip">
-          <span className="outlet-chip__dot" />
-          {isMain ? "Main Studio" : "Stockist"}
-        </span>
+        <p className="outlet-card__kind">{location.type === "main_studio" ? "Main studio" : "Stockist"}</p>
         <h3 className="outlet-card__name font-display">{location.name}</h3>
+        <div className="outlet-card__lines">
+          <p className="line-clamp-2">{address}</p>
+          {location.hoursDisplay ? <p>{location.hoursDisplay}</p> : null}
+          {location.contact ? <p>{location.contact}</p> : null}
+        </div>
       </div>
 
-      <div className="space-y-2">
-        <p className="outlet-card__row">
-          <MapPin className="h-4 w-4 shrink-0" />
-          <span className="line-clamp-2">{address}</span>
-        </p>
-        {location.hoursDisplay ? (
-          <p className="outlet-card__row">
-            <Clock className="h-4 w-4 shrink-0" /> {location.hoursDisplay}
-          </p>
-        ) : null}
-        {location.contact ? (
-          <p className="outlet-card__row">
-            <MessageCircle className="h-4 w-4 shrink-0" /> {location.contact}
-          </p>
-        ) : null}
-        <a
-          href={googleMapsUrl(location)}
-          target="_blank"
-          rel="noopener noreferrer"
-          tabIndex={rail || position === "current" ? 0 : -1}
-          onClick={(event) => event.stopPropagation()}
-          className="outlet-card__maps"
-        >
-          Open in Google Maps <ArrowUpRight className="h-3.5 w-3.5" />
-        </a>
-      </div>
+      <a
+        href={googleMapsUrl(location)}
+        target="_blank"
+        rel="noopener noreferrer"
+        tabIndex={rail || position === "current" ? 0 : -1}
+        onClick={(event) => event.stopPropagation()}
+        className="outlet-card__maps"
+      >
+        Open in Google Maps
+      </a>
     </article>
   );
 }
@@ -270,7 +250,6 @@ export function OutletsPageContent({locationList, embedded = false}: {locationLi
                 <LocationCard
                   key={location.id}
                   location={location}
-                  index={index}
                   position={index < active ? "prev" : index > active ? "next" : "current"}
                   onFocus={() => select(index)}
                   rail
@@ -283,7 +262,6 @@ export function OutletsPageContent({locationList, embedded = false}: {locationLi
                 <LocationCard
                   key={location.id}
                   location={location}
-                  index={index}
                   position={index < active ? "prev" : index > active ? "next" : "current"}
                   onFocus={() => select(index)}
                 />
@@ -291,32 +269,19 @@ export function OutletsPageContent({locationList, embedded = false}: {locationLi
             </div>
 
             <div className="outlet-controls">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-label="Previous location"
-                  onClick={() => step(-1)}
-                  disabled={active === 0}
-                  className="outlet-step"
-                >
-                  <ChevronUp className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next location"
-                  onClick={() => step(1)}
-                  disabled={active === count - 1}
-                  className="outlet-step"
-                >
-                  <ChevronDown className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="outlet-progress" aria-hidden>
-                <span style={{width: `${((active + 1) / count) * 100}%`}} />
-              </div>
               <p className="outlet-counter" aria-live="polite">
-                {String(active + 1).padStart(2, "0")} <span>/ {String(count).padStart(2, "0")}</span>
+                {active + 1} of {count}
               </p>
+              <div className="flex items-center gap-2">
+                <button type="button" aria-label="Previous location" onClick={() => step(-1)} disabled={active === 0} className="outlet-step">
+                  <ChevronLeft className="h-5 w-5 lg:hidden" />
+                  <ChevronUp className="h-5 w-5 max-lg:hidden" />
+                </button>
+                <button type="button" aria-label="Next location" onClick={() => step(1)} disabled={active === count - 1} className="outlet-step">
+                  <ChevronRight className="h-5 w-5 lg:hidden" />
+                  <ChevronDown className="h-5 w-5 max-lg:hidden" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

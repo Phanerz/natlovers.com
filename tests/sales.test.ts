@@ -200,13 +200,18 @@ test("sale numbers, nota numbers and discounts", {skip}, async () => {
   const t = await setup();
   const day = "2026-12-05";
   const first = await t.createManualSale(manual({soldOn: day, autoNota: true, referenceNumber: null, items: [{productSlug: `${tag}-a`, quantity: 2, priceIdr: 2_250_000, discount: {kind: "percent", value: 10}}]}), admin);
-  assert.equal(first.number, `2612-${formatSerial(first.serial!)}`);
+  assert.equal(first.number, `2026-${formatSerial(first.serial!)}`);
   assert.equal(first.number, saleNumber(day, first.serial!));
-  assert.equal(first.referenceNumber, "261205-01");
+  // The nota carries the number of its sale.
+  assert.equal(first.referenceNumber, first.number);
   assert.deepEqual([first.totalIdr, first.items[0].priceIdr, first.items[0].listPriceIdr, first.items[0].discPct], [4_050_000, 2_025_000, 2_250_000, 10]);
   // Many saved at the same moment: every one has its own nota number, without gaps.
   const many = await Promise.all(Array.from({length: 8}, () => t.createManualSale(manual({soldOn: day, autoNota: true}), admin)));
-  assert.deepEqual(many.map((sale) => sale.referenceNumber).sort(), Array.from({length: 8}, (_, i) => `261205-0${i + 2}`));
+  assert.deepEqual(many.map((sale) => sale.referenceNumber).sort(), Array.from({length: 8}, (_, i) => saleNumber(day, first.serial! + 1 + i)));
+  assert.ok(many.every((sale) => sale.referenceNumber === sale.number));
+  // The number of another sale, past or still to come, can't be put on a nota.
+  await assert.rejects(t.createManualSale(manual({soldOn: day, referenceNumber: first.number}), admin), /number of another sale/);
+  await assert.rejects(t.updateManualSale(first.id, {channel: "direct", soldOn: day, buyerName: "X", referenceNumber: "2026-9999"}, admin), /number of another sale/);
   // One typed by hand is kept, may be left empty, and may not be on two sales.
   const typed = await t.createManualSale(manual({soldOn: day, referenceNumber: "A 77"}), admin);
   assert.equal(typed.referenceNumber, "A 77");
@@ -216,7 +221,7 @@ test("sale numbers, nota numbers and discounts", {skip}, async () => {
   await t.voidManualSale(typed.id, admin);
   assert.equal((await t.createManualSale(manual({referenceNumber: "A 77"}), admin)).referenceNumber, "A 77");
   // A date corrected later leaves the number that is already on paper as it is.
-  assert.equal((await t.updateManualSale(first.id, {channel: "direct", soldOn: "2026-11-30", buyerName: "Pak Budi", referenceNumber: "261205-01"}, admin)).number, first.number);
+  assert.equal((await t.updateManualSale(first.id, {channel: "direct", soldOn: "2026-11-30", buyerName: "Pak Budi", referenceNumber: first.number}, admin)).number, first.number);
 
   const fixed = await t.createManualSale(manual({items: [{productSlug: `${tag}-a`, quantity: 3, priceIdr: 500_000, discount: {kind: "rupiah", value: 50_000}}, {quantity: 1, priceIdr: 99_999, discount: {kind: "percent", value: 12.5}, custom: {productType: "Accessories", name: "Key ring"}}]}), admin);
   assert.deepEqual(fixed.items.map((item) => [item.priceIdr, item.sku === null]), [[450_000, false], [99_999 - 12_500, true]]);

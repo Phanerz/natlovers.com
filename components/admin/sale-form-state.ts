@@ -32,7 +32,7 @@ export type SaleFormState = {
   buyerName: string;
   buyerPhone: string;
   address: string;
-  // Null = the suggested number of that day, which the server gives out when the sale is saved.
+  // Null = the same number as the sale.
   nota: string | null;
   note: string;
   lines: SaleLine[];

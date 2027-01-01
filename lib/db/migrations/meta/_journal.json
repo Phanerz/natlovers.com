@@ -337,6 +337,13 @@
       "when": 1798830985136,
       "tag": "0047_sale_numbers_history",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798833264171,
+      "tag": "0048_sale_number_year",
+      "breakpoints": true
     }
   ]
 }

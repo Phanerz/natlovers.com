@@ -34,7 +34,7 @@ function Row({
           disabled={isFirst || busy}
           onClick={() => onMove(location, "up")}
           aria-label={`Move ${location.name} up`}
-          className="flex h-5 w-5 items-center justify-center text-forest-500 disabled:opacity-30"
+          className="flex h-5 w-5 max-lg:h-10 max-lg:w-10 items-center justify-center text-forest-500 disabled:opacity-30"
         >
           <ArrowUp className="h-3.5 w-3.5" />
         </button>
@@ -43,7 +43,7 @@ function Row({
           disabled={isLast || busy}
           onClick={() => onMove(location, "down")}
           aria-label={`Move ${location.name} down`}
-          className="flex h-5 w-5 items-center justify-center text-forest-500 disabled:opacity-30"
+          className="flex h-5 w-5 max-lg:h-10 max-lg:w-10 items-center justify-center text-forest-500 disabled:opacity-30"
         >
           <ArrowDown className="h-3.5 w-3.5" />
         </button>

@@ -4,7 +4,7 @@ import type {SaleChangeView} from "@/lib/sale-shared";
 // Turns the history the database keeps of a sale into sentences.
 
 const names: Record<string, string> = {
-  sold_on: "Date", buyer_name: "Buyer", buyer_phone: "Phone", buyer_email: "Email", address: "Address", reference_number: "Nota or order number", note: "Note", channel: "Kind of sale",
+  sold_on: "Date", buyer_name: "Buyer", buyer_phone: "Phone", buyer_email: "Email", address: "Address", reference_number: "Nota or receipt number", note: "Note", channel: "Kind of sale",
   location_name: "Outlet", total_idr: "Total", payout_idr: "Natlovers revenue", status: "Status", paid: "Paid by the store", paid_on: "Paid on",
   quantity: "Quantity", price_idr: "Price", product_name: "Product", kind: "Kind of proof", file_name: "File name"
 };

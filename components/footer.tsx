@@ -9,6 +9,7 @@ import {Globe2, Instagram, Mail, MapPin, MessageCircle, X} from "lucide-react";
 import {OPEN_CONSENT_EVENT, OPEN_REGION_EVENT} from "@/components/cookie-consent";
 import {CountryFlag} from "@/components/consent/country-flag";
 import {useSitePreferences} from "@/components/site-preferences-provider";
+import {SiteCredit} from "@/components/site-credit";
 import {useContact} from "@/components/use-contact";
 import {countryName} from "@/lib/countries";
 import {LEGAL_LINKS} from "@/lib/legal";
@@ -270,6 +271,7 @@ export function Footer() {
             </span>
           </button>
         </div>
+        <SiteCredit className="mt-4" />
       </footer>
     </>,
     document.body

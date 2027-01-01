@@ -810,10 +810,10 @@ export function AddonsAdmin() {
               <li key={species.id} className={`rounded-xl border ${species.active ? "border-[#d4c5ab]" : "border-dashed border-[#d4c5ab] opacity-75"}`}>
                 <div className="flex flex-wrap items-center gap-3 py-3.5">
                   <div className="flex flex-col">
-                    <button type="button" className="rounded p-0.5 text-forest-700 disabled:opacity-30" aria-label={`Move ${species.name} up`} disabled={busy || index === 0} onClick={() => void send({op: "species.move", id: species.id, direction: "up"})}>
+                    <button type="button" className="rounded p-0.5 text-forest-700 disabled:opacity-30 max-lg:p-3" aria-label={`Move ${species.name} up`} disabled={busy || index === 0} onClick={() => void send({op: "species.move", id: species.id, direction: "up"})}>
                       <ArrowUp className="h-4 w-4" aria-hidden />
                     </button>
-                    <button type="button" className="rounded p-0.5 text-forest-700 disabled:opacity-30" aria-label={`Move ${species.name} down`} disabled={busy || index === data.species.length - 1} onClick={() => void send({op: "species.move", id: species.id, direction: "down"})}>
+                    <button type="button" className="rounded p-0.5 text-forest-700 disabled:opacity-30 max-lg:p-3" aria-label={`Move ${species.name} down`} disabled={busy || index === data.species.length - 1} onClick={() => void send({op: "species.move", id: species.id, direction: "down"})}>
                       <ArrowDown className="h-4 w-4" aria-hidden />
                     </button>
                   </div>

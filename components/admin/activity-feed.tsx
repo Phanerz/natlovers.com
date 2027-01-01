@@ -18,7 +18,7 @@ type Variant = "card" | "compact" | "page";
 type Tab = "all" | ActivityKind;
 
 const KINDS: Record<ActivityKind, {verb: string; icon: typeof Receipt; tint: string; tab: string; tabShort: string}> = {
-  order: {verb: "ordered", icon: Receipt, tint: "text-emerald-600 bg-emerald-600/15", tab: "Ordered", tabShort: "Orders"},
+  order: {verb: "ordered", icon: Receipt, tint: "text-emerald-800 bg-emerald-600/15 dark:text-emerald-300", tab: "Ordered", tabShort: "Orders"},
   bag: {verb: "put in their bag", icon: ShoppingBag, tint: "text-amber-600 bg-amber-600/15", tab: "In a bag", tabShort: "Bags"},
   like: {verb: "liked", icon: Heart, tint: "text-rose-500 bg-rose-500/15", tab: "Liked", tabShort: "Likes"}
 };

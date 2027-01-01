@@ -97,7 +97,7 @@ function SidebarVine() {
   return (
     <svg
       viewBox="0 0 140 100"
-      className="pointer-events-none absolute -bottom-3 -left-3 h-24 w-32 text-[#8a9a7c] opacity-[0.28]"
+      className="pointer-events-none absolute -bottom-3 -left-3 h-24 w-32 text-[#46523b] opacity-[0.28]"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.2"
@@ -157,7 +157,7 @@ function FilterRow({active, label, count, onClick}: {active: boolean; label: str
         <input type="checkbox" checked={active} onChange={onClick} className="catalogue-filter-check" />
         <span className="text-[13px] text-[#3c3c34] transition-colors duration-150 group-hover:text-[#344332]">{label}</span>
       </span>
-      <span className="text-[12px] text-[#a39d8d]">{count}</span>
+      <span className="text-[12px] text-[#666050]">{count}</span>
     </label>
   );
 }
@@ -191,11 +191,11 @@ export function FilterSidebar({
   const header = (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.34em] text-[#8a9a7c]">{t.eyebrow}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.34em] text-[#46523b]">{t.eyebrow}</p>
         <h1 className="mt-1 font-display text-[clamp(30px,2.6vw,40px)] leading-none text-[#20241b]">
           {productTypeLabels[productType][locale]}
         </h1>
-        <p className="mt-2 max-w-[24ch] font-display text-[14.5px] italic leading-snug text-[#6b6b5f]">{t.tagline}</p>
+        <p className="mt-2 max-w-[24ch] font-display text-[14.5px] italic leading-snug text-[#45453b]">{t.tagline}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {onCollapse ? (
@@ -203,7 +203,7 @@ export function FilterSidebar({
             type="button"
             aria-label="Hide filters"
             onClick={onCollapse}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#a39d8d] transition-all duration-200 hover:bg-[#eee7d8] hover:text-[#344332] active:scale-90"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#666050] transition-all duration-200 hover:bg-[#eee7d8] hover:text-[#344332] active:scale-90"
           >
             <PanelLeftClose className="h-4 w-4" />
           </button>
@@ -222,7 +222,7 @@ export function FilterSidebar({
         <button
           type="button"
           onClick={onClearAll}
-          className="rounded-md text-[12px] text-[#6b6b5f] underline-offset-2 outline-none transition-colors hover:text-[#344332] hover:underline focus-visible:ring-2 focus-visible:ring-[#344332]/50"
+          className="rounded-md text-[12px] text-[#45453b] underline-offset-2 outline-none transition-colors hover:text-[#344332] hover:underline focus-visible:ring-2 focus-visible:ring-[#344332]/50"
         >
           {t.clearAll}
         </button>
@@ -235,7 +235,7 @@ export function FilterSidebar({
       <aside className="relative flex h-full w-full min-w-0 flex-col overflow-hidden">
         {compact ? null : header}
         <div className="mt-8 flex flex-1 items-center justify-center text-center">
-          <p className="max-w-[22ch] text-sm leading-6 text-[#6b6b5f]">{t.apparelComingSoon}</p>
+          <p className="max-w-[22ch] text-sm leading-6 text-[#45453b]">{t.apparelComingSoon}</p>
         </div>
         <SidebarVine />
       </aside>

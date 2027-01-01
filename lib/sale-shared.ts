@@ -41,14 +41,13 @@ export function formatSerial(serial: number): string {
   return String(serial).padStart(4, "0");
 }
 
-// The number people read and quote: the year and month of the sale, then the serial, which never starts
-// again. Its last digits are also the last digits of the SKU on the bag. The database writes the same
-// one when the sale is saved (migration 0047); this is for showing it beforehand.
-export const saleNumber = (soldOn: string, serial: number): string => `${soldOn.slice(2, 4)}${soldOn.slice(5, 7)}-${formatSerial(serial)}`;
-
-// A nota number is the full date and a count within that day: 270102-01 is the first nota of 2 January 2027.
-export const notaDay = (soldOn: string): string => soldOn.slice(2).replace(/-/g, "");
-export const notaNumber = (soldOn: string, count: number): string => `${notaDay(soldOn)}-${String(count).padStart(2, "0")}`;
+// The one number of a sale, which its nota carries too: the year of the sale, then the serial. The serial
+// never starts again, so its digits alone already say which sale it is, and they are also the last digits
+// of the SKU on the bag. The database writes the same one when the sale is saved (migration 0048); this is
+// for showing it beforehand.
+export const saleNumber = (soldOn: string, serial: number): string => `${soldOn.slice(0, 4)}-${formatSerial(serial)}`;
+// Written like a sale number, so it may only be used by the sale it belongs to.
+export const looksLikeSaleNumber = (text: string): boolean => /^20\d\d-\d{4,}$/.test(text);
 
 // The price of one piece after its discount, in whole rupiah. The form shows what this gives, and the
 // server saves what this gives, so they can't differ.
@@ -118,7 +117,7 @@ export type SaleChangeView = {id: number; at: string; by: string | null; text: s
 export type SaleView = {
   id: string;
   serial: number | null;
-  // "2701-0038". Null only for a past sale brought in from a report.
+  // "2027-0038". Null only for a past sale brought in from a report.
   number: string | null;
   channel: SaleChannel;
   status: "confirmed" | "void";
@@ -148,10 +147,12 @@ export type SaleView = {
   // Every correction since it was saved, newest first.
   changes: SaleChangeView[];
 };
+// The number on a store's own receipt. Sarinah writes "Order" in front of it, which says nothing here.
+export const storeReceipt = (reference: string | null): string => reference?.replace(/^order\s+/i, "") ?? "";
 // What a sale is called on screen.
-export const saleName = (sale: {number: string | null; referenceNumber: string | null}): string => sale.number ?? sale.referenceNumber ?? "Past sale";
+export const saleName = (sale: {number: string | null; referenceNumber: string | null}): string => sale.number ?? (storeReceipt(sale.referenceNumber) || "Past sale");
 
 export type SaleProductOption = {slug: string; name: string; productType: string; productCode: string | null; priceIdr: number; stock: number | null; isActive: boolean; image: string | null};
 // The list, one page at a time, with the count and worth of everything that matches the filters.
 export type SalesListData = {sales: SaleView[]; total: number; confirmed: number; revenue: {idr: number; usd: number | null}; page: number; firstYear: number | null; places: string[]};
-export type SaleFormData = {products: SaleProductOption[]; nextSerial: number; nota: string};
+export type SaleFormData = {products: SaleProductOption[]; nextSerial: number};

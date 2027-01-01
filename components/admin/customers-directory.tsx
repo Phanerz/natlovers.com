@@ -49,7 +49,7 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
     <div className="card space-y-5 p-6 sm:p-8">
       <div>
         <div className="relative max-w-sm">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-400" />
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-500" />
           <input
             value={query}
             onChange={(event) => {
@@ -101,7 +101,7 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                           rel="noreferrer"
                           onClick={(event) => event.stopPropagation()}
                           aria-label={`WhatsApp ${customer.phone}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-forest-600 transition-colors duration-150 hover:bg-[#dcead0] hover:text-[#2f5b2b]"
+                          className="flex h-8 w-8 max-lg:h-11 max-lg:w-11 items-center justify-center rounded-full text-forest-600 transition-colors duration-150 hover:bg-[#dcead0] hover:text-[#2f5b2b]"
                         >
                           <MessageCircle className="h-4 w-4" />
                         </a>
@@ -115,7 +115,7 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                           href={`mailto:${customer.email}`}
                           onClick={(event) => event.stopPropagation()}
                           aria-label={`Email ${customer.email}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-forest-600 transition-colors duration-150 hover:bg-[#dbe6f2] hover:text-[#2a4a70]"
+                          className="flex h-8 w-8 max-lg:h-11 max-lg:w-11 items-center justify-center rounded-full text-forest-600 transition-colors duration-150 hover:bg-[#dbe6f2] hover:text-[#2a4a70]"
                         >
                           <Mail className="h-4 w-4" />
                         </a>
@@ -123,13 +123,13 @@ export function CustomersDirectory({customers}: {customers: CustomerListRow[]}) 
                     </div>
                   </td>
                   <td data-label="First purchase" className="py-3 pr-3 whitespace-nowrap text-forest-700">
-                    {customer.firstPurchaseOn ? formatDate(customer.firstPurchaseOn) : <span className="text-forest-400">-</span>}
+                    {customer.firstPurchaseOn ? formatDate(customer.firstPurchaseOn) : <span className="text-forest-500">-</span>}
                   </td>
                   <td data-label="Purchases" className="py-3 pr-3 whitespace-nowrap text-forest-700">
                     {customer.purchases}
                   </td>
                   <td data-label="Location" className="py-3 pr-3 text-forest-700">
-                    {[customer.city, customer.country].filter(Boolean).join(", ") || <span className="text-forest-400">-</span>}
+                    {[customer.city, customer.country].filter(Boolean).join(", ") || <span className="text-forest-500">-</span>}
                   </td>
                 </tr>
               ))}

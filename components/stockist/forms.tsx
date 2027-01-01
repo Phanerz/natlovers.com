@@ -7,7 +7,7 @@ import {useConfirm} from "@/components/admin/use-confirm";
 import {productTypeLabels, type ShopProductType} from "@/app/catalogue/shop-data";
 import {ProductPicker, Stepper, type ProductChoice} from "@/components/admin/product-picker";
 import {ProofFiles, SavedProof, send, shrinkPhoto, uploadProof, type PendingFile} from "@/components/admin/proof-files";
-import {jakartaDate, type SaleDocumentView} from "@/lib/sale-shared";
+import {jakartaDate, storeReceipt, type SaleDocumentView} from "@/lib/sale-shared";
 import {addComment, cancelBill, countStock, createBill, deleteDelivery, deleteFile, importTable, recordSale, saveDelivery, saveProduct, saveStockist, setArchived, setPaid, showSaved, updateSale, validateDelivery, voidSale, type Result} from "@/lib/stockist/actions";
 import type {ProductOption, StockistOption} from "@/lib/stockist/read";
 import {dealTypeLabels, dealTypes, isSarinah, lineAmounts, rupiah, soldAt, suggestedVendorPrice, type DealType, type DeliveryKind} from "@/lib/stockist/shared";
@@ -180,7 +180,7 @@ export function StockistForm({stockist, groups}: {stockist?: StockistValues; gro
         {form.onMap ? <MapPlace address={form.address} pin={pin} onPin={putPin} message={place} onMessage={setPlace} /> : null}
       </div>
       <details className="border-t border-[#e7ddc6] pt-4">
-        <summary className="w-fit cursor-pointer py-1.5 text-sm font-semibold text-forest-700">More details</summary>
+        <summary className="w-fit cursor-pointer py-1.5 max-lg:py-3 text-sm font-semibold text-forest-700">More details</summary>
         <div className="grid gap-4 pt-3 sm:grid-cols-2">
           <Field label="Contact person">{text("contactName")}</Field>
           <Field label="Phone">{text("phone")}</Field>
@@ -245,7 +245,7 @@ export function ProductForm({product, catalogue}: {product?: ProductValues; cata
         <div className="space-y-1.5">
           <Field label="Natlovers revenue"><Money value={form.vendor} onChange={(vendor) => set({vendor})} /></Field>
           {form.retail && Number(form.vendor) !== suggestedVendorPrice(Number(form.retail)) ? (
-            <button type="button" onClick={() => set({vendor: String(suggestedVendorPrice(Number(form.retail)))})} className="text-xs font-medium text-forest-700 underline underline-offset-2">
+            <button type="button" onClick={() => set({vendor: String(suggestedVendorPrice(Number(form.retail)))})} className="text-xs font-medium text-forest-700 underline underline-offset-2 max-lg:py-3 max-lg:text-sm">
               Use {rupiah(suggestedVendorPrice(Number(form.retail)))} (60% after 11% tax)
             </button>
           ) : null}
@@ -263,7 +263,7 @@ export function ProductForm({product, catalogue}: {product?: ProductValues; cata
             <div key={url} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={url} alt="" className="h-28 w-28 rounded-lg border border-[#d4c5ab] object-cover" />
-              <button type="button" aria-label="Remove photo" onClick={() => set({images: form.images.filter((image) => image !== url)})} className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full border border-[#d4c5ab] bg-[#fffdf9] text-forest-800">
+              <button type="button" aria-label="Remove photo" onClick={() => set({images: form.images.filter((image) => image !== url)})} className="absolute right-1 top-1 grid h-8 w-8 max-lg:h-10 max-lg:w-10 place-items-center rounded-full border border-[#d4c5ab] bg-[#fffdf9] text-forest-800">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -512,7 +512,7 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
                   <button type="button" onClick={() => change(line.key, {discounted: false, disc: "", fixDisc: "", partnerDisc: ""})} className={`${quietButton} h-11 whitespace-nowrap`}><X className="h-4 w-4" /> Remove discount</button>
                 </div>
               ) : (
-                <button type="button" onClick={() => change(line.key, {discounted: true})} className="py-1 text-sm font-medium text-forest-700 underline underline-offset-4">Sold with a discount</button>
+                <button type="button" onClick={() => change(line.key, {discounted: true})} className="py-1 max-lg:py-3 text-sm font-medium text-forest-700 underline underline-offset-4">Sold with a discount</button>
               )}
             </div>
           ))}
@@ -520,10 +520,10 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Natlovers share"><Percent value={form.sharePct} onChange={(sharePct) => setForm({...form, sharePct})} /></Field>
-        <Field label="Order number (optional)"><input value={form.referenceNumber} placeholder="From the outlet's receipt" onChange={(event) => setForm({...form, referenceNumber: event.target.value})} className={fieldClass} /></Field>
+        <Field label="Store's receipt number (optional)" hint="Printed on the store's own receipt or sales report."><input value={form.referenceNumber} placeholder="Example: 10114-001-0059" onChange={(event) => setForm({...form, referenceNumber: event.target.value})} className={fieldClass} /></Field>
       </div>
       <Part label="Proof (optional)">
-        <p className="pb-1 text-xs text-forest-500">A nota, resi, transfer receipt or sales report. It can also be added later from the Sales page.</p>
+        <p className="pb-1 text-xs text-forest-500">Nota, resi, transfer receipt or sales report.</p>
         <ProofFiles files={files} onChange={setFiles} />
       </Part>
       <Field label="Note (optional)"><textarea rows={2} value={form.note} onChange={(event) => setForm({...form, note: event.target.value})} className={fieldClass} /></Field>
@@ -537,11 +537,11 @@ export function ConsignmentSaleForm({stockists, products, stock, stockistId = ""
   );
 }
 
-// A sale made earlier: its order number, its note and its proof, also for one brought in from a report.
+// A sale made earlier: the store's receipt number, its note and its proof, also for one brought in from a report.
 export function SaleDetailsForm({sale}: {sale: {id: string; referenceNumber: string | null; note: string | null; documents: SaleDocumentView[]}}) {
   const {save, error, setError, busy} = useSave();
   const {confirm, dialog} = useConfirm();
-  const [form, setForm] = useState({referenceNumber: sale.referenceNumber ?? "", note: sale.note ?? ""});
+  const [form, setForm] = useState({referenceNumber: storeReceipt(sale.referenceNumber), note: sale.note ?? ""});
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -549,7 +549,7 @@ export function SaleDetailsForm({sale}: {sale: {id: string; referenceNumber: str
     event.preventDefault();
     setSaved(false);
     const ok = await save(async () => {
-      const result = await updateSale(sale.id, form);
+      const result = await updateSale(sale.id, {...form, referenceNumber: form.referenceNumber === storeReceipt(sale.referenceNumber) ? sale.referenceNumber ?? "" : form.referenceNumber});
       if (result.error !== undefined) return result;
       const failed = await uploadProof(sale.id, files, (done) => setProgress(`Uploading proof ${done} of ${files.length}...`));
       setProgress(null);
@@ -574,7 +574,7 @@ export function SaleDetailsForm({sale}: {sale: {id: string; referenceNumber: str
           <ProofFiles files={files} onChange={(next) => { setFiles(next); setSaved(false); }} saved={sale.documents.length} />
         </div>
       </Part>
-      <Field label="Order number"><input value={form.referenceNumber} maxLength={80} onChange={(event) => { setForm({...form, referenceNumber: event.target.value}); setSaved(false); }} className={fieldClass} /></Field>
+      <Field label="Store's receipt number" hint="Printed on the store's own receipt or sales report."><input value={form.referenceNumber} maxLength={80} onChange={(event) => { setForm({...form, referenceNumber: event.target.value}); setSaved(false); }} className={fieldClass} /></Field>
       <Field label="Note"><textarea rows={3} maxLength={1000} value={form.note} onChange={(event) => { setForm({...form, note: event.target.value}); setSaved(false); }} className={fieldClass} /></Field>
       <Problem>{error}</Problem>
       <div className="flex items-center gap-4">

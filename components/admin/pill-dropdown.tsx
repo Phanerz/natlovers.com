@@ -39,7 +39,7 @@ export function PillDropdown<T extends string>({
         onClick={() => setOpen((next) => !next)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`inline-flex items-center gap-2 transition-none rounded-full px-3.5 py-1.5 text-xs font-semibold leading-none ring-1 ring-inset ring-black/[0.07] outline-none focus-visible:ring-2 focus-visible:ring-forest-400 disabled:cursor-not-allowed disabled:opacity-50 ${pillClassName}`}
+        className={`inline-flex items-center gap-2 transition-none rounded-full px-3.5 py-1.5 max-lg:min-h-10 text-xs font-semibold leading-none ring-1 ring-inset ring-black/[0.07] outline-none focus-visible:ring-2 focus-visible:ring-forest-400 disabled:cursor-not-allowed disabled:opacity-50 ${pillClassName}`}
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden />
         {current?.label ?? value}

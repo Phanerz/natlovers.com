@@ -22,7 +22,7 @@ export function PageHead({title, intro, back, children}: {title: string; intro?:
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {back ? (
-          <Link href={to(back.href)} className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-forest-600 hover:text-forest-900 print:hidden">
+          <Link href={to(back.href)} className="inline-flex items-center gap-1 py-1.5 max-lg:min-h-11 text-sm font-medium text-forest-600 hover:text-forest-900 print:hidden">
             <ChevronLeft className="h-4 w-4" /> {back.label}
           </Link>
         ) : null}
@@ -168,7 +168,7 @@ export function DataTable<T extends {id: string}>({columns, rows, empty, keep}: 
 }
 
 export const RowLink = ({href, children}: {href: string; children: ReactNode}) => (
-  <Link href={to(href)} prefetch={false} className="-my-1 inline-block py-1 font-semibold text-forest-900 underline decoration-[#d4c5ab] underline-offset-4 hover:decoration-forest-700">
+  <Link href={to(href)} prefetch={false} className="-my-1 inline-block py-1 font-semibold max-lg:-my-2.5 max-lg:py-2.5 text-forest-900 underline decoration-[#d4c5ab] underline-offset-4 hover:decoration-forest-700">
     {children}
   </Link>
 );

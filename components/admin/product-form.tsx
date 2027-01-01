@@ -39,7 +39,7 @@ const fieldClass =
 
 function CharCount({value, max}: {value: string; max: number}) {
   return (
-    <p className={`text-right text-xs ${value.length > max ? "text-red-600" : "text-forest-400"}`}>
+    <p className={`text-right text-xs ${value.length > max ? "text-red-600" : "text-forest-500"}`}>
       {value.length} / {max}
     </p>
   );
@@ -143,7 +143,7 @@ function AttributeRow({label, hint, children}: {label: string; hint?: string; ch
     <div className="grid gap-3 py-5 first:pt-0 last:pb-0 sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:gap-8">
       <div className="sm:pt-2">
         <span className="muted block">{label}</span>
-        {hint ? <span className="mt-1 block text-xs text-forest-400">{hint}</span> : null}
+        {hint ? <span className="mt-1 block text-xs text-forest-500">{hint}</span> : null}
       </div>
       <div className="min-w-0">{children}</div>
     </div>
@@ -370,7 +370,7 @@ export function ProductForm({
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="max-w-[78rem]">
       <div>
-        <Link href="/mimin?tab=manage" className="inline-flex items-center gap-1 py-1.5 text-sm font-medium text-forest-600 hover:text-forest-900">
+        <Link href="/mimin?tab=manage" className="inline-flex items-center gap-1 py-1.5 max-lg:min-h-11 text-sm font-medium text-forest-600 hover:text-forest-900">
           <ChevronLeft className="h-4 w-4" aria-hidden /> Products
         </Link>
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
@@ -453,7 +453,7 @@ export function ProductForm({
       {errorMessage ? <p className="text-sm font-medium text-red-600">{errorMessage}</p> : null}
 
       {/* One column, in the order a product is put together, so it is filled in with a single scroll:
-          photos, name, attributes, the code they build, price, words, options, making and stock,
+          photos, name, price, words, attributes, the code they build, options, making and stock,
           search listing, then status and Save. */}
       <SectionCard
         title="Photographs"
@@ -499,7 +499,7 @@ export function ProductForm({
               value={product?.slug ?? ""}
               readOnly
               disabled
-              className={`${fieldClass} cursor-not-allowed text-forest-400`}
+              className={`${fieldClass} cursor-not-allowed text-forest-500`}
             />
           </label>
         </div>
@@ -531,40 +531,6 @@ export function ProductForm({
             />
           </label>
 
-        </div>
-      </SectionCard>
-
-      {showAttributes ? (
-        <SectionCard
-          title="Attributes"
-          description="What the piece is made of, its body and its size. These also build the product code."
-          action={
-            // The live code, repeated here so it can be watched while the choices are made.
-            <p className="text-sm text-forest-600" aria-live="polite">
-              Product code
-              <span className="mt-0.5 block font-mono text-sm tracking-wider text-forest-900">
-                {form.skuLegacyCode ?? displaySku(skuPartsFromForm(form, bodyShapes))}
-              </span>
-            </p>
-          }
-        >
-          <AttributeFields
-            form={form}
-            onChange={(next) => onChange(followAttributes(form, next, bodyShapes))}
-            bodyShapes={bodyShapes}
-            sizeError={sizeError}
-          />
-        </SectionCard>
-      ) : null}
-
-      <SectionCard title="Product code">
-        <div className="space-y-2">
-          <SkuField form={form} bodyShapes={bodyShapes} products={products} ownSlug={product?.slug} onChange={onChange} />
-          {triedToSave && skuIssue ? (
-            <p data-form-problem className={saidByField ? "h-0 overflow-hidden" : "text-sm font-medium text-red-600"} aria-hidden={saidByField}>
-              {skuIssue}
-            </p>
-          ) : null}
         </div>
       </SectionCard>
 
@@ -628,6 +594,40 @@ export function ProductForm({
             onChange={(html) => onChange((prev) => ({...prev, description: html}))}
             maxLength={2000}
           />
+        </div>
+      </SectionCard>
+
+      {showAttributes ? (
+        <SectionCard
+          title="Attributes"
+          description="What the piece is made of, its body and its size. These also build the product code."
+          action={
+            // The live code, repeated here so it can be watched while the choices are made.
+            <p className="text-sm text-forest-600" aria-live="polite">
+              Product code
+              <span className="mt-0.5 block font-mono text-sm tracking-wider text-forest-900">
+                {form.skuLegacyCode ?? displaySku(skuPartsFromForm(form, bodyShapes))}
+              </span>
+            </p>
+          }
+        >
+          <AttributeFields
+            form={form}
+            onChange={(next) => onChange(followAttributes(form, next, bodyShapes))}
+            bodyShapes={bodyShapes}
+            sizeError={sizeError}
+          />
+        </SectionCard>
+      ) : null}
+
+      <SectionCard title="Product code">
+        <div className="space-y-2">
+          <SkuField form={form} bodyShapes={bodyShapes} products={products} ownSlug={product?.slug} onChange={onChange} />
+          {triedToSave && skuIssue ? (
+            <p data-form-problem className={saidByField ? "h-0 overflow-hidden" : "text-sm font-medium text-red-600"} aria-hidden={saidByField}>
+              {skuIssue}
+            </p>
+          ) : null}
         </div>
       </SectionCard>
 

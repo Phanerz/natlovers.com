@@ -4,7 +4,7 @@ import {useRef, useState, type ReactNode} from "react";
 import {Camera, ChevronDown, Images, ListChecks, Minus, Palette, PawPrint, PenLine, Plus, Shapes, ShoppingBag, Trash2, Users, type LucideIcon} from "lucide-react";
 import {DEFAULT_COLOUR_OPTIONS, colourSwatchStyle, type ColourOption} from "@/lib/colour-library";
 import {formatCurrency} from "@/lib/format";
-import {STANDARD_DOLL_LIMIT, type OptionField, type ProductOptions} from "@/lib/product-options";
+import {STANDARD_LIMIT, type OptionField, type ProductOptions} from "@/lib/product-options";
 import {AnimalChooser} from "./animal-chooser";
 import {ColourOptionsEditor} from "./colour-options-editor";
 import {GlassToggle} from "./glass-toggle";
@@ -65,7 +65,7 @@ function Choice({
   return (
     <div className="py-4">
       <div className="flex items-center gap-4">
-        <Icon className={`h-5 w-5 flex-none ${on ? "text-forest-900" : "text-forest-400"}`} aria-hidden />
+        <Icon className={`h-5 w-5 flex-none ${on ? "text-forest-900" : "text-forest-500"}`} aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="text-base font-semibold text-forest-900">{title}</p>
           <p className="mt-0.5 text-sm text-forest-600">{hint}</p>
@@ -249,7 +249,7 @@ export function ProductOptionsCard({
   form: ProductFormState;
   onChange: (next: ProductFormState | ((prev: ProductFormState) => ProductFormState)) => void;
 }) {
-  const {fields, animals, photoChoice, dollLimit} = form.customisation;
+  const {fields, animals, photoChoice, dollLimit, animalLimit} = form.customisation;
   const [open, setOpen] = useState<string | null>(null);
   const opening = {open, setOpen};
   const parts = fields.filter((field): field is Part => field.kind === "colour");
@@ -275,6 +275,12 @@ export function ProductOptionsCard({
   }
 
   const withPhotos = form.images.length > 1;
+  const mostDolls = dollLimit ?? STANDARD_LIMIT;
+  const mostAnimals = animalLimit ?? STANDARD_LIMIT;
+  const limitSummary = [
+    dolls ? `${mostDolls} ${mostDolls === 1 ? "doll" : "dolls"}` : null,
+    animals.mode !== "none" ? `${mostAnimals} ${mostAnimals === 1 ? "animal" : "animals"}` : null
+  ].filter(Boolean).join(" and ");
   return (
     <div className="space-y-8">
       <Group title="Photo and note">
@@ -378,13 +384,16 @@ export function ProductOptionsCard({
           <Choice
             icon={ListChecks}
             title="Limit for each bag"
-            hint="Dolls and animals are counted together. Customers only see this if they try to add more."
-            on={dollLimit !== null}
-            onSwitch={(on) => setOptions({dollLimit: on ? STANDARD_DOLL_LIMIT : null})}
+            hint="The most a customer can add to one bag."
+            on={dollLimit !== null || animalLimit !== null}
+            onSwitch={(on) => setOptions(on ? {dollLimit: STANDARD_LIMIT, animalLimit: STANDARD_LIMIT} : {dollLimit: null, animalLimit: null})}
             opening={opening}
-            summary={`Up to ${dollLimit ?? STANDARD_DOLL_LIMIT} added to one bag`}
+            summary={`Up to ${limitSummary}`}
           >
-            <Stepper label="Most that can be added to one bag" value={dollLimit ?? STANDARD_DOLL_LIMIT} min={1} max={8} onChange={(next) => setOptions({dollLimit: next})} />
+            <div className="grid grid-cols-2 gap-5">
+              {dolls ? <Stepper label="Dolls" value={mostDolls} min={1} max={8} onChange={(next) => setOptions({dollLimit: next})} /> : null}
+              {animals.mode !== "none" ? <Stepper label="Animals" value={mostAnimals} min={1} max={8} onChange={(next) => setOptions({animalLimit: next})} /> : null}
+            </div>
           </Choice>
         ) : null}
       </Group>

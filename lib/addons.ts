@@ -21,7 +21,7 @@ import {
   normalizeColourKind,
   pickAddonImage
 } from "@/lib/addon-shared";
-import {dollLimitMessage, type ResolvedLine} from "@/lib/product-options";
+import {limitMessage, type ResolvedLine} from "@/lib/product-options";
 
 const DEFAULT_SETTINGS = {priceIdr: 180000, priceUsdCents: 1000, maxPerBag: 4};
 
@@ -110,7 +110,7 @@ export async function resolveAddonPicks(picks: AddonPick[], allowed: "all" | str
   if (!picks.length) return [];
   const settings = await getAddonSettings();
   const most = limit ?? settings.maxPerBag;
-  if (picks.length > most) throw new Error(dollLimitMessage(most));
+  if (picks.length > most) throw new Error(limitMessage("animal", most));
   const species = await getAddonSpecies(true);
   const bySpecies = new Map(species.map((entry) => [entry.id, entry]));
 

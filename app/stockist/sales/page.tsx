@@ -4,7 +4,7 @@ import {Filters, PeriodFilter} from "@/components/stockist/filters";
 import {PaidSwitch} from "@/components/stockist/forms";
 import {DataTable, Figures, ListPanel, PageHead, Pager, Photo, RowLink, mainButton, quietButton, to} from "@/components/stockist/ui";
 import {currentRate} from "@/lib/rates";
-import {jakartaDate} from "@/lib/sale-shared";
+import {jakartaDate, storeReceipt} from "@/lib/sale-shared";
 import {firstSaleDay, searchSales, stockistOptions, type Params, type SalesLine} from "@/lib/stockist/read";
 import {formatDay} from "@/lib/stockist/shared";
 import {listParams, signedOut} from "../page-guard";
@@ -46,17 +46,12 @@ export default async function SalesPage({searchParams}: {searchParams: Promise<P
           empty="No sales in this period."
           columns={[
             {label: "Product", cell: (row) => <span className="flex items-start gap-3 sm:min-w-52"><Photo src={row.photo} /><span className="min-w-0">{row.productName}{row.sku ? <span className="block break-all text-xs font-normal text-forest-500">{row.sku}</span> : null}</span></span>},
-            {label: "Date", nowrap: true, cell: (row) => <>{formatDay(row.soldOn)}{row.number ? <span className="block text-xs text-forest-500">{row.number}</span> : null}{row.orderNumber ? <span className="block text-xs text-forest-500">{row.orderNumber}</span> : null}</>},
+            {label: "Date", nowrap: true, cell: (row) => <>{formatDay(row.soldOn)}{row.number ? <span className="block text-xs text-forest-500">{row.number}</span> : null}{row.orderNumber ? <span className="block text-xs text-forest-500">Store&apos;s receipt {storeReceipt(row.orderNumber)}</span> : null}<span className="mt-1 block"><RowLink href={`/stockist/sales/${row.saleId}`}>Open</RowLink><span className="ml-2 text-xs text-forest-500">{row.proofs ? `${row.proofs} proof ${row.proofs === 1 ? "file" : "files"}` : "No proof yet"}</span></span></>},
             {label: "Outlet", cell: (row) => row.stockistName},
             {label: "Pieces sold", right: true, cell: (row) => row.quantity},
             {label: "Retail sales", right: true, cell: (row) => <Money idr={Number(row.netIdr)} rate={row.rate} />},
             {label: "Natlovers revenue", right: true, cell: (row) => <span className="font-semibold"><Money idr={Number(row.payoutIdr)} rate={row.rate} /></span>},
-            {label: "Payment from store", cell: (row) => <PaidSwitch of={{saleId: row.saleId}} paid={row.paid} about={`${row.productName}, ${formatDay(row.soldOn)}`} />},
-            {
-              label: "Details",
-              nowrap: true,
-              cell: (row) => <><RowLink href={`/stockist/sales/${row.saleId}`}>Open</RowLink><span className="block text-xs text-forest-500">{row.proofs ? `${row.proofs} proof ${row.proofs === 1 ? "file" : "files"}` : "No proof yet"}</span></>
-            }
+            {label: "Payment from store", cell: (row) => <PaidSwitch of={{saleId: row.saleId}} paid={row.paid} about={`${row.productName}, ${formatDay(row.soldOn)}`} />}
           ]}
         />
         <Pager path="/stockist/sales" params={params} page={page} total={total} />

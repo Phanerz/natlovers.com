@@ -178,6 +178,11 @@ export function ManageProductsPanel({
 
   const allOnPageSelected = pageItems.length > 0 && selected.size === pageItems.length;
 
+  const typeOptions: {value: TypeFilter; label: string}[] = [
+    {value: "all", label: `All ${products.length}`},
+    ...shopProductTypes.map((type) => ({value: type, label: `${productTypeLabels[type].en} ${typeCounts[type]}`}))
+  ];
+
   return (
     <div className="space-y-6">
       <PageHead title="Products">
@@ -187,19 +192,19 @@ export function ManageProductsPanel({
         </Link>
       </PageHead>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="admin-swipe max-sm:w-[calc(100%+2rem)]">
+      <div className="flex flex-wrap items-center gap-3 max-sm:grid max-sm:grid-cols-2">
+        <div className="sm:hidden">
+          <Dropdown label="Type of product" options={typeOptions} value={typeFilter} onChange={(value) => updateTypeFilter(value as TypeFilter)} />
+        </div>
+        <div className="max-sm:hidden">
           <GlassTabs<TypeFilter>
             label="Type of product"
             value={typeFilter}
             onChange={updateTypeFilter}
-            options={[
-              {value: "all", label: `All ${products.length}`},
-              ...shopProductTypes.map((type) => ({value: type, label: `${productTypeLabels[type].en} ${typeCounts[type]}`}))
-            ]}
+            options={typeOptions}
           />
         </div>
-        <div className="relative min-w-0 flex-1 basis-56">
+        <div className="relative min-w-0 flex-1 basis-56 max-sm:order-first max-sm:col-span-2">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-400" />
           <input
             value={query}
@@ -277,7 +282,7 @@ export function ManageProductsPanel({
                           {product.imageUrl ? <Image src={product.imageUrl} alt="" fill sizes="56px" className="object-cover" /> : null}
                         </div>
                         <div className="min-w-0">
-                          <button type="button" onClick={() => onEdit(product)} className="block text-left text-[0.9375rem] font-semibold leading-snug text-forest-900 hover:underline">
+                          <button type="button" onClick={() => onEdit(product)} className="block text-left text-[0.9375rem] max-lg:-my-2 max-lg:py-2 font-semibold leading-snug text-forest-900 hover:underline">
                             {product.name}
                           </button>
                           <p className="mt-0.5 text-[0.8125rem] leading-snug text-forest-600">{details(product)}</p>

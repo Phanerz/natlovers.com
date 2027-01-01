@@ -347,7 +347,7 @@ export function ManageOrdersPanel() {
                         href={toWhatsAppLink(order.shippingPhone, `Hello ${order.shippingRecipientName ?? ""}, this is Natlovers about your order ${order.orderRef}.`)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-forest-700 underline decoration-forest-300 underline-offset-2 hover:text-forest-900"
+                        className="mt-1 inline-flex items-center gap-1 max-lg:-my-1 max-lg:min-h-10 max-lg:px-2 text-xs font-medium text-forest-700 underline decoration-forest-300 underline-offset-2 hover:text-forest-900"
                         aria-label={`Open a WhatsApp chat with ${order.shippingRecipientName ?? "the customer"} on ${order.shippingPhone}`}
                       >
                         <MessageCircle className="h-3.5 w-3.5" aria-hidden /> {order.shippingPhone}

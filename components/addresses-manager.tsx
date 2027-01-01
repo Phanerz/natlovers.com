@@ -236,7 +236,7 @@ export function AddressesManager() {
           <DaisyLoader layout="section" text="Finding your addresses..." />
         ) : addresses.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-xl border border-[#e4d9c1] bg-white/50 py-12 text-center">
-            <MapPin className="h-6 w-6 text-forest-400" />
+            <MapPin className="h-6 w-6 text-forest-500" />
             <p className="text-sm text-forest-600">No saved addresses yet.</p>
           </div>
         ) : (

@@ -237,7 +237,7 @@ function AddonField({
   // What one more costs, in the chosen currency.
   each: string;
   money: (amount: number) => string;
-  // How many more dolls and animals this bag can take. Said only to someone who tries to add one too many.
+  // How many more dolls this bag can take. Said only to someone who tries to add one too many.
   room: number;
   limitText: string;
 }) {

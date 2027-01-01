@@ -128,7 +128,7 @@ export function ProductPurchasePanel({
             type="button"
             onClick={() => void handleShare()}
             aria-label="Share this product"
-            className="flex items-center gap-2 text-sm text-forest-700 transition-colors duration-200 hover:text-forest-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest-700"
+            className="flex items-center gap-2 text-sm text-forest-700 max-lg:min-h-11 transition-colors duration-200 hover:text-forest-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest-700"
           >
             <Share2 className="h-4 w-4 text-forest-500" />
             Share

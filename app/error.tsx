@@ -8,7 +8,7 @@ function Sprig() {
   return (
     <svg
       viewBox="0 0 64 64"
-      className="h-14 w-14 shrink-0 text-[#8a9a7c]"
+      className="h-14 w-14 shrink-0 text-[#46523b]"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.3"

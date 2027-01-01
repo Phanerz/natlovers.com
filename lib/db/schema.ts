@@ -976,8 +976,8 @@ export const sales = pgTable(
       .$defaultFn(() => crypto.randomUUID()),
     // Null only for past sales brought in from a report (source "import"): they never use up a number.
     serial: integer("serial").unique(),
-    // What people read and quote: the year and month of the sale, then the serial ("2701-0038"). Filled
-    // in by the database when the sale is saved (migration 0047) and never changed afterwards.
+    // What people read and quote: the year of the sale, then the serial ("2027-0038"). Filled in
+    // by the database when the sale is saved (migration 0048) and never changed afterwards.
     number: text("number").unique(),
     // website, direct, beli_putus or consignment.
     channel: text("channel").notNull(),
@@ -996,7 +996,8 @@ export const sales = pgTable(
     buyerPhone: text("buyer_phone"),
     buyerEmail: text("buyer_email"),
     address: text("address"),
-    // The number printed on the nota or invoice.
+    // The number on the nota of a direct sale, which is the sale's own unless a paper nota has another one,
+    // or on the receipt of a store.
     referenceNumber: text("reference_number"),
     note: text("note"),
     currency: text("currency").notNull().default("IDR"),

@@ -49,7 +49,7 @@ function Unit({children}: {children: ReactNode}) {
 
 // The four one-digit parts (Var, Material, Shape, Size) share one width and one
 // gap, so the boxes sit at even intervals whatever their label length.
-const EQUAL_PART = "w-[4.5rem]";
+const EQUAL_PART = "w-[4.5rem] max-[379px]:w-12";
 
 const dash = (
   <span className="sku-dash flex h-9 select-none items-center font-mono" aria-hidden>

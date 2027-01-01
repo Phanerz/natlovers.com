@@ -1,7 +1,7 @@
 // The photo a customer orders, extra dolls and the limit for each bag. The last test writes to a scratch database.
 import assert from "node:assert/strict";
 import {after, test} from "node:test";
-import {addedDolls, basicChoiceLines, choosablePhotos, dollLimit, fullOptions, hasCustomisation, productOptionsSchema, resolveOptions} from "../lib/product-options";
+import {addedDolls, basicChoiceLines, choosablePhotos, extraLimits, fullOptions, hasCustomisation, productOptionsSchema, resolveOptions} from "../lib/product-options";
 import {lineExtrasTotal} from "../lib/pricing";
 
 const dolls = {
@@ -25,11 +25,13 @@ test("every extra doll costs Rp280,000 or US$15, whatever its size", () => {
   assert.equal(addedDolls(options, answers), 2);
 });
 
-test("three dolls and animals for each bag unless the product says otherwise", () => {
-  assert.equal(dollLimit(null, 8), 3);
-  assert.equal(dollLimit({enabled: true, fields: []}, 8), 3);
-  assert.equal(dollLimit({dollLimit: 5}, 8), 5);
-  assert.equal(dollLimit({dollLimit: null}, 8), 8);
+test("dolls and animals each have their own limit, three unless the product says otherwise", () => {
+  assert.deepEqual(extraLimits(null, 8), {dolls: 3, animals: 3});
+  assert.deepEqual(extraLimits({enabled: true, fields: []}, 8), {dolls: 3, animals: 3});
+  assert.deepEqual(extraLimits({dollLimit: 5, animalLimit: 2}, 8), {dolls: 5, animals: 2});
+  // Saved while one limit covered both.
+  assert.deepEqual(extraLimits({dollLimit: 5}, 8), {dolls: 5, animals: 5});
+  assert.deepEqual(extraLimits({dollLimit: null}, 8), {dolls: Number.POSITIVE_INFINITY, animals: 8});
 });
 
 test("a photo choice works on its own, and needs at least two photos", () => {
@@ -69,7 +71,15 @@ test("database: an order keeps the chosen photo, and the server holds to the rul
 
   await assert.rejects(() => place(null), (error: Error) => error instanceof OrderInputError && /choose a photo of Nona/.test(error.message));
   await assert.rejects(() => place({photo: {url: "https://elsewhere.example/x.jpg", number: 1}}), OrderInputError);
-  await assert.rejects(() => place({photo: {url: images[1], number: 2}, custom: {answers}, addons: [friend, friend]}), /up to 3 dolls and animals/);
+  const photo = {url: images[1], number: 2};
+  const four = {d: {count: 4, items: []}};
+  await assert.rejects(() => place({photo, custom: {answers}, addons: [friend, friend, friend, friend]}), /up to 3 animals/);
+  await assert.rejects(() => place({photo, custom: {answers: four}}), /up to 3 dolls/);
+  // Three of each fit on one bag: they are not counted together.
+  const both = await place({photo, custom: {answers: {d: {count: 3, items: []}}}, addons: [friend, friend, friend]});
+  const [full] = await db.select().from(orderItems).where(eq(orderItems.orderId, both.order.id));
+  assert.equal(full.priceIdr, 2_000_000 + 3 * 280_000 + 3 * 180_000);
+  await cancelOrder(both.order.id, "admin@example.test");
 
   // The number is worked out here, whatever the request says.
   const {order} = await place({photo: {url: images[1], number: 9}, personalisationNote: "Blue dress", custom: {answers}, addons: [friend]}, "USD");

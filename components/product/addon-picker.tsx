@@ -97,7 +97,7 @@ export function AddonPicker({
   catalogue: AddonCatalogue;
   picks: AddonPick[];
   onChange: (picks: AddonPick[]) => void;
-  // How many more dolls and animals this bag can take. Said only to someone who tries to add one too many.
+  // How many more animals this bag can take. Said only to someone who tries to add one too many.
   room: number;
   limitText: string;
 }) {

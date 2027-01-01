@@ -135,7 +135,7 @@ export function ManageContactPanel() {
           >
             {saving ? "Saving..." : "Save contact details"}
           </button>
-          <button type="button" onClick={() => setContact(DEFAULT_CONTACT)} className="text-sm font-medium text-forest-700 underline">
+          <button type="button" onClick={() => setContact(DEFAULT_CONTACT)} className="text-sm font-medium text-forest-700 underline max-lg:py-3">
             Fill in the original details
           </button>
         </div>

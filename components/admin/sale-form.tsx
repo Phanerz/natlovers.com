@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import type {Route} from "next";
-import {FormEvent, ReactNode, useEffect, useState} from "react";
+import {FormEvent, ReactNode, useState} from "react";
 import {Plus, X} from "lucide-react";
 import {bagMaterials, materialLabels, productTypeLabels, shapeLabels, shopProductTypes, shopShapes, shopSizes, sizeLabels} from "@/app/catalogue/shop-data";
 import {PhoneInput} from "@/components/phone-input";
 import {GlassTabs} from "@/components/stockist/glass";
-import {mainButton, quietButton} from "@/components/stockist/ui";
+import {PageHead, mainButton, quietButton} from "@/components/stockist/ui";
 import {findDesignOwner, materialCodes, normalizeDesign, normalizeVariant, shapeCodes, sizeCodes} from "@/lib/product-sku";
 import {jakartaDate, saleName, saleNumber, type SaleDocumentView, type SaleFormData, type SaleProductOption, type SaleView} from "@/lib/sale-shared";
 import {PillSingleSelect} from "./pill-select";
 import {ProductPicker, Stepper, type ProductChoice} from "./product-picker";
-import {ProofFiles, SavedProof, send} from "./proof-files";
+import {ProofFiles, SavedProof} from "./proof-files";
 import {CUSTOM, SaleFormState, SaleLine, designOf, emptyLine, finalPrice, lineDiscount, lineSku, lineTotal, saleFormProblem} from "./sale-form-state";
 import {SectionCard} from "./section-card";
 
@@ -188,7 +188,6 @@ export function SaleForm({
   onRemoveDocument: (document: SaleDocumentView) => void;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
-  const [nota, setNota] = useState({day: jakartaDate(), number: data.nota});
   // The line just added opens its product window by itself.
   const [added, setAdded] = useState<string | null>(null);
   const choices = choicesFrom(data.products);
@@ -199,20 +198,7 @@ export function SaleForm({
     onChange({...form, ...patch});
   };
 
-  useEffect(() => setNota({day: jakartaDate(), number: data.nota}), [data.nota]);
-  // Another day has its own count, so its next nota number is asked for.
   const {soldOn} = form;
-  useEffect(() => {
-    if (editing || !soldOn || soldOn === nota.day) return;
-    let stopped = false;
-    void send<{nota: string}>(`/api/admin/sales/form?on=${soldOn}`, {cache: "no-store"}).then((result) => {
-      if (!stopped && result.data) setNota({day: soldOn, number: result.data.nota});
-    });
-    return () => {
-      stopped = true;
-    };
-  }, [soldOn, nota.day, editing]);
-
   function submit(another: boolean) {
     const found = saleFormProblem(form);
     setProblem(found);
@@ -231,29 +217,24 @@ export function SaleForm({
       noValidate
       className="max-w-[72rem]"
     >
-      <h1 className="pb-4 font-display text-3xl text-forest-900">{editing ? `Edit sale ${number}` : "Log a sale"}</h1>
-      <SectionCard
-        title="Sale details"
-        description={editing ? "The sale number stays as it is." : "For a retail sale made directly to a customer, for example over WhatsApp."}
-        action={
-          editing ? undefined : (
-            <Link href={"/stockist/sales/new" as Route} className="text-sm font-medium text-forest-700 underline underline-offset-4">Sold by a hotel or store? Record it here</Link>
-          )
-        }
-      >
+      <div className="pb-4">
+        <PageHead title={editing ? `Edit sale ${number}` : "Log a retail sale"}>
+          {editing ? null : <Link href={"/stockist/sales/new" as Route} className={`${quietButton} h-11`}>Record a stockist sale</Link>}
+        </PageHead>
+      </div>
+      <SectionCard title="Sale details">
         <div className="grid gap-5 sm:grid-cols-3">
           <Field label="Date of sale"><input value={form.soldOn} type="date" max={jakartaDate()} onChange={(event) => set({soldOn: event.target.value})} className={fieldClass} /></Field>
-          <Field label="Sale number" hint="Given automatically" group><output className="flex h-11 items-center text-lg font-semibold tabular-nums text-forest-900">{number}</output></Field>
+          <Field label="Sale number" group><output className="flex h-11 items-center text-lg font-semibold tabular-nums text-forest-900">{number}</output></Field>
           <Field
             label="Nota number (optional)"
             group
             hint={
-              form.nota === null ? "Date, then the count of that day. You can change it."
-              : editing ? undefined
-              : <button type="button" onClick={() => set({nota: null})} className="font-medium text-forest-700 underline underline-offset-4">Use {nota.number} again</button>
+              (form.nota ?? number) === number ? "Change it only for a paper nota."
+              : <button type="button" onClick={() => set({nota: editing ? number : null})} className="font-medium text-forest-700 underline underline-offset-4">Use {number}</button>
             }
           >
-            <input aria-label="Nota number" value={form.nota ?? (soldOn === nota.day ? nota.number : "")} maxLength={80} autoComplete="off" onChange={(event) => set({nota: event.target.value})} className={`${fieldClass} tabular-nums`} />
+            <input aria-label="Nota number" value={form.nota ?? number} maxLength={80} autoComplete="off" onChange={(event) => set({nota: event.target.value})} className={`${fieldClass} tabular-nums`} />
           </Field>
         </div>
       </SectionCard>
@@ -267,7 +248,7 @@ export function SaleForm({
       </SectionCard>
 
       {editing ? null : (
-        <SectionCard title="Products" description="The price comes from the catalogue. With a discount, the price after the discount is the one recorded.">
+        <SectionCard title="Products">
           <div className="space-y-5">
             {form.lines.map((line) => (
               <LineEditor
@@ -309,12 +290,12 @@ export function SaleForm({
         </SectionCard>
       )}
 
-      <SectionCard title="Proof" description="Optional. The nota, the transfer receipt, a screenshot of the WhatsApp chat or the resi. It can also be added later. Only admins can open it.">
+      <SectionCard title="Proof (optional)" description="Nota, transfer receipt, WhatsApp chat or resi.">
         {editing?.documents.map((document) => <SavedProof key={document.id} saleId={editing.id} document={document} disabled={Boolean(submitting)} onRemove={() => onRemoveDocument(document)} />)}
         <ProofFiles files={form.files} onChange={(files) => set({files})} saved={editing?.documents.length ?? 0} />
       </SectionCard>
 
-      <SectionCard title="Note" description="Optional. Anything to remember about this sale.">
+      <SectionCard title="Note (optional)">
         <textarea aria-label="Note" value={form.note} rows={3} maxLength={1000} onChange={(event) => set({note: event.target.value})} className={areaClass} />
       </SectionCard>
 
